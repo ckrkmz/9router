@@ -7,6 +7,22 @@ import { Worker } from "node:worker_threads";
 import { admitKey } from "../../src/lib/db/repos/keyAdmission.js";
 import { requestQuotaSummary } from "../../src/shared/utils/requestWindows.js";
 import { validateKeyPolicy } from "../../src/shared/utils/keyPolicy.js";
+import { expiryInput, expiryInstant } from "../../src/shared/utils/keyExpiryTime.js";
+
+it("round-trips Istanbul wall time across UTC midnight with milliseconds", async () => {
+  const stamp = "2030-12-31T22:30:09.123Z";
+  const local = await expiryInput(stamp, "Europe/Istanbul");
+  expect(local).toBe("2031-01-01T01:30:09.123");
+  expect(await expiryInstant(local, "Europe/Istanbul", null)).toBe(stamp);
+});
+
+it("rejects skipped and repeated wall times, preserving a saved second occurrence", async () => {
+  const zone = "America/New_York";
+  await expect(expiryInstant("2027-03-14T02:30", zone)).rejects.toThrow();
+  await expect(expiryInstant("2027-11-07T01:30", zone)).rejects.toThrow();
+  const saved = "2027-11-07T06:30:00.000Z";
+  expect(await expiryInstant("2027-11-07T01:30", zone, saved)).toBe(saved);
+});
 
 let repo, db, guard, create, update, dir;
 const old = process.env.DATA_DIR;

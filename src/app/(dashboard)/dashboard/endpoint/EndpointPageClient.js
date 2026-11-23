@@ -18,6 +18,7 @@ import EndpointRow from "./components/EndpointRow";
 import StatusAlert from "./components/StatusAlert";
 import Tooltip from "./components/Tooltip";
 import SecurityWarning from "./components/SecurityWarning";
+import KeyExpiry from "./components/KeyExpiry";
 import KeyRequestQuotas from "./components/KeyRequestQuotas";
 import KeyAccessControls from "./components/KeyAccessControls";
 export default function APIPageClient({ machineId }) {
@@ -1057,6 +1058,8 @@ export default function APIPageClient({ machineId }) {
                   {key.isActive === false && (
                     <p className="text-xs text-orange-500 mt-1">Paused</p>
                   )}
+                  <KeyExpiry keyId={key.id} expiresAt={key.expiresAt}
+                    onSaved={expiresAt => setKeys(list => list.map(k => k.id === key.id ? { ...k, expiresAt } : k))} />
                   <KeyRequestQuotas keyId={key.id} />
                   <KeyAccessControls
                     apiKey={key}
