@@ -75,3 +75,28 @@ it.each(["claude", "codex"])("%s binds saved credentials to the endpoint and kee
   expect((await DELETE()).status).toBe(200);
   expect(JSON.parse(await fs.readFile(sidecar, "utf8"))).toEqual(JSON.parse(independent));
 });
+
+it.each(["cline", "kilo"])("%s checks the endpoint before changing either config file", async tool => {
+  const { POST } = await loaders[`../../src/app/api/cli-tools/${tool}-settings/route.js`]();
+  const apply = (baseUrl, apiKey, model) => POST({ json: async () => ({ baseUrl, apiKey, model }) });
+  const cline = tool === "cline";
+  const files = (cline ? [".cline/data/globalState.json", ".cline/data/secrets.json"] :
+    [".local/share/kilo/auth.json", ".config/Code/User/settings.json"]).map(rel => path.join(home, rel));
+  for (const file of files) {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify({ unrelated: "keep" }));
+  }
+  const snapshot = () => Promise.all(files.map(f => fs.readFile(f, "utf8")));
+  const a = "https://a.invalid/v1", b = "https://b.invalid/v1";
+  expect((await apply(a, "first-credential", "m1")).status).toBe(200);
+  expect((await apply(a, "", "m2")).status).toBe(200);
+  const before = await snapshot();
+  expect(before.join(" ")).toContain("first-credential");
+  expect((await apply(b, "", "m3")).status).toBe(400);
+  expect(await snapshot()).toEqual(before);
+  expect((await apply(b, "replacement-credential", "m3")).status).toBe(200);
+  const after = await snapshot();
+  expect(after.join(" ")).toContain("replacement-credential");
+  expect(after.join(" ")).not.toContain("first-credential");
+  expect(after.every(raw => JSON.parse(raw).unrelated === "keep")).toBe(true);
+});
