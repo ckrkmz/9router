@@ -63,7 +63,7 @@ export default function Sidebar({ onClose }) {
     const timer = setTimeout(() => {
       fetch("/api/version")
         .then(res => res.json())
-        .then(data => { if (data.hasUpdate) setUpdateInfo(data); })
+        .then(data => { if (data.hasUpdate || data.managedUpdate) setUpdateInfo(data); })
         .catch(() => {});
     }, 2500);
     return () => clearTimeout(timer);
@@ -131,7 +131,12 @@ export default function Sidebar({ onClose }) {
               <span className="text-xs text-text-muted">v{APP_CONFIG.version}</span>
             </div>
           </Link>
-          {updateInfo && (
+          {updateInfo?.managedUpdate && (
+            <p className="text-xs text-pretty text-text-muted">
+              Managed installation. Run <code>update</code> inside the container during a maintenance window.
+            </p>
+          )}
+          {updateInfo?.hasUpdate && !updateInfo.managedUpdate && (
             <div className="flex flex-col gap-1.5 rounded p-1 -m-1">
               <span className="text-xs font-semibold text-green-600 dark:text-amber-500">
                 ↑ New version available: v{updateInfo.latestVersion}
