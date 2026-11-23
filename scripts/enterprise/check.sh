@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Use an empty home and database; this suite does not need provider credentials.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -m 700 "$scratch/home" "$scratch/data"
+cd "$root/tests"
+env -i PATH="$PATH" HOME="$scratch/home" DATA_DIR="$scratch/data" \
+  ./node_modules/.bin/vitest run unit/{managed-install-update,usage-api-key-attribution,security-audit,enterprise-key-policy,dashboard-guard,db-migration-chain,key-access-migration,key-access,key-access-handlers,db-concurrent,request-details-redaction}.test.js

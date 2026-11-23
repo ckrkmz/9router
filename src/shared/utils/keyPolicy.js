@@ -1,5 +1,8 @@
 // Missing fields preserve the current policy on update; null clears it.
 export function validateKeyPolicy(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "Expected a JSON object" };
+  }
   const value = {};
   if (body.rpmLimit !== undefined) {
     const n = body.rpmLimit;
@@ -11,8 +14,9 @@ export function validateKeyPolicy(body) {
   if (body.expiresAt !== undefined) {
     const s = body.expiresAt;
     if (s !== null) {
-      if (typeof s !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(s) ||
-          !Number.isFinite(Date.parse(s)) || new Date(s).toISOString() !== s.replace(/(\d\d)Z$/, (_, sec) => s.includes(".") ? sec + "Z" : sec + ".000Z")) {
+      const canonical = typeof s === "string" && !s.includes(".") ? s.replace(/Z$/, ".000Z") : s;
+      if (typeof s !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(canonical) ||
+          !Number.isFinite(Date.parse(s)) || new Date(s).toISOString() !== canonical) {
         return { error: "expiresAt must be a valid UTC timestamp or null" };
       }
     }

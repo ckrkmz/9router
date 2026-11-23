@@ -1,0 +1,24 @@
+name: Enterprise gateway checks
+on:
+  pull_request:
+  push:
+    branches: ["enterprise/**"]
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix tests install --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - run: scripts/enterprise/check.sh
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          ENABLE_REQUEST_LOGS: "false"
+          DATA_DIR: ${{ runner.temp }}/gateway-build
