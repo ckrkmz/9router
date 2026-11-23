@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSettings, validateApiKey } from "@/lib/localDb";
+import { getSettings, validateApiKey, admitApiKey } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
@@ -226,7 +226,17 @@ export async function proxy(request) {
   }
 
   if (isPublicLlmApi(pathname)) {
-    if (await canAccessPublicLlmApi(request)) return NextResponse.next();
+    const key = extractApiKey(request);
+    if (key) {
+      // One admission per inbound POST, before routing, retries or streaming.
+      if (request.method === "POST") {
+        const { status, retryAfter } = await admitApiKey(key);
+        if (status === 200) return NextResponse.next();
+        if (status === 429) return NextResponse.json({ error: "API key request limit exceeded" },
+          { status, headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" } });
+        if (status === 503) return NextResponse.json({ error: "Quota storage unavailable" }, { status });
+      } else if (await validateApiKey(key)) return NextResponse.next();
+    } else if (await canAccessPublicLlmApi(request)) return NextResponse.next();
     return NextResponse.json({ error: "API key required for remote API access" }, { status: 401 });
   }
 

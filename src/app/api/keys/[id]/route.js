@@ -1,3 +1,4 @@
+import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
 import { NextResponse } from "next/server";
 import { deleteApiKey, getApiKeyById, updateApiKey } from "@/lib/localDb";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
@@ -22,6 +23,8 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
+    const policy = validateKeyPolicy(body);
+    if (policy.error) return NextResponse.json({ error: policy.error }, { status: 400 });
     const { isActive, access } = body;
 
     const existing = await getApiKeyById(id);
@@ -29,7 +32,7 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: "Key not found" }, { status: 404 });
     }
 
-    const updateData = {};
+    const updateData = { ...policy.value };
     if (isActive !== undefined) updateData.isActive = isActive;
     if (access !== undefined) {
       const checked = validateKeyAccessInput(access);

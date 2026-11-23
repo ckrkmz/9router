@@ -1,3 +1,4 @@
+import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
 import { NextResponse } from "next/server";
 import { getApiKeys, createApiKey } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
@@ -19,6 +20,8 @@ export async function GET() {
 export async function POST(request) {
   try {
     const body = await request.json();
+    const policy = validateKeyPolicy(body);
+    if (policy.error) return NextResponse.json({ error: policy.error }, { status: 400 });
     const { name } = body;
 
     if (!name) {
@@ -27,12 +30,13 @@ export async function POST(request) {
 
     // Always get machineId from server
     const machineId = await getConsistentMachineId();
-    const apiKey = await createApiKey(name, machineId);
+    const apiKey = await createApiKey(name, machineId, policy.value);
 
     return NextResponse.json({
       key: apiKey.key,
       name: apiKey.name,
       id: apiKey.id,
+      ...policy.value,
       machineId: apiKey.machineId,
     }, { status: 201 });
   } catch (error) {
