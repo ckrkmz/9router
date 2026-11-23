@@ -22,3 +22,4 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
           ENABLE_REQUEST_LOGS: "false"
           DATA_DIR: ${{ runner.temp }}/gateway-build
+      - run: python3 scripts/enterprise/http-smoke.py
