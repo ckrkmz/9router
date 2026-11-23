@@ -27,7 +27,7 @@ Canlıya yazma ve veri taşıma izni yoktur. Aşağıdaki prosedür bakım pence
 
 ## Test kapsamı
 
-Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 12 dosyada 162 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
+Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 13 dosyada 173 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
 
 npm audit --omit=dev, bu oturumda çözümlenen npm bağımlılık ağacında 0 bilinen bulgu bildirdi. Sonuç, GitHub danışmalarının uygulama sürümüne eşlenmesi veya kapsamlı güvenlik incelemesi değildir. Upstream varsayılanı lockfile izlemiyor; dağıtım için kilitli bağımlılıklar, Node 22 doğrulaması, tam regresyon ve geri dönüş provası bekliyor.
 
@@ -94,3 +94,7 @@ Bütçeli sohbet anahtarının tam `budget` nesnesine isteğe bağlı `tpmLimit`
 - O dakikadaki kapasite yetersizse HTTP 429, `code: key_tpm_limit` ve sonraki dakika sınırına kadar saniye cinsinden Retry-After döner. İstek tek başına tüm dakika limitini aşıyorsa beklemek işe yaramaz: HTTP 422, `request_exceeds_tpm_limit`. Bu durumda max_tokens değerini düşürün veya key politikasını değiştirin.
 - Açık istek sayısı dolduğunda HTTP 429, `key_concurrency_limit` ve Retry-After: 1 döner. Başarılı bitiş, hata, iptal ve eksik stream bağlantı yuvasını serbest bırakır. Süreç çökerse beş dakikalık gateway istek zaman aşımı ve 30 saniye ek süreden sonra yuva yeniden kullanılabilir. Bu koruma upstream sağlayıcının arka plan işlerini saymaz ve para iadesi yapmaz.
 - GET /api/keys/:id/budget yanıtında `minuteTokens`, `remainingMinuteTokens`, `minuteResetsAt`, `activeRequests` ve `availableSlots` bulunur. Kalan kapasite alanı null ise ilgili sınır tanımlı değildir. Toplam bütçe yetersizse geçici pencere hataları yerine `insufficient_key_budget` döner.
+
+## Panelde araç anahtarını koruma
+
+OpenCode, Copilot, DeepSeek TUI, Grok Build, Pi, Oh My Pi, Crush, Forge, Smelt ve CodeWhale için varsayılan seçim **Bu adres için kayıtlı anahtarı koru** olur. İlk kurulumda anahtar seçin. Model ayarını değiştirirken aynı hedef adresi ve boş seçimi kullanabilirsiniz. Hedef adresi değiştirirken yeni hedef için açıkça anahtar seçilmezse kayıt reddedilir. Bu davranış diğer özel araç kartlarına henüz taşınmadı.
