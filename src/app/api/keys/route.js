@@ -1,4 +1,5 @@
 import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
+import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { NextResponse } from "next/server";
 import { getApiKeys, createApiKey } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
@@ -23,6 +24,11 @@ export async function POST(request) {
     const policy = validateKeyPolicy(body);
     if (policy.error) return NextResponse.json({ error: policy.error }, { status: 400 });
     const { name } = body;
+    if (body.access !== undefined) {
+      const access = validateKeyAccessInput(body.access);
+      if (!access.ok) return NextResponse.json({ error: access.error }, { status: 400 });
+      policy.value.access = access.value;
+    }
 
     if (!name) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
@@ -37,6 +43,7 @@ export async function POST(request) {
       name: apiKey.name,
       id: apiKey.id,
       ...policy.value,
+      access: apiKey.access,
       machineId: apiKey.machineId,
     }, { status: 201 });
   } catch (error) {

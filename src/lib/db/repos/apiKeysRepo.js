@@ -3,7 +3,6 @@ import { requestLimits } from "../../../shared/utils/requestWindows.js";
 import { admitKey } from "./keyAdmission.js";
 import { getAdapter } from "../driver.js";
 import { keyAccessFromColumns, keyAccessToColumns } from "@/shared/utils/keyAccess.js";
-import { KEY_ACCESS_UNRESTRICTED } from "@/shared/constants/keyAccess.js";
 
 function rowToKey(row) {
   if (!row) return null;
@@ -46,6 +45,7 @@ export async function createApiKey(name, machineId, policy = {}) {
   const db = await getAdapter();
   const { generateApiKeyWithMachine } = await import("@/shared/utils/apiKey");
   const result = generateApiKeyWithMachine(machineId);
+  const cols = keyAccessToColumns(policy.access);
   const apiKey = {
     id: uuidv4(),
     name,
@@ -56,9 +56,8 @@ export async function createApiKey(name, machineId, policy = {}) {
     expiresAt: policy.expiresAt ?? null,
     isActive: true,
     createdAt: new Date().toISOString(),
-    access: { restricted: false, allow: [] },
+    access: keyAccessFromColumns(cols.accessRestricted, cols.accessAllow),
   };
-  const cols = keyAccessToColumns(KEY_ACCESS_UNRESTRICTED);
   db.run(
     `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, budget) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [apiKey.id, apiKey.key, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.hourlyRequestLimit, apiKey.dailyRequestLimit, apiKey.monthlyRequestLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null]

@@ -207,6 +207,29 @@ def smoke():
             call("POST", "/v1/chat/completions", 401, payload, {"Authorization": "Bearer " + expired["key"]})
             _, b = call("GET", "/api/keys/" + expired["id"] + "/request-quotas", 200, headers=cookie)
             assert json.loads(b)["windows"]["day"]["used"] == 0 and Provider.calls == 8
+            # Check the first inference after creation, without an intervening PUT.
+            _, before = call("GET", "/api/keys", 200, headers=cookie)
+            call("POST", "/api/keys", 400, {"name": "invalid", "access": {"restricted": "yes"}}, cookie)
+            _, after = call("GET", "/api/keys", 200, headers=cookie)
+            assert len(json.loads(before)["keys"]) == len(json.loads(after)["keys"])
+            call("POST", "/api/combos", 201, {"name": "TeamChat", "models": ["fixture/fixture"]}, cookie)
+            for allow, denied, allowed in [
+                ([], "fixture/fixture", None),
+                (["TeamChat"], "fixture/fixture", "TeamChat"),
+                (["fixture/fixture"], "TeamChat", "fixture/fixture"),
+            ]:
+                _, b = call("POST", "/api/keys", 201, {"name": "restricted", "monthlyRequestLimit": 10,
+                    "access": {"restricted": True, "allow": allow}}, cookie)
+                created = json.loads(b)
+                assert created["access"] == {"restricted": True, "allow": allow}
+                auth = {"Authorization": "Bearer " + created["key"]}
+                dispatches = Provider.calls
+                call("POST", "/v1/chat/completions", 403, {**payload, "model": denied}, auth)
+                assert Provider.calls == dispatches
+                if allowed:
+                    _, stream = call("POST", "/v1/chat/completions", 200, {**payload, "model": allowed}, auth)
+                    assert b"fixture-ok" in stream and Provider.calls == dispatches + 1
+            print("PASS: restricted at creation; model and combo grants are distinct; empty list denies all")
             print("PASS: creation policy applies on first call; already-expired key consumes no quota")
             print("PASS: calendar limits enforced across rewrites; rejected calls leave all counters unchanged")
             print("PASS: open SSE consumes a single slot; EOF/truncation frees it; TPM rejects before dispatch")
