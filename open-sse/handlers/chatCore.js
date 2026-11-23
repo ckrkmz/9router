@@ -577,9 +577,11 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
     if (result) { streamController.handleComplete(); return result; }
   }
 
-  // True non-streaming response
-  if (!stream) {
-    const result = await handleNonStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
+  // With stream omitted, the executor can prefer SSE while a chat-compatible
+  // upstream defaults to JSON. Feeding that body to the SSE parser loses usage.
+  const jsonReply = !clientRequestedStreaming && providerResponse.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json";
+  if (!stream || jsonReply) {
+    const result = await handleNonStreamingResponse({ ...sharedCtx, stream: false, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
     streamController.handleComplete();
     return result;
   }

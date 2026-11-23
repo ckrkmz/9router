@@ -28,6 +28,7 @@ export function usageTrace(entry) {
   t.usageStarted = true;
   const status = t.failure ? "error" : entry.status;
   return { ...entry, status, requestId: t.requestId, meta: {
+    usageReported: entry.usageReported ?? !!entry.tokens,
     attempts: t.attempts, fallbacks: t.fallbacks, finalConnectionId: entry.connectionId ?? null,
     latencyMs: Math.max(0, Date.now() - t.started), errorCategory: status === "error" ? t.failure?.category ?? "unknown" : null,
     ...(t.clientRequestId ? { clientRequestId: t.clientRequestId } : {}),
