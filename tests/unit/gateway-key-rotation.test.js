@@ -161,7 +161,7 @@ it("keeps all counters and holds; a stream opened before rotation settles exactl
   expect(response.headers.get("cache-control")).toBe("no-store");
   const result = await response.json();
   expect(result).toEqual({ id, key: expect.any(String), keyVersion: 2 });
-  expect(row(id)).toEqual({ ...previous, key_ciphertext: expect.not.stringMatching(previous.key_ciphertext), key_version: 2, key_verifier: expect.not.stringMatching(previous.key_verifier) });
+  expect(row(id)).toEqual({ ...previous, key_ciphertext: expect.not.stringContaining(previous.key_ciphertext), key_version: 2, key_verifier: expect.not.stringContaining(previous.key_verifier) });
   expect(getBudgetBalance(db, id, now)).toEqual(balance);
   for (const method of ["GET", "POST"]) expect((await admission(key, method)).status).toBe(401);
   expect((await admission(result.key)).status).toBe(200);

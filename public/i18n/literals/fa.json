@@ -1412,5 +1412,11 @@
   "This key changed elsewhere. Reload the page and try again.": "این کلید در جای دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید و دوباره تلاش کنید.",
   "Failed to rotate key": "تعویض کلید ناموفق بود",
   "New API key": "کلید API جدید",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "کلید جدید را همین حالا در جای امنی ذخیره کنید؛ فرض کنید دیگر نمایش داده نمی‌شود."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "کلید جدید را همین حالا در جای امنی ذخیره کنید؛ فرض کنید دیگر نمایش داده نمی‌شود.",
+  "Healthy": "سالم",
+  "Degraded": "عملکرد محدود",
+  "Rate limited": "محدودیت نرخ درخواست",
+  "Reauthorization required": "نیاز به مجوز دوباره",
+  "Last error category": "دستهٔ آخرین خطا",
+  "Rate limit reset": "زمان بازنشانی محدودیت نرخ"
 }

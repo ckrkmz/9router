@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Nøkkelen ble endret et annet sted. Last inn siden på nytt og prøv igjen.",
   "Failed to rotate key": "Kunne ikke fornye nøkkelen",
   "New API key": "Ny API-nøkkel",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Lagre den nye nøkkelen trygt nå. Gå ut fra at den ikke blir vist igjen."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Lagre den nye nøkkelen trygt nå. Gå ut fra at den ikke blir vist igjen.",
+  "Healthy": "Fungerer normalt",
+  "Degraded": "Redusert funksjon",
+  "Rate limited": "Forespørselsgrense nådd",
+  "Reauthorization required": "Ny godkjenning kreves",
+  "Unknown": "Ukjent",
+  "Last error category": "Siste feilkategori",
+  "Rate limit reset": "Tilbakestilling av forespørselsgrense"
 }

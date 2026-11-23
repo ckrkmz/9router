@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Khóa đã được thay đổi ở nơi khác. Hãy tải lại trang rồi thử lại.",
   "Failed to rotate key": "Không thể thay khóa",
   "New API key": "Khóa API mới",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Hãy lưu khóa mới ở nơi an toàn ngay bây giờ như thể bạn sẽ không được xem lại."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Hãy lưu khóa mới ở nơi an toàn ngay bây giờ như thể bạn sẽ không được xem lại.",
+  "Healthy": "Hoạt động tốt",
+  "Degraded": "Suy giảm",
+  "Rate limited": "Bị giới hạn tốc độ",
+  "Reauthorization required": "Cần cấp quyền lại",
+  "Unknown": "Không rõ",
+  "Last error category": "Loại lỗi gần nhất",
+  "Rate limit reset": "Thời điểm đặt lại giới hạn tốc độ"
 }

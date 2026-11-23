@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "De sleutel is elders gewijzigd. Herlaad de pagina en probeer het opnieuw.",
   "Failed to rotate key": "Vernieuwen van de sleutel mislukt",
   "New API key": "Nieuwe API-sleutel",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Sla de nieuwe sleutel nu veilig op. Ga ervan uit dat deze niet opnieuw wordt getoond."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Sla de nieuwe sleutel nu veilig op. Ga ervan uit dat deze niet opnieuw wordt getoond.",
+  "Healthy": "Gezond",
+  "Degraded": "Verminderde werking",
+  "Rate limited": "Aanvraaglimiet bereikt",
+  "Reauthorization required": "Nieuwe autorisatie vereist",
+  "Unknown": "Onbekend",
+  "Last error category": "Categorie van laatste fout",
+  "Rate limit reset": "Herstel van aanvraaglimiet"
 }

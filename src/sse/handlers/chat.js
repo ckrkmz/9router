@@ -1,3 +1,7 @@
+import { bindInference, currentInference, noteAttempt } from "@/lib/observability/requestContext.js";
+import { observeConnection } from "@/lib/observability/providerHealth.js";
+import { classifyInferenceError } from "open-sse/services/inferenceError.js";
+import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
 import "open-sse/index.js";
 
 import {
@@ -34,7 +38,9 @@ import { resolveSmartChoice } from "../services/systemoneRouter.js";
  * Supports: OpenAI, Claude, Gemini, OpenAI Responses API formats
  * Format detection and translation handled by translator
  */
-export async function handleChat(request, clientRawRequest = null) {
+export const handleChat = inferenceRoute(dispatchChat);
+
+async function dispatchChat(request, clientRawRequest = null) {
   let body;
   try {
     body = await request.json();
@@ -312,6 +318,14 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     const chatSettings = await getSettings();
     const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
     const result = await handleChatCore({
+      onAttempt: () => noteAttempt(provider, model, credentials.connectionId),
+      bindCallback: bindInference,
+      onStreamError: bindInference(error => {
+        const trace = currentInference();
+        if (trace.connectionId !== credentials.connectionId || trace.model !== model) return;
+        trace.failure = classifyInferenceError({ error });
+        void observeConnection(credentials.connectionId, trace.failure);
+      }),
       body: { ...body, model: `${provider}/${model}` },
       modelInfo: { provider, model },
       credentials: refreshedCredentials,
@@ -358,18 +372,27 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       }
     });
 
-    if (result.success) return result.response;
+    if (result.success) {
+      await observeConnection(credentials.connectionId);
+      return result.response;
+    }
 
     // Antigravity 409/429: refresh live quota to get exact resetAt before locking
-    let quotaResetMs = null;
+    let quotaResetMs = null, reportedQuota = null;
     let resetsAtMs = result.resetsAtMs;
     if (provider === "antigravity" && (result.status === 409 || result.status === 429)) {
       quotaResetMs = await handleAntigravityQuotaError(
         credentials.connectionId, result.status, model,
-        refreshedCredentials.accessToken, credentials.providerSpecificData
+        refreshedCredentials.accessToken, credentials.providerSpecificData, reading => { reportedQuota = reading; }
       );
       if (quotaResetMs) resetsAtMs = quotaResetMs;
     }
+
+    let failure = result.failure ?? classifyInferenceError({ status: result.status, body: result.error, headers: result.response?.headers });
+    if (reportedQuota?.remainingPercentage === 0) {
+      failure = classifyInferenceError({ status: result.status, quotaExhausted: true, resetsAtMs: Date.parse(reportedQuota.resetAt) });
+    }
+    currentInference().failure = failure;
 
     // Exhausted Antigravity model is blocked only in RAM cache until upstream resetAt.
     // Do not persist a modelLock_* for this path.
@@ -377,6 +400,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       ? true
       : (await markAccountUnavailable(credentials.connectionId, result.status, result.error, provider, model, resetsAtMs)).shouldFallback;
 
+    await observeConnection(credentials.connectionId, failure, reportedQuota);
     if (shouldFallback) {
       log.warn("FALLBACK", `⇄ ACC:${credentials.connectionName} UNAVAILABLE (${result.status}) → NEXT ACCOUNT`);
       excludeConnectionIds.add(credentials.connectionId);

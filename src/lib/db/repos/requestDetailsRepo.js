@@ -1,3 +1,4 @@
+import { currentInference } from "../../observability/requestContext.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 
@@ -141,6 +142,7 @@ async function flushToDatabase() {
 }
 
 export async function saveRequestDetail(detail) {
+  if (currentInference()) detail = { ...detail, id: currentInference().requestId };
   const config = await getObservabilityConfig();
   if (!config.enabled) {return;}
 
@@ -164,6 +166,7 @@ export async function getRequestDetails(filter = {}) {
   const conds = [];
   const params = [];
 
+  if (filter.requestId) { conds.push("id = ?"); params.push(filter.requestId); }
   if (filter.provider) { conds.push("provider = ?"); params.push(filter.provider); }
   if (filter.model) { conds.push("model = ?"); params.push(filter.model); }
   if (filter.connectionId) { conds.push("connectionId = ?"); params.push(filter.connectionId); }

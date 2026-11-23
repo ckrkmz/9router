@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "تغيّر هذا المفتاح في مكان آخر. أعد تحميل الصفحة وحاول مرة أخرى.",
   "Failed to rotate key": "تعذّر استبدال المفتاح",
   "New API key": "مفتاح API جديد",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "احفظ المفتاح الجديد الآن في مكان آمن على افتراض أنه لن يُعرض مجددًا."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "احفظ المفتاح الجديد الآن في مكان آمن على افتراض أنه لن يُعرض مجددًا.",
+  "Healthy": "سليمة",
+  "Degraded": "أداء متراجع",
+  "Rate limited": "معدل الطلبات محدود",
+  "Reauthorization required": "إعادة التفويض مطلوبة",
+  "Unknown": "غير معروف",
+  "Last error category": "فئة الخطأ الأخير",
+  "Rate limit reset": "إعادة ضبط حد الطلبات"
 }

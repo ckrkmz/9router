@@ -94,6 +94,10 @@ describe("dashboard identities", () => {
 });
 
 describe("dashboard policy", () => {
+  it("rejects viewer at the health handler too", async () => {
+    const { GET } = await import("@/app/api/providers/health/route");
+    expect((await GET(req("/api/providers/health"))).status).toBe(403);
+  });
   it.each([
     ["POST", "/api/locale"], ["POST", "/api/auth/login"], ["GET", "/api/auth/oidc/start"],
     ["GET", "/api/auth/oidc/callback"], ["GET", "/api/auth/saml/start"], ["POST", "/api/auth/saml/acs"],
@@ -124,7 +128,7 @@ describe("dashboard policy", () => {
     "/api/cloud", "/api/cli-tools/cowork-settings", "/api/usage/request-details", "/api/usage/stream",
     "/api/usage/history", "/api/providers", "/api/providers/client", "/api/oauth/cursor/auto-import",
     "/api/auth/oidc/test", "/api/auth/saml/test", "/api/version/update", "/api/auth/sessions/revoke",
-    "/api/new-route"])("denies viewer for every method: %s", async path => {
+    "/api/providers/health", "/api/new-route"])("denies viewer for every method: %s", async path => {
     for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
       const response = await gate(path, method, viewer, { "x-9r-real-ip": "127.0.0.1", "x-9r-peer-token": "rbac-peer" });
       expect(response.status).toBe(403);

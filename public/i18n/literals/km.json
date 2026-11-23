@@ -1401,5 +1401,11 @@
   "This key changed elsewhere. Reload the page and try again.": "សោនេះត្រូវបានប្ដូរនៅកន្លែងផ្សេង។ សូមផ្ទុកទំព័រឡើងវិញ ហើយព្យាយាមម្ដងទៀត។",
   "Failed to rotate key": "មិនអាចប្ដូរសោបានទេ",
   "New API key": "សោ API ថ្មី",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "សូមរក្សាទុកសោថ្មីនៅកន្លែងដែលមានសុវត្ថិភាពឥឡូវនេះ ដោយចាត់ទុកថាវានឹងមិនត្រូវបានបង្ហាញម្ដងទៀតទេ។"
+  "Save the new key securely now. Treat it as if it will never be shown again.": "សូមរក្សាទុកសោថ្មីនៅកន្លែងដែលមានសុវត្ថិភាពឥឡូវនេះ ដោយចាត់ទុកថាវានឹងមិនត្រូវបានបង្ហាញម្ដងទៀតទេ។",
+  "Healthy": "ដំណើរការល្អ",
+  "Degraded": "ដំណើរការមិនពេញលេញ",
+  "Rate limited": "បានកំណត់អត្រាសំណើ",
+  "Reauthorization required": "ត្រូវការអនុញ្ញាតឡើងវិញ",
+  "Last error category": "ប្រភេទកំហុសចុងក្រោយ",
+  "Rate limit reset": "ពេលកំណត់អត្រាសំណើឡើងវិញ"
 }

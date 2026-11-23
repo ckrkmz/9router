@@ -55,14 +55,14 @@ export async function createSqlJsAdapter(filePath) {
     return params;
   }
 
-  function run(sql, params = []) {
+  function run(sql, params = [], { saveOnlyIfChanged = false } = {}) {
     const stmt = db.prepare(sql);
     try {
       stmt.bind(paramsObj(params));
       stmt.step();
       const changes = db.getRowsModified();
       const lastInsertRowid = db.exec("SELECT last_insert_rowid() as id")[0]?.values?.[0]?.[0] ?? null;
-      scheduleSave();
+      if (!saveOnlyIfChanged || changes) scheduleSave();
       return { changes, lastInsertRowid };
     } finally {
       stmt.free();

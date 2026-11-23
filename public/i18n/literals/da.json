@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Nøglen blev ændret et andet sted. Genindlæs siden, og prøv igen.",
   "Failed to rotate key": "Nøglen kunne ikke fornyes",
   "New API key": "Ny API-nøgle",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Gem den nye nøgle sikkert nu. Gå ud fra, at den ikke vises igen."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Gem den nye nøgle sikkert nu. Gå ud fra, at den ikke vises igen.",
+  "Healthy": "Fungerer normalt",
+  "Degraded": "Nedsat funktion",
+  "Rate limited": "Hastighedsbegrænset",
+  "Reauthorization required": "Ny godkendelse påkrævet",
+  "Unknown": "Ukendt",
+  "Last error category": "Seneste fejlkategori",
+  "Rate limit reset": "Nulstilling af hastighedsgrænse"
 }

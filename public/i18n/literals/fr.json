@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Cette clé a été modifiée ailleurs. Rechargez la page et réessayez.",
   "Failed to rotate key": "Échec du renouvellement de la clé",
   "New API key": "Nouvelle clé API",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Enregistrez la nouvelle clé en lieu sûr dès maintenant, comme si elle ne devait plus être affichée."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Enregistrez la nouvelle clé en lieu sûr dès maintenant, comme si elle ne devait plus être affichée.",
+  "Healthy": "Opérationnel",
+  "Degraded": "Service dégradé",
+  "Rate limited": "Débit limité",
+  "Reauthorization required": "Nouvelle autorisation requise",
+  "Unknown": "Inconnu",
+  "Last error category": "Catégorie de la dernière erreur",
+  "Rate limit reset": "Réinitialisation de la limite de débit"
 }

@@ -1,3 +1,4 @@
+import { currentInference } from "../../lib/observability/requestContext.js";
 // Logger utility for cloud
 
 const LOG_LEVELS = {
@@ -10,7 +11,9 @@ const LOG_LEVELS = {
 const LEVEL = LOG_LEVELS[process.env.LOG_LEVEL?.toUpperCase?.()] ?? LOG_LEVELS.INFO;
 
 function formatTime() {
-  return new Date().toLocaleTimeString("en-US", { hour12: false });
+  const time = new Date().toLocaleTimeString("en-US", { hour12: false });
+  const id = currentInference()?.requestId;
+  return id ? `${time} ${id}` : time;
 }
 
 // Colored-dot tags to correlate request lines by session (same session → same color)

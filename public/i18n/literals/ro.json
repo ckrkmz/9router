@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Cheia a fost modificată în altă parte. Reîncarcă pagina și încearcă din nou.",
   "Failed to rotate key": "Cheia nu a putut fi reînnoită",
   "New API key": "Cheie API nouă",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Salvează acum noua cheie într-un loc sigur, ca și cum nu ar mai fi afișată niciodată."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Salvează acum noua cheie într-un loc sigur, ca și cum nu ar mai fi afișată niciodată.",
+  "Healthy": "Funcțională",
+  "Degraded": "Funcționare degradată",
+  "Rate limited": "Limită de solicitări atinsă",
+  "Reauthorization required": "Este necesară reautorizarea",
+  "Unknown": "Necunoscut",
+  "Last error category": "Categoria ultimei erori",
+  "Rate limit reset": "Resetarea limitei de solicitări"
 }

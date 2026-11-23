@@ -39,6 +39,21 @@ describe("Schema migrations", () => {
     ]));
   });
 
+  it("upgrades v6 usage rows to nullable indexed IDs; replay leaves data intact", async () => {
+    const db = await (await import("@/lib/db/driver.js")).getAdapter();
+    db.exec("DROP INDEX idx_uh_request; ALTER TABLE usageHistory DROP COLUMN requestId");
+    db.run("INSERT INTO usageHistory(timestamp,cost) VALUES('2026-01-01', 1.5)");
+    db.run("UPDATE _meta SET value='6' WHERE key='schemaVersion'");
+    db.close();
+    delete global._dbAdapter;
+    vi.resetModules();
+    const upgraded = await (await import("@/lib/db/driver.js")).getAdapter();
+    (await import("@/lib/db/migrations/007-request-id.js")).default.up(upgraded);
+    expect(upgraded.get("SELECT requestId,cost FROM usageHistory")).toMatchObject({ requestId: null, cost: 1.5 });
+    expect(upgraded.all("PRAGMA index_info(idx_uh_request)").map(c => c.name)).toEqual(["requestId"]);
+    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("7");
+  });
+
   it("existing DB at older schemaVersion → re-applies pending migrations on restart", async () => {
     // 1st boot
     const { getAdapter } = await import("@/lib/db/driver.js");

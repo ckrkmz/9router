@@ -75,7 +75,7 @@ function withNullByteSafeParams(adapter) {
   const clean = (params) => (Array.isArray(params) ? params.map(stripNullBytes) : params);
   return {
     ...adapter,
-    run: (sql, params = []) => adapter.run(sql, clean(params)),
+    run: (sql, params = [], options) => adapter.run(sql, clean(params), options),
     get: (sql, params = []) => adapter.get(sql, clean(params)),
     all: (sql, params = []) => adapter.all(sql, clean(params)),
   };

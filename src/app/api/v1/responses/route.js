@@ -1,3 +1,4 @@
+import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
 import { handleChat } from "@/sse/handlers/chat.js";
 import { initTranslators } from "open-sse/translator/index.js";
 
@@ -24,7 +25,9 @@ export async function OPTIONS() {
  * POST /v1/responses - OpenAI Responses API format
  * Now handled by translator pattern (openai-responses format auto-detected)
  */
-export async function POST(request) {
+export const POST = inferenceRoute(dispatchPost);
+
+async function dispatchPost(request) {
   await ensureInitialized();
   return await handleChat(request);
 }

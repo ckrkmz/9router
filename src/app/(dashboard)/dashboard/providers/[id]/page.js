@@ -53,6 +53,19 @@ export default function ProviderDetailPage() {
   const providerId = params.id;
   const { getCaps } = useModelCaps();
   const [connections, setConnections] = useState([]);
+  const [connectionHealth, setConnectionHealth] = useState({});
+  useEffect(() => {
+    const abort = new AbortController();
+    const options = { signal: abort.signal, cache: "no-store" };
+    async function loadHealth() {
+      const status = await fetch("/api/auth/status", options);
+      if (!status.ok || (await status.json()).role !== "admin") return {};
+      const response = await fetch("/api/providers/health", options);
+      return response.ok ? Object.fromEntries((await response.json()).connections.map(c => [c.id, c])) : {};
+    }
+    loadHealth().catch(() => ({})).then(rows => { if (!abort.signal.aborted) setConnectionHealth(rows); });
+    return () => abort.abort();
+  }, [connections]);
   const [loading, setLoading] = useState(true);
   const [providerNode, setProviderNode] = useState(null);
   const [proxyPools, setProxyPools] = useState([]);
@@ -1069,6 +1082,7 @@ export default function ProviderDetailPage() {
             </div>
             <div className="flex-1 min-w-0">
               <ConnectionRow
+                health={connectionHealth[conn.id]}
                 connection={conn}
                 proxyPools={proxyPools}
                 isOAuth={isOAuth}

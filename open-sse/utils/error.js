@@ -1,3 +1,4 @@
+import { classifyInferenceError } from "../services/inferenceError.js";
 import { ERROR_TYPES, DEFAULT_ERROR_MESSAGES } from "../config/errorConfig.js";
 
 /**
@@ -56,7 +57,7 @@ export async function writeStreamError(writer, statusCode, message) {
  * @param {object} [executor] - Optional executor with parseError() override for provider-specific parsing
  * @returns {Promise<{statusCode: number, message: string, resetsAtMs?: number}>}
  */
-export async function parseUpstreamError(response, executor = null) {
+export async function parseUpstreamError(response, executor = null, observe = null) {
   let bodyText = "";
   try {
     bodyText = await response.text();
@@ -70,6 +71,8 @@ export async function parseUpstreamError(response, executor = null) {
       const parsed = executor.parseError(response, bodyText);
       if (parsed && typeof parsed === "object") {
         const msg = parsed.message || DEFAULT_ERROR_MESSAGES[response.status] || `Upstream error: ${response.status}`;
+        observe?.(classifyInferenceError({ status: parsed.status || response.status, body: parsed.status && parsed.status !== response.status ? msg : bodyText,
+          headers: response.headers, resetsAtMs: parsed.resetsAtMs }));
         return { statusCode: parsed.status || response.status, message: msg, resetsAtMs: parsed.resetsAtMs };
       }
     } catch { /* fall through to default parsing */ }
@@ -86,6 +89,7 @@ export async function parseUpstreamError(response, executor = null) {
   const messageStr = typeof message === "string" ? message : JSON.stringify(message);
   const finalMessage = messageStr || DEFAULT_ERROR_MESSAGES[response.status] || `Upstream error: ${response.status}`;
 
+  observe?.(classifyInferenceError({ status: response.status, body: bodyText, headers: response.headers }));
   return { statusCode: response.status, message: finalMessage };
 }
 

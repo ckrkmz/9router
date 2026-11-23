@@ -5,6 +5,10 @@ import { ADMIN, VIEWER } from "@/lib/auth/dashboardRoles";
 import { getDashboardAuthSession } from "@/lib/auth/dashboardSession";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
 
+function admissionError(body, status, headers) {
+  return NextResponse.json(body, { status, headers: { ...headers, "X-Request-Id": crypto.randomUUID() } });
+}
+
 const CLI_TOKEN_HEADER = "x-9r-cli-token";
 const CLI_TOKEN_SALT = "9r-cli-auth";
 
@@ -220,14 +224,14 @@ export async function proxy(request) {
     if (key) {
       if (request.method === "POST") {
         const { status, retryAfter, windows } = await admitApiKey(key, pathname);
-        if (status === 403) return NextResponse.json({ error: "Budgeted keys require the chat completions endpoint" }, { status });
+        if (status === 403) return admissionError({ error: "Budgeted keys require the chat completions endpoint" }, status);
         if (status === 200) return NextResponse.next();
-        if (status === 429) return NextResponse.json({ error: "API key request limit exceeded", windows },
-          { status, headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" } });
-        if (status === 503) return NextResponse.json({ error: "Quota storage unavailable" }, { status });
+        if (status === 429) return admissionError({ error: "API key request limit exceeded", windows },
+          status, { "Retry-After": String(retryAfter), "Cache-Control": "no-store" });
+        if (status === 503) return admissionError({ error: "Quota storage unavailable" }, status);
       } else if (await validateApiKey(key)) return NextResponse.next();
     } else if (await canAccessPublicLlmApi(request)) return NextResponse.next();
-    return NextResponse.json({ error: "API key required for remote API access" }, { status: 401 });
+    return admissionError({ error: "API key required for remote API access" }, 401);
   }
 
   // Dashboard API: public entry points are exact paths, never whole subtrees.

@@ -1396,5 +1396,11 @@
   "This key changed elsewhere. Reload the page and try again.": "คีย์นี้ถูกเปลี่ยนจากที่อื่น โปรดโหลดหน้าเว็บใหม่แล้วลองอีกครั้ง",
   "Failed to rotate key": "เปลี่ยนคีย์ไม่สำเร็จ",
   "New API key": "คีย์ API ใหม่",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "โปรดเก็บคีย์ใหม่ไว้ในที่ปลอดภัยตอนนี้ โดยถือว่าจะไม่มีการแสดงคีย์นี้อีก"
+  "Save the new key securely now. Treat it as if it will never be shown again.": "โปรดเก็บคีย์ใหม่ไว้ในที่ปลอดภัยตอนนี้ โดยถือว่าจะไม่มีการแสดงคีย์นี้อีก",
+  "Healthy": "ทำงานปกติ",
+  "Degraded": "ประสิทธิภาพลดลง",
+  "Rate limited": "ถูกจำกัดอัตราคำขอ",
+  "Reauthorization required": "ต้องอนุญาตอีกครั้ง",
+  "Last error category": "ประเภทข้อผิดพลาดล่าสุด",
+  "Rate limit reset": "เวลารีเซ็ตขีดจำกัดอัตราคำขอ"
 }

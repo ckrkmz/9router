@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "A kulcsot máshol módosították. Töltse be újra az oldalt, és próbálja újra.",
   "Failed to rotate key": "Nem sikerült lecserélni a kulcsot",
   "New API key": "Új API-kulcs",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Mentse most az új kulcsot biztonságos helyre, mintha többé nem jelenne meg."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Mentse most az új kulcsot biztonságos helyre, mintha többé nem jelenne meg.",
+  "Healthy": "Megfelelő",
+  "Degraded": "Korlátozott működés",
+  "Rate limited": "Kéréskorlát elérve",
+  "Reauthorization required": "Újbóli engedélyezés szükséges",
+  "Unknown": "Ismeretlen",
+  "Last error category": "Legutóbbi hiba kategóriája",
+  "Rate limit reset": "Kéréskorlát visszaállítása"
 }

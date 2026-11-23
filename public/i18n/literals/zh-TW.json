@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "此金鑰已在其他地方變更。請重新載入頁面後再試一次。",
   "Failed to rotate key": "無法輪替金鑰",
   "New API key": "新的 API 金鑰",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "請立即妥善保存新金鑰，不要假設之後還能看到它。"
+  "Save the new key securely now. Treat it as if it will never be shown again.": "請立即妥善保存新金鑰，不要假設之後還能看到它。",
+  "Healthy": "正常",
+  "Degraded": "服務降級",
+  "Rate limited": "請求頻率受限",
+  "Reauthorization required": "需要重新授權",
+  "Unknown": "未知",
+  "Last error category": "最近錯誤類別",
+  "Rate limit reset": "速率限制重設時間"
 }

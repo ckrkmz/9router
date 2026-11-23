@@ -1,3 +1,4 @@
+import { usageTrace } from "../../observability/requestContext.js";
 import { decryptKey } from "../helpers/keyEncryption.js";
 import { fingerprint, usageIdentity } from "../helpers/usageFingerprint.js";
 import { EventEmitter } from "events";
@@ -246,12 +247,13 @@ export async function getActiveRequests() {
 }
 
 export async function saveRequestUsage(entry) {
+  entry = usageTrace(entry);
   try {
     const db = await getAdapter();
 
     entry = { ...entry, apiKey: entry.apiKey ? fingerprint(entry.apiKey) : null };
     if (!entry.timestamp) entry.timestamp = new Date().toISOString();
-    entry.cost = await calculateCost(entry.provider, entry.model, entry.tokens);
+    entry.cost = entry.settledCost ?? await calculateCost(entry.provider, entry.model, entry.tokens);
 
     const tokens = entry.tokens || {};
     const promptTokens = tokens.prompt_tokens || tokens.input_tokens || 0;
@@ -264,7 +266,7 @@ export async function saveRequestUsage(entry) {
     db.transaction(() => {
       const existing = db.get(
         `SELECT id, endpoint FROM usageHistory
-         WHERE timestamp = ?
+         WHERE requestId IS ? AND timestamp = ?
            AND COALESCE(provider, '') = COALESCE(?, '')
            AND COALESCE(model, '') = COALESCE(?, '')
            AND COALESCE(connectionId, '') = COALESCE(?, '')
@@ -273,7 +275,7 @@ export async function saveRequestUsage(entry) {
            AND completionTokens = ?
          ORDER BY id DESC LIMIT 1`,
         [
-          entry.timestamp, entry.provider || null, entry.model || null,
+          entry.requestId ?? null, entry.timestamp, entry.provider || null, entry.model || null,
           entry.connectionId || null, entry.apiKey || null,
           promptTokens, completionTokens,
         ]
@@ -287,12 +289,12 @@ export async function saveRequestUsage(entry) {
       }
 
       db.run(
-        `INSERT INTO usageHistory(timestamp, provider, model, connectionId, apiKey, endpoint, promptTokens, completionTokens, cost, status, tokens, meta) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO usageHistory(timestamp, provider, model, connectionId, apiKey, endpoint, promptTokens, completionTokens, cost, status, tokens, meta, requestId) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           entry.timestamp, entry.provider || null, entry.model || null,
           entry.connectionId || null, entry.apiKey || null, entry.endpoint || null,
           promptTokens, completionTokens, entry.cost || 0, entry.status || "ok",
-          stringifyJson(tokens), stringifyJson({}),
+          stringifyJson(tokens), stringifyJson(entry.meta ?? {}), entry.requestId ?? null,
         ]
       );
 
@@ -338,16 +340,18 @@ export async function getUsageHistory(filter = {}) {
   const conds = [];
   const params = [];
 
+  if (filter.requestId) { conds.push("requestId = ?"); params.push(filter.requestId); }
   if (filter.provider) { conds.push("provider = ?"); params.push(filter.provider); }
   if (filter.model) { conds.push("model = ?"); params.push(filter.model); }
   if (filter.startDate) { conds.push("timestamp >= ?"); params.push(new Date(filter.startDate).toISOString()); }
   if (filter.endDate) { conds.push("timestamp <= ?"); params.push(new Date(filter.endDate).toISOString()); }
 
   const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
-  const rows = db.all(`SELECT timestamp, provider, model, connectionId, apiKey, endpoint, cost, status, tokens FROM usageHistory ${where} ORDER BY id ASC`, params);
+  const rows = db.all(`SELECT requestId, meta, timestamp, provider, model, connectionId, apiKey, endpoint, cost, status, tokens FROM usageHistory ${where} ORDER BY id ASC`, params);
 
   const identities = loadKeyIdentities(db);
   return rows.map((r) => ({
+    requestId: r.requestId, meta: parseJson(r.meta, {}),
     keyId: identities.get(storedIdentity(r.apiKey))?.id ?? null,
     timestamp: r.timestamp, provider: r.provider, model: r.model,
     connectionId: r.connectionId, apiKeyMasked: maskApiKey(r.apiKey), endpoint: r.endpoint,
@@ -800,7 +804,7 @@ export async function getRecentLogs(limit = 200) {
   try {
     const db = await getAdapter();
     const rows = db.all(
-      `SELECT timestamp, provider, model, connectionId, promptTokens, completionTokens, status, tokens FROM usageHistory ORDER BY id DESC LIMIT ?`,
+      `SELECT requestId, timestamp, provider, model, connectionId, promptTokens, completionTokens, status, tokens FROM usageHistory ORDER BY id DESC LIMIT ?`,
       [limit],
     );
     if (!rows.length) return [];
@@ -820,7 +824,7 @@ export async function getRecentLogs(limit = 200) {
       const tk = r.tokens ? parseJson(r.tokens, {}) : {};
       const sent = r.promptTokens ?? tk.prompt_tokens ?? "-";
       const received = r.completionTokens ?? tk.completion_tokens ?? "-";
-      return `${ts} | ${m} | ${p} | ${account} | ${sent} | ${received} | ${r.status || "-"}`;
+      return `${ts} | ${m} | ${p} | ${account} | ${sent} | ${received} | ${r.status || "-"}${r.requestId ? ` | ${r.requestId}` : ""}`;
     });
   } catch (e) {
     console.error("[usageRepo] getRecentLogs failed:", e.message);

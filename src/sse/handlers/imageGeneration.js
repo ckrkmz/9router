@@ -1,3 +1,4 @@
+import { dispatchMedia } from "@/lib/observability/mediaDispatch.js";
 import {
   getProviderCredentials,
   markAccountUnavailable,
@@ -102,7 +103,7 @@ async function handleSingleModelImage(body, modelStr, { wantsStream, binaryOutpu
 
   // noAuth providers — no credential needed
   if (NO_AUTH_PROVIDERS.has(provider)) {
-    const result = await handleImageGenerationCore({
+    const result = await dispatchMedia(handleImageGenerationCore, {
       body,
       modelInfo: { provider, model },
       credentials: null,
@@ -145,7 +146,7 @@ async function handleSingleModelImage(body, modelStr, { wantsStream, binaryOutpu
       continue;
     }
 
-    const result = await handleImageGenerationCore({
+    const result = await dispatchMedia(handleImageGenerationCore, {
       body,
       modelInfo: { provider, model },
       credentials: refreshedCredentials,

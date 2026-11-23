@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "המפתח שונה במקום אחר. יש לטעון מחדש את הדף ולנסות שוב.",
   "Failed to rotate key": "החלפת המפתח נכשלה",
   "New API key": "מפתח API חדש",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "יש לשמור עכשיו את המפתח החדש במקום בטוח, בהנחה שלא יוצג שוב."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "יש לשמור עכשיו את המפתח החדש במקום בטוח, בהנחה שלא יוצג שוב.",
+  "Healthy": "תקין",
+  "Degraded": "תפקוד חלקי",
+  "Rate limited": "קצב הבקשות מוגבל",
+  "Reauthorization required": "נדרש אישור מחדש",
+  "Unknown": "לא ידוע",
+  "Last error category": "סוג השגיאה האחרונה",
+  "Rate limit reset": "איפוס מגבלת הקצב"
 }

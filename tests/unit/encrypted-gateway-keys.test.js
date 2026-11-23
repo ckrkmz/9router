@@ -105,7 +105,7 @@ describe.each([["native", createNodeSqliteAdapter], ["sql.js", createSqlJsAdapte
 
   it("requires a successful backup even when the backup version stamp is already current", async () => {
     v5();
-    db.exec("UPDATE _meta SET value='7' WHERE key='backupSchemaVersion'");
+    db.exec("UPDATE _meta SET value='8' WHERE key='backupSchemaVersion'");
     const spy = vi.spyOn(fs, "mkdtempSync").mockImplementationOnce(() => { throw new Error("injected backup error"); });
     try { await expect(migrate(db)).rejects.toThrow("Required pre-schema backup failed"); }
     finally { spy.mockRestore(); }

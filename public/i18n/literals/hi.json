@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "यह कुंजी कहीं और बदल दी गई है। पेज दोबारा लोड करके फिर कोशिश करें।",
   "Failed to rotate key": "कुंजी बदली नहीं जा सकी",
   "New API key": "नई API कुंजी",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "मान लें कि नई कुंजी फिर नहीं दिखाई जाएगी। इसे अभी सुरक्षित जगह पर सहेज लें।"
+  "Save the new key securely now. Treat it as if it will never be shown again.": "मान लें कि नई कुंजी फिर नहीं दिखाई जाएगी। इसे अभी सुरक्षित जगह पर सहेज लें।",
+  "Healthy": "स्वस्थ",
+  "Degraded": "सेवा प्रभावित",
+  "Rate limited": "अनुरोध दर सीमित",
+  "Reauthorization required": "फिर से अनुमति चाहिए",
+  "Unknown": "अज्ञात",
+  "Last error category": "पिछली त्रुटि की श्रेणी",
+  "Rate limit reset": "दर सीमा रीसेट होने का समय"
 }

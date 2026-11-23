@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Klíč byl změněn jinde. Znovu načtěte stránku a zkuste to znovu.",
   "Failed to rotate key": "Klíč se nepodařilo obnovit",
   "New API key": "Nový klíč API",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Nový klíč si nyní bezpečně uložte. Počítejte s tím, že se už nezobrazí."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Nový klíč si nyní bezpečně uložte. Počítejte s tím, že se už nezobrazí.",
+  "Healthy": "V pořádku",
+  "Degraded": "Omezená funkčnost",
+  "Rate limited": "Omezená četnost",
+  "Reauthorization required": "Vyžaduje nové ověření",
+  "Unknown": "Neznámé",
+  "Last error category": "Kategorie poslední chyby",
+  "Rate limit reset": "Obnovení limitu požadavků"
 }

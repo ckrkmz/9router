@@ -1396,5 +1396,11 @@
   "This key changed elsewhere. Reload the page and try again.": "Kunci ini telah diubah di tempat lain. Muat ulang halaman lalu coba lagi.",
   "Failed to rotate key": "Gagal mengganti kunci",
   "New API key": "Kunci API baru",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Simpan kunci baru di tempat yang aman sekarang. Anggap kunci ini tidak akan ditampilkan lagi."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Simpan kunci baru di tempat yang aman sekarang. Anggap kunci ini tidak akan ditampilkan lagi.",
+  "Healthy": "Sehat",
+  "Degraded": "Kinerja menurun",
+  "Rate limited": "Laju permintaan dibatasi",
+  "Reauthorization required": "Perlu otorisasi ulang",
+  "Last error category": "Kategori kesalahan terakhir",
+  "Rate limit reset": "Waktu pemulihan batas laju"
 }

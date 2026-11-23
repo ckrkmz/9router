@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Binago ang susi sa ibang lugar. I-reload ang pahina at subukan muli.",
   "Failed to rotate key": "Hindi napalitan ang susi",
   "New API key": "Bagong API key",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Itago ngayon ang bagong susi sa ligtas na lugar na para bang hindi na ito muling ipapakita."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Itago ngayon ang bagong susi sa ligtas na lugar na para bang hindi na ito muling ipapakita.",
+  "Healthy": "Maayos",
+  "Degraded": "Limitado ang paggana",
+  "Rate limited": "Naabot ang limitasyon ng kahilingan",
+  "Reauthorization required": "Kailangang magbigay muli ng pahintulot",
+  "Unknown": "Hindi alam",
+  "Last error category": "Kategorya ng huling error",
+  "Rate limit reset": "Pag-reset ng limitasyon ng kahilingan"
 }

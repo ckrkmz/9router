@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Ключ змінено в іншому місці. Оновіть сторінку та спробуйте ще раз.",
   "Failed to rotate key": "Не вдалося замінити ключ",
   "New API key": "Новий ключ API",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Зараз збережіть новий ключ у надійному місці, ніби його більше не буде показано."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Зараз збережіть новий ключ у надійному місці, ніби його більше не буде показано.",
+  "Healthy": "Справно",
+  "Degraded": "Частково доступно",
+  "Rate limited": "Обмежено частоту запитів",
+  "Reauthorization required": "Потрібна повторна авторизація",
+  "Unknown": "Невідомо",
+  "Last error category": "Категорія останньої помилки",
+  "Rate limit reset": "Скидання обмеження частоти запитів"
 }

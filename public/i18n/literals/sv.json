@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Nyckeln har ändrats på annat håll. Ladda om sidan och försök igen.",
   "Failed to rotate key": "Det gick inte att förnya nyckeln",
   "New API key": "Ny API-nyckel",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Spara den nya nyckeln säkert nu. Utgå från att den inte kommer att visas igen."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Spara den nya nyckeln säkert nu. Utgå från att den inte kommer att visas igen.",
+  "Healthy": "Fungerar normalt",
+  "Degraded": "Nedsatt funktion",
+  "Rate limited": "Anropsgräns nådd",
+  "Reauthorization required": "Ny auktorisering krävs",
+  "Unknown": "Okänd",
+  "Last error category": "Senaste felkategori",
+  "Rate limit reset": "Återställning av anropsgräns"
 }

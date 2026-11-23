@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "La clave se ha cambiado en otro lugar. Recarga la página e inténtalo de nuevo.",
   "Failed to rotate key": "No se pudo renovar la clave",
   "New API key": "Nueva clave de API",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Guarda ahora la nueva clave en un lugar seguro, como si no fueras a verla de nuevo."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Guarda ahora la nueva clave en un lugar seguro, como si no fueras a verla de nuevo.",
+  "Healthy": "En buen estado",
+  "Degraded": "Servicio degradado",
+  "Rate limited": "Límite de solicitudes alcanzado",
+  "Reauthorization required": "Se requiere autorización de nuevo",
+  "Unknown": "Desconocido",
+  "Last error category": "Categoría del último error",
+  "Rate limit reset": "Restablecimiento del límite de solicitudes"
 }

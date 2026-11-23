@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "یہ کلید کسی اور جگہ تبدیل ہوئی ہے۔ صفحہ دوبارہ لوڈ کر کے پھر کوشش کریں۔",
   "Failed to rotate key": "کلید تبدیل نہیں ہو سکی",
   "New API key": "نئی API کلید",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "نئی کلید کو ابھی کسی محفوظ جگہ پر محفوظ کریں، یہ سمجھ کر کہ یہ دوبارہ نہیں دکھائی جائے گی۔"
+  "Save the new key securely now. Treat it as if it will never be shown again.": "نئی کلید کو ابھی کسی محفوظ جگہ پر محفوظ کریں، یہ سمجھ کر کہ یہ دوبارہ نہیں دکھائی جائے گی۔",
+  "Healthy": "درست حالت میں",
+  "Degraded": "کارکردگی متاثر",
+  "Rate limited": "درخواستوں کی شرح محدود",
+  "Reauthorization required": "دوبارہ اجازت درکار ہے",
+  "Unknown": "نامعلوم",
+  "Last error category": "آخری خرابی کی قسم",
+  "Rate limit reset": "شرح کی حد بحال ہونے کا وقت"
 }

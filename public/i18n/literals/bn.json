@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "এই কী অন্য কোথাও বদলানো হয়েছে। পৃষ্ঠাটি আবার লোড করে চেষ্টা করুন।",
   "Failed to rotate key": "কী বদলানো যায়নি",
   "New API key": "নতুন API কী",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "নতুন কী আর দেখানো হবে না ধরে নিয়ে এখনই নিরাপদ জায়গায় সংরক্ষণ করুন।"
+  "Save the new key securely now. Treat it as if it will never be shown again.": "নতুন কী আর দেখানো হবে না ধরে নিয়ে এখনই নিরাপদ জায়গায় সংরক্ষণ করুন।",
+  "Healthy": "সুস্থ",
+  "Degraded": "আংশিক সচল",
+  "Rate limited": "অনুরোধের হার সীমিত",
+  "Reauthorization required": "আবার অনুমোদন প্রয়োজন",
+  "Unknown": "অজানা",
+  "Last error category": "সর্বশেষ ত্রুটির ধরন",
+  "Rate limit reset": "হারের সীমা পুনরায় চালুর সময়"
 }

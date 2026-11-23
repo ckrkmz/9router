@@ -63,10 +63,15 @@ it("enforces API-created policy before forwarding on different public routes, wi
   expect((await guard(request(key, "POST", "/responses"))).status).toBe(200);
   const denied = await guard(request(key, "POST", "/api/v1beta/models/test:streamGenerateContent"));
   expect(denied.status).toBe(429);
+  expect(denied.headers.get("x-request-id")).toMatch(/^[a-f0-9-]{36}$/);
   expect(Number(denied.headers.get("retry-after"))).toBeGreaterThan(0);
   expect(await denied.text()).not.toContain(key);
   expect((await update(body({ expiresAt: "2020-01-01T00:00:00Z" }), { params: { id } })).status).toBe(200);
-  expect((await guard(request(key))).status).toBe(401);
+  const expired = await guard(request(key));
+  expect(expired.status).toBe(401);
+  expect(expired.headers.get("x-request-id")).toBeTruthy();
+  expect(expired.headers.get("x-request-id")).not.toBe(denied.headers.get("x-request-id"));
+  expect(db.get("SELECT COUNT(*) AS n FROM usageHistory").n).toBe(0);
   expect((await guard(request(key, "GET", "/v1/models"))).status).toBe(401);
   expect(await repo.validateApiKey(key)).toBe(false);
   const dump = await repo.exportDb();

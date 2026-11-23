@@ -246,5 +246,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Anahtar başka bir yerde değişti. Sayfayı yenileyip tekrar deneyin.",
   "Failed to rotate key": "Anahtar yenilenemedi",
   "New API key": "Yeni API anahtarı",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Yeni anahtarı bir daha göremeyecekmiş gibi şimdi güvenli bir yere kaydedin."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Yeni anahtarı bir daha göremeyecekmiş gibi şimdi güvenli bir yere kaydedin.",
+  "Healthy": "Sağlıklı",
+  "Degraded": "Kısmen çalışıyor",
+  "Rate limited": "Hız sınırında",
+  "Reauthorization required": "Yeniden yetkilendirme gerekli",
+  "Unknown": "Bilinmiyor",
+  "Last error category": "Son hata kategorisi",
+  "Rate limit reset": "Hız sınırı sıfırlama zamanı"
 }

@@ -39,6 +39,7 @@ export async function GET(request) {
       pageSize
     };
     
+    if (searchParams.has("requestId")) filter.requestId = searchParams.get("requestId");
     if (provider) filter.provider = provider;
     if (model) filter.model = model;
     if (connectionId) filter.connectionId = connectionId;

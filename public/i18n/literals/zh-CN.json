@@ -1422,5 +1422,11 @@
   "This key changed elsewhere. Reload the page and try again.": "此密钥已在其他位置更改。请刷新页面后重试。",
   "Failed to rotate key": "密钥轮换失败",
   "New API key": "新 API 密钥",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "请立即妥善保存新密钥，不要指望之后还能看到它。"
+  "Save the new key securely now. Treat it as if it will never be shown again.": "请立即妥善保存新密钥，不要指望之后还能看到它。",
+  "Healthy": "正常",
+  "Degraded": "服务降级",
+  "Rate limited": "请求频率受限",
+  "Reauthorization required": "需要重新授权",
+  "Last error category": "最近错误类别",
+  "Rate limit reset": "限流重置时间"
 }

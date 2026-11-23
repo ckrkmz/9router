@@ -1,4 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
+import { currentInference, bindInference, noteAttempt } from "@/lib/observability/requestContext.js";
+import { observeConnection } from "@/lib/observability/providerHealth.js";
+import { classifyInferenceError } from "open-sse/services/inferenceError.js";
 import { getAdapter } from "@/lib/db/driver.js";
 import { getApiKeyByKey } from "@/lib/db/repos/apiKeysRepo.js";
 import { BUDGET_REQUEST_TIMEOUT_MS, reserveBudget, settleBudget, validBudgetUsage } from "@/lib/db/repos/budgetLedger.js";
@@ -12,6 +15,16 @@ import { getModelInfo } from "../services/model.js";
 import { meteredStream } from "../services/budgetResponse.js";
 
 const fail = (status, error, headers = {}) => Response.json({ error }, { status, headers });
+async function errorPreview(body) {
+  if (!body) return "";
+  const reader = body.getReader();
+  try {
+    const { value } = await reader.read();
+    return new TextDecoder().decode(value?.subarray(0, 4096));
+  } catch { return ""; }
+  finally { void reader.cancel().catch(() => {}); }
+}
+
 const budgetErrorMessages = {
   quota_storage_unavailable: "Quota storage unavailable", invalid_reservation: "Invalid budget reservation",
   request_exceeds_tpm_limit: "This request exceeds the key's entire token allowance for one minute",
@@ -22,7 +35,9 @@ const budgetErrorMessages = {
 const allowed = new Set(["model", "messages", "max_tokens", "stream", "stream_options", "temperature", "top_p"]);
 
 // Return null without consuming the body when the standard router owns it.
-export async function handleBudgetChat(request) {
+export const handleBudgetChat = inferenceRoute(dispatchBudgetChat);
+
+async function dispatchBudgetChat(request) {
   const key = extractClientApiKey(request);
   if (!key) return null;
   const record = await getApiKeyByKey(key);
@@ -55,7 +70,9 @@ export async function handleBudgetChat(request) {
   if (body.stream) outbound.stream_options = { include_usage: true };
   else delete outbound.stream_options;
   const db = await getAdapter();
-  const requestId = randomUUID();
+  const trace = currentInference();
+  const { requestId } = trace;
+  trace.apiKey = key;
   if (request.signal.aborted) return fail(499, "Client disconnected");
   const admittedAt = Date.now();
   const admission = reserveBudget(db, requestId, record.id, policy, body.max_tokens, admittedAt);
@@ -71,14 +88,20 @@ export async function handleBudgetChat(request) {
     if (finished) return;
     finished = true;
     signal.removeEventListener("abort", onAbort);
-    if (settleBudget(db, requestId, usage) && validBudgetUsage(usage)) {
-      void saveRequestUsage({ provider, model, connectionId: creds.connectionId, apiKey: key,
+    if (!settleBudget(db, requestId, usage)) return;
+    if (validBudgetUsage(usage)) {
+      const { actualMicros } = db.get("SELECT actualMicros FROM budgetReservations WHERE requestId=?", [requestId]);
+      void saveRequestUsage({ settledCost: actualMicros / 1e6, provider, model, connectionId: creds.connectionId, apiKey: key,
         tokens: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens }, endpoint: "/v1/chat/completions", status: "ok" });
+    } else if (trace.deferredUsage) {
+      trace.failure ??= classifyInferenceError({ error: signal.reason });
+      void saveRequestUsage({ provider, model, connectionId: creds.connectionId, apiKey: key, endpoint: "/v1/chat/completions", status: "error" });
     }
   }
-  const onAbort = () => finish(null);
+  const onAbort = bindInference(() => finish(null));
   signal.addEventListener("abort", onAbort, { once: true });
   try {
+    noteAttempt(provider, model, creds.connectionId);
     const upstream = await proxyAwareFetch(url, { method: "POST", body: JSON.stringify(outbound),
       headers, signal, singleAttempt: true, redirect: "error", cache: "no-store" },
       { ...opts, proxyPoolId: opts.connectionProxyPoolId });
@@ -87,15 +110,18 @@ export async function handleBudgetChat(request) {
       finish(null);
       const retry = upstream.headers.get("retry-after");
       if (retry) responseHeaders["retry-after"] = retry;
-      await upstream.body?.cancel();
+      trace.failure = classifyInferenceError({ status: upstream.status, headers: upstream.headers, body: await errorPreview(upstream.body) });
       const resetAt = retry && (/^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry));
       await markAccountUnavailable(creds.connectionId, upstream.status, "Metered provider request failed", provider, model, resetAt);
+      await observeConnection(creds.connectionId, trace.failure);
       return fail(upstream.status, "Provider request failed", responseHeaders);
     }
+    await observeConnection(creds.connectionId);
     await clearAccountError(creds.connectionId, creds, model);
     const type = upstream.headers.get("content-type") || "";
     if (body.stream && upstream.body && type.startsWith("text/event-stream")) {
-      return new Response(meteredStream(upstream.body, finish), { headers: { ...responseHeaders, "content-type": "text/event-stream" } });
+      trace.deferredUsage = true;
+      return new Response(meteredStream(upstream.body, bindInference(finish)), { headers: { ...responseHeaders, "content-type": "text/event-stream" } });
     }
     if (!body.stream && type.startsWith("application/json")) {
       const json = await upstream.json();
@@ -105,7 +131,9 @@ export async function handleBudgetChat(request) {
     await upstream.body?.cancel();
     finish(null);
     return fail(502, "Unexpected provider response format", responseHeaders);
-  } catch {
+  } catch (error) {
+    trace.failure = classifyInferenceError({ status: 502, error });
+    await observeConnection(creds.connectionId, trace.failure);
     finish(null);
     return fail(502, "Provider request did not complete", { "x-request-id": requestId });
   }

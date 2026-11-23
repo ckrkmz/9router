@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Το κλειδί άλλαξε αλλού. Ανανεώστε τη σελίδα και δοκιμάστε ξανά.",
   "Failed to rotate key": "Αποτυχία ανανέωσης κλειδιού",
   "New API key": "Νέο κλειδί API",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Αποθηκεύστε τώρα το νέο κλειδί σε ασφαλές μέρος, σαν να μην πρόκειται να εμφανιστεί ξανά."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Αποθηκεύστε τώρα το νέο κλειδί σε ασφαλές μέρος, σαν να μην πρόκειται να εμφανιστεί ξανά.",
+  "Healthy": "Υγιής",
+  "Degraded": "Υποβαθμισμένη λειτουργία",
+  "Rate limited": "Περιορισμός ρυθμού",
+  "Reauthorization required": "Απαιτείται νέα εξουσιοδότηση",
+  "Unknown": "Άγνωστο",
+  "Last error category": "Κατηγορία τελευταίου σφάλματος",
+  "Rate limit reset": "Επαναφορά ορίου ρυθμού"
 }

@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "Avain muutettiin muualla. Lataa sivu uudelleen ja yritä uudelleen.",
   "Failed to rotate key": "Avaimen uusiminen epäonnistui",
   "New API key": "Uusi API-avain",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "Tallenna uusi avain nyt turvalliseen paikkaan. Varaudu siihen, ettei sitä näytetä enää."
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Tallenna uusi avain nyt turvalliseen paikkaan. Varaudu siihen, ettei sitä näytetä enää.",
+  "Healthy": "Toiminnassa",
+  "Degraded": "Toiminta heikentynyt",
+  "Rate limited": "Pyyntötiheyttä rajoitettu",
+  "Reauthorization required": "Uusi valtuutus tarvitaan",
+  "Unknown": "Tuntematon",
+  "Last error category": "Viimeisimmän virheen luokka",
+  "Rate limit reset": "Pyyntörajan nollaus"
 }

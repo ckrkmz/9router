@@ -200,5 +200,12 @@
   "This key changed elsewhere. Reload the page and try again.": "このキーは別の場所で変更されました。ページを再読み込みしてからもう一度お試しください。",
   "Failed to rotate key": "キーを更新できませんでした",
   "New API key": "新しい API キー",
-  "Save the new key securely now. Treat it as if it will never be shown again.": "再表示されないものとして、新しいキーを今すぐ安全な場所に保存してください。"
+  "Save the new key securely now. Treat it as if it will never be shown again.": "再表示されないものとして、新しいキーを今すぐ安全な場所に保存してください。",
+  "Healthy": "正常",
+  "Degraded": "機能低下",
+  "Rate limited": "レート制限中",
+  "Reauthorization required": "再認証が必要",
+  "Unknown": "不明",
+  "Last error category": "直近のエラー分類",
+  "Rate limit reset": "レート制限の解除時刻"
 }

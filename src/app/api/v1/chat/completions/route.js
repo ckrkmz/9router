@@ -1,3 +1,4 @@
+import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
 import { handleBudgetChat } from "@/sse/handlers/budgetChat.js";
 import { handleChat } from "@/sse/handlers/chat.js";
 import { initTranslators } from "open-sse/translator/index.js";
@@ -27,7 +28,9 @@ export async function OPTIONS() {
   });
 }
 
-export async function POST(request) {  
+export const POST = inferenceRoute(dispatchPost);
+
+async function dispatchPost(request) {
   const metered = await handleBudgetChat(request);
   if (metered) return metered;
   // Fallback to local handling
