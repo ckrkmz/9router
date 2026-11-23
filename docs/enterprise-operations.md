@@ -39,6 +39,8 @@ npm audit --omit=dev, bu oturumda çözümlenen npm bağımlılık ağacında 0 
 {"rpmLimit": 10, "hourlyRequestLimit": 100, "dailyRequestLimit": 500, "monthlyRequestLimit": 5000}
 ```
 
+Aynı limitler panelde Endpoint → API Keys altında, ilgili anahtarın **İstek kotaları** bölümünden düzenlenir. Boş alan sınırsızdır. Kalan kapasite bölümü açıldığında ve kaydedildiğinde sunucudan yenilenir.
+
 Her değer pozitif güvenli tamsayı veya `null` olmalıdır. PUT isteğinde eksik alan korunur; `null` o limiti kapatır. Politika değişikliği mevcut sayacı sıfırlamaz. Kapalı olduğu sürede o dönem için istek sayılmaz.
 
 Dönemler sabit UTC dakikası, saati, günü ve takvim ayıdır. Anahtarlı inference POST isteği kabul edildiğinde etkin sayaçlar birlikte artar. Sonraki gövde doğrulaması veya sağlayıcı çağrısı başarısız olsa da bu deneme sayılır. Sağlayıcı tarafına yapılan dahili tekrarlar aynı kabul noktasına dönmez; istemcinin gönderdiği yeni POST ayrı sayılır. GET ve OPTIONS istek sayacını tüketmez.

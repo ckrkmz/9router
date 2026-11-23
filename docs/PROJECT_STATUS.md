@@ -15,12 +15,13 @@ Yalnız yerel geliştirme. Üretim servisi, paketleri ve hesap ayarları değiş
 | Bütçeli chat için TPM ve eşzamanlı istek sınırı | P0 | DONE | #1677 | Bütçe defteri | Limitler aynı SQLite kabul işleminde uygulanır; belirsiz maliyet tutulurken bağlantı yuvası boşalır | 32 paralel deneme; UTC dakika geçişi, süreç kaybı ve açık SSE sırasında HTTP 429 | 57ac8c2 |
 | Saat/gün/ay istek kotaları | P0 | DONE | #1677 | Native SQLite, migration #4 | Dönemler birlikte sayılır; red diğer sayaçları değiştirmez | Dört bağlantıdan 40 deneme, 7 kabul; UTC sınırları, JSON geri yükleme ve gerçek HTTP doğrulandı | 7a13888 |
 | Diğer inference yollarında bütçe | P0 | TODO | #1677, #4073 | Rezervasyon ve tarife | Kabul/iptal/stream sonu mutabakatı; limitler yük altında korunur | Bekliyor | — |
+| Panelden istek kotası yönetimi | P0 | DONE | #1677 | Kota API | Dört limiti düzenleme, kalan kapasite, boş değerle kaldırma | Chrome ile geçici DB üzerinde İngilizce masaüstü ve Türkçe mobil görünüm; 0 reddi, kaydetme ve diğer dönemi koruma | e73fe2f |
 | Anahtar yönetimi ve roller | P0 | TODO | #2351, #4567 | CLI/UI uyumluluğu, migration | Tek seferlik ham gösterim, veritabanında hash, rotation, proje sahipliği, Viewer yazamaz | Mevcut izinler var; tam RBAC yok | — |
 | Request ID ve sağlayıcı sağlığı | P1 | TODO | #5778, #5336 | İstek yaşam döngüsü | İstek, maliyet ve hata ilişkilendirilir; kalıcı OAuth hatası ve bilinmeyen kota ayırt edilir | Bekliyor | — |
 | Yönlendirme ve fallback | P1 | IN PROGRESS | #2597, #2429 | Mevcut auth/combos | Retry-After, ortak kota, izinler ve ilk stream baytı sonrası güvenli davranış | Mevcut combo erişim regresyonları geçti; yeni yük stratejileri doğrulanmadı | upstream 5ae63d2 |
 | Analiz ve log güvenliği | P1 | IN PROGRESS | #2410, #3160, #5794 | Atıf ve retention | Yüzdelikler, özel aralık, tarihli fiyat, CSV/JSON; süreli debug ve redaction | Tüm zamanlar upstream, parmak izi testleri geçti | acd0ff8 |
-| Yönetim paneli, TR/EN, arama ve bildirimler | P2 | TODO | #5794, #5798 | Analiz, rol modeli | Rol bazlı ekranlar; eşik/susturma/dedupe testleri | Yalnız yönetilen güncelleme uyarısı eklendi | 94bed6e |
+| Yönetim paneli, TR/EN, arama ve bildirimler | P2 | TODO | #5794, #5798 | Analiz, rol modeli | Rol bazlı ekranlar; eşik/susturma/dedupe testleri | Yönetilen güncelleme uyarısı ve TR/EN kota düzenleme alanı eklendi | 94bed6e |
 | Headroom ve katalog uyumu | P2 | TODO | #5788, #5789, #5779 | Sentetik katalog ve sağlık API | Dış servis tanınır; kaynak kodu koruyan profil; context limitleri uyumlu | Bekliyor | — |
 | Dağıtım, rollback ve performans | P0 | BLOCKED | #5821 | Tam yedek, Node 22, onaylı fork paket kaynağı | Üretim benzeri restore ve yükseltme doğrulanır, bakım penceresi onaylanır | Canlıda denenmedi | — |
 
-**Bir sonraki kod işi:** Anahtar yönetim ekranından dakika/saat/gün/ay limitlerini düzenleme ve kalan kapasiteyi görüntüleme. Üretim yedeği ve dağıtım ayrıca onay gerektirir.
+**Bir sonraki kod işi:** Anahtarın son kullanma zamanını yönetim ekranında gösterme, düzenleme ve kaldırma; yerel saat ile UTC dönüşümünü doğrulama. Üretim yedeği ve dağıtım ayrıca onay gerektirir.
