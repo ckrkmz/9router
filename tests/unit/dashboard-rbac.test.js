@@ -94,6 +94,14 @@ describe("dashboard identities", () => {
 });
 
 describe("dashboard policy", () => {
+  it.each(["analytics", "export"])("rejects viewer at usage/%s before parsing or querying", async name => {
+    const { GET } = name === "analytics" ? await import("@/app/api/usage/analytics/route") : await import("@/app/api/usage/export/route");
+    const path = "/api/usage/" + name + "?period=bad";
+    expect((await gate(path)).status).toBe(403);
+    expect((await GET(req(path))).status).toBe(403);
+    expect((await GET(req(path, "GET", admin))).status).toBe(400);
+  });
+
   it("rejects viewer at the health handler too", async () => {
     const { GET } = await import("@/app/api/providers/health/route");
     expect((await GET(req("/api/providers/health"))).status).toBe(403);

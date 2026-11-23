@@ -1,3 +1,5 @@
+import { calculateCostFromTokens } from "open-sse/providers/pricing.js";
+import { getUsageTariff } from "./pricingRepo.js";
 import { usageTrace } from "../../observability/requestContext.js";
 import { decryptKey } from "../helpers/keyEncryption.js";
 import { fingerprint, usageIdentity } from "../helpers/usageFingerprint.js";
@@ -136,24 +138,6 @@ async function ensureRingInitialized() {
   } catch {}
 }
 
-async function calculateCost(provider, model, tokens) {
-  if (!tokens || !provider || !model) return 0;
-  try {
-    const { getPricingForModel } = await import("./pricingRepo.js");
-    const pricing = await getPricingForModel(provider, model);
-    if (!pricing) return 0;
-
-    // Delegate the actual math to the single source of truth (avoids the two
-    // copies drifting apart — see open-sse/providers/pricing.js for the
-    // cache-inclusive prompt_tokens convention this assumes).
-    const { calculateCostFromTokens } = await import("open-sse/providers/pricing.js");
-    return calculateCostFromTokens(tokens, pricing);
-  } catch (e) {
-    console.error("Error calculating cost:", e);
-    return 0;
-  }
-}
-
 export function getPendingCount(connectionId) {
   return Object.values(pendingRequests.byAccount[connectionId] || {}).reduce((sum, n) => sum + n, 0);
 }
@@ -238,7 +222,9 @@ export async function saveRequestUsage(entry) {
 
     entry = { ...entry, apiKey: entry.apiKey ? fingerprint(entry.apiKey) : null };
     if (!entry.timestamp) entry.timestamp = new Date().toISOString();
-    entry.cost = entry.settledCost ?? await calculateCost(entry.provider, entry.model, entry.tokens);
+    const tariff = entry.settledPricing ? { pricing: entry.settledPricing } : await getUsageTariff(entry.provider, entry.model);
+    entry.cost = entry.settledCost ?? calculateCostFromTokens(entry.tokens, tariff.rates);
+    entry.meta = { usageReported: entry.usageReported ?? !!entry.tokens, ...entry.meta, pricing: tariff.pricing };
 
     const tokens = entry.tokens || {};
     const promptTokens = tokens.prompt_tokens || tokens.input_tokens || 0;

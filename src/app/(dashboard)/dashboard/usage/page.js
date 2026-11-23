@@ -1,10 +1,13 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { RequestLogger, CardSkeleton, SegmentedControl } from "@/shared/components";
 import UsageStats from "@/shared/components/UsageStats";
+import dynamic from "next/dynamic";
 import RequestDetailsTab from "./components/RequestDetailsTab";
+
+const Analytics = dynamic(() => import("./components/Analytics"));
 
 const PERIODS = [
   { value: "today", label: "Today" },
@@ -29,8 +32,18 @@ function UsageContent() {
 
   const [period, setPeriod] = useState("today");
 
+  const [role, setRole] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/auth/status", { signal: controller.signal, cache: "no-store" })
+      .then(async res => res.ok ? (await res.json()).role : null)
+      .then(value => { if (!controller.signal.aborted) setRole(value || "viewer"); })
+      .catch(() => { if (!controller.signal.aborted) setRole("viewer"); });
+    return () => controller.abort();
+  }, []);
+
   const tabFromUrl = searchParams.get("tab");
-  const activeTab = tabFromUrl && ["overview", "logs", "details"].includes(tabFromUrl)
+  const activeTab = tabFromUrl === "analytics" && (role === "admin" || role === null) ? "analytics" : tabFromUrl && ["overview", "logs", "details"].includes(tabFromUrl)
     ? tabFromUrl
     : "overview";
 
@@ -49,6 +62,7 @@ function UsageContent() {
           options={[
             { value: "overview", label: "Overview" },
             { value: "details", label: "Details" },
+            ...(role === "admin" ? [{ value: "analytics", label: "Analytics" }] : []),
           ]}
           value={activeTab}
           onChange={handleTabChange}
@@ -70,6 +84,7 @@ function UsageContent() {
           <UsageStats period={period} setPeriod={setPeriod} hidePeriodSelector />
         </Suspense>
       )}
+      {activeTab === "analytics" && (role === "admin" ? <Analytics /> : <CardSkeleton />)}
       {activeTab === "logs" && <RequestLogger />}
       {activeTab === "details" && <RequestDetailsTab />}
     </div>

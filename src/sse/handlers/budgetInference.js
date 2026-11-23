@@ -94,7 +94,8 @@ async function dispatchBudget(request, endpoint) {
       if (!settleBudget(db, requestId, usage)) return;
       if (validBudgetUsage(usage)) {
         const { actualMicros } = db.get("SELECT actualMicros FROM budgetReservations WHERE requestId=?", [requestId]);
-        void saveRequestUsage({ settledCost: actualMicros / 1e6, provider, model, connectionId: creds.connectionId, apiKey: key,
+        void saveRequestUsage({ settledCost: actualMicros / 1e6, settledPricing: { source: "user", version: policy.tariffDate },
+          provider, model, connectionId: creds.connectionId, apiKey: key,
           tokens: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens }, endpoint, status: "ok" });
       } else if (trace.deferredUsage) {
         trace.failure ??= classifyInferenceError({ error: signal.reason });

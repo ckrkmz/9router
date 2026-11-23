@@ -137,6 +137,7 @@ it("keeps one budget reservation and one charge through an explicit 429 fallback
     await vi.waitFor(() => expect(rows(id)).toHaveLength(1));
     expect(JSON.parse(rows(id)[0].meta)).toMatchObject({attempts:2, fallbacks:1, finalConnectionId:second.id});
     expect(rows(id)[0].cost).toBe(7e-6);
+    expect(JSON.parse(rows(id)[0].meta).pricing).toEqual({source:"user",version:policy.tariffDate});
   } finally { await repo.updateProviderConnection(first.id,{testStatus:"active"}); }
 });
 
