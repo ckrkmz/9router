@@ -183,7 +183,8 @@ def smoke():
             _, b = call("POST", "/v1/chat/completions", 422, {**msg, "max_tokens": 10}, minute_auth)
             assert json.loads(b)["code"] == "request_exceeds_tpm_limit" and Provider.calls == 7
             _, b = call("POST", "/api/keys", 201, {
-                "name": "calendar", "hourlyRequestLimit": 2, "dailyRequestLimit": 3, "monthlyRequestLimit": 1,
+                "name": "calendar", "rpmLimit": 8, "hourlyRequestLimit": 2, "dailyRequestLimit": 3,
+                "monthlyRequestLimit": 1, "expiresAt": "2099-01-01T00:00:00Z",
             }, cookie)
             calendar = json.loads(b)
             quota_auth = {"Authorization": "Bearer " + calendar["key"]}
@@ -199,6 +200,14 @@ def smoke():
             assert calendar["key"].encode() not in b and Provider.calls == 8
             assert [windows[w]["used"] for w in ("hour", "day", "month")] == [1, 1, 1]
             assert [windows[w]["remaining"] for w in ("hour", "day", "month")] == [1, 2, 0]
+            _, b = call("POST", "/api/keys", 201, {
+                "name": "expired-at-creation", "expiresAt": "2000-01-01T00:00:00Z", "dailyRequestLimit": 1,
+            }, cookie)
+            expired = json.loads(b)
+            call("POST", "/v1/chat/completions", 401, payload, {"Authorization": "Bearer " + expired["key"]})
+            _, b = call("GET", "/api/keys/" + expired["id"] + "/request-quotas", 200, headers=cookie)
+            assert json.loads(b)["windows"]["day"]["used"] == 0 and Provider.calls == 8
+            print("PASS: creation policy applies on first call; already-expired key consumes no quota")
             print("PASS: calendar limits enforced across rewrites; rejected calls leave all counters unchanged")
             print("PASS: open SSE consumes a single slot; EOF/truncation frees it; TPM rejects before dispatch")
             print("PASS: truncated upstream keeps funds on hold, without reporting them as actual usage")

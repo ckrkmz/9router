@@ -1,0 +1,79 @@
+"use client";
+
+import { useId, useRef, useState } from "react";
+import { Button, Input, Modal } from "@/shared/components";
+import { expiryInstant } from "@/shared/utils/keyExpiryTime";
+import { REQUEST_WINDOWS } from "@/shared/utils/requestWindows";
+
+export default function CreateKeyModal({ onClose, onCreated }) {
+  const id = useId();
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const close = () => { if (!pending.current) onClose(); };
+
+  async function submit(event) {
+    event.preventDefault();
+    if (pending.current) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const payload = { name: fields.get("name").trim() };
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      for (const { limit } of REQUEST_WINDOWS) {
+        const raw = fields.get(limit);
+        if (raw !== "") payload[limit] = Number(raw);
+      }
+      if (fields.get("expiresAt")) {
+        try { payload.expiresAt = await expiryInstant(fields.get("expiresAt"), zone); }
+        catch {
+          setError("Invalid or ambiguous local time. Choose another time.");
+          form.elements.expiresAt.focus();
+          return;
+        }
+      }
+      const res = await fetch("/api/keys", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      onCreated(data.key);
+    } catch {
+      setError("Creation not confirmed. Check your key list before trying again.");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <Modal isOpen title="Create API Key" onClose={close}>
+    <form className="flex flex-col gap-4" method="post" onSubmit={submit} onInput={() => setError("")}>
+      <Input id={id + "-name"} label="Key Name" name="name" autoFocus pattern={".*\\S.*"}
+        required placeholder="Production Key" />
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Request quotas</legend>
+        <p id={id + "-limits"} className="text-xs text-text-muted">Leave a limit blank for unlimited requests. Periods reset in UTC.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {REQUEST_WINDOWS.map(({ limit, name }) => <Input key={limit} id={id + limit} name={limit}
+            label={{minute: "Per minute", hour: "Per hour", day: "Per day", month: "Per month"}[name]}
+            type="number" min="1" max={Number.MAX_SAFE_INTEGER} step="1" inputMode="numeric"
+            aria-describedby={id + "-limits"} inputClassName="user-invalid:border-red-500" />)}
+        </div>
+      </fieldset>
+      <div>
+        <Input id={id + "-expiry"} label="Local expiry time" type="datetime-local" step="any" name="expiresAt"
+          aria-describedby={id + "-zone"} />
+        <p id={id + "-zone"} className="mt-1 text-xs text-text-muted">
+          <span>{zone}</span> · <span>Leave blank for no expiry.</span>
+        </p>
+      </div>
+      <p hidden={!error} role="alert" className="text-sm text-red-600">{error}</p>
+      <div className="flex gap-2">
+        <Button type="submit" fullWidth loading={busy}>Create</Button>
+        <Button type="button" fullWidth variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
+      </div>
+    </form>
+  </Modal>;
+}

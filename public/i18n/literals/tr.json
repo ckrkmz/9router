@@ -1,4 +1,10 @@
 {
+  "Create API Key": "API anahtarı oluştur",
+  "Create Key": "Anahtar oluştur",
+  "Key Name": "Anahtar adı",
+  "Create": "Oluştur",
+  "Leave blank for no expiry.": "Süresiz kullanım için boş bırakın.",
+  "Creation not confirmed. Check your key list before trying again.": "Oluşturma doğrulanamadı. Yeniden denemeden önce anahtar listesini kontrol edin.",
   "Key expiry": "Anahtarın son kullanma zamanı",
   "No expiry": "Süresiz",
   "Local expiry time": "Yerel son kullanma zamanı",
