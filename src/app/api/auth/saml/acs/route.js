@@ -6,8 +6,10 @@ import {
   isSamlConfigured,
   pickSamlDisplayName,
   pickSamlEmail,
+  samlRoleAttributes,
   validateSamlResponse,
 } from "@/lib/auth/saml.js";
+import { ssoRole } from "@/lib/auth/dashboardRoles";
 import { setDashboardAuthCookie } from "@/lib/auth/dashboardSession";
 import { checkLock, recordFail, recordSuccess, getClientIp } from "@/lib/auth/loginLimiter";
 
@@ -53,11 +55,13 @@ export async function POST(request) {
 
     recordSuccess(ip);
 
+    const { email, groups } = samlRoleAttributes(profile, settings);
     await setDashboardAuthCookie(cookieStore, request, {
+      role: ssoRole(settings, email, groups),
       saml: true,
       samlEmail,
       samlName,
-    });
+    }, settings);
 
     return NextResponse.redirect(new URL("/dashboard", origin));
   } catch (error) {

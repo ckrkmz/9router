@@ -6,6 +6,10 @@ import { getProviderAlias, ALIAS_TO_ID } from "@/shared/constants/providers";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 
+function modelLabel(value, fallback) {
+  return typeof value === "string" && value ? value : fallback;
+}
+
 // GET /api/models - Get models with aliases
 export async function GET() {
   try {
@@ -28,7 +32,7 @@ export async function GET() {
           ...m,
           fullModel,
           routedModel,
-          alias: modelAliases[fullModel] || m.model,
+          alias: modelLabel(modelAliases[fullModel], m.model),
           // Same per-model set /v1/models already publishes, so CLI-tool cards can
           // seed thinking levels instead of guessing them (Pi, opencode).
           ...(Array.isArray(thinkingLevels) && thinkingLevels.length > 0 ? { thinking_levels: thinkingLevels } : {}),
@@ -54,7 +58,7 @@ export async function GET() {
     const seenFull = new Set(models.map((m) => m.fullModel));
     const seenRouted = new Set(models.map((m) => m.routedModel));
     const customModels = (await getCustomModels()).filter((m) => {
-      if (!m?.id || (m.kind || m.type || "llm") !== "llm") return false;
+      if (!modelLabel(m?.id, "") || !modelLabel(m?.providerAlias, "") || (m.kind || m.type || "llm") !== "llm") return false;
       if (seenRouted.has(`${m.providerAlias}/${m.id}`)) return false;
       return !seenFull.has(`${m.providerAlias}/${m.id}`);
     });
@@ -66,18 +70,17 @@ export async function GET() {
       models.push({
         provider: m.providerAlias,
         model: m.id,
-        name: m.name || m.id,
+        name: modelLabel(m.name, m.id),
         fullModel,
         routedModel: fullModel,
-        alias: modelAliases[fullModel] || m.id,
+        alias: modelLabel(modelAliases[fullModel], m.id),
         ...(Array.isArray(thinkingLevels) && thinkingLevels.length > 0 ? { thinking_levels: thinkingLevels } : {}),
         caps: {
-          vision: c.vision,
-          search: c.search,
-          reasoning: c.reasoning,
-          contextWindow: c.contextWindow,
-          maxOutput: c.maxOutput,
-          ...(m.caps || {}),
+          vision: typeof m.caps?.vision === "boolean" ? m.caps.vision : c.vision,
+          search: typeof m.caps?.search === "boolean" ? m.caps.search : c.search,
+          reasoning: typeof m.caps?.reasoning === "boolean" ? m.caps.reasoning : c.reasoning,
+          contextWindow: Number.isFinite(m.caps?.contextWindow) ? m.caps.contextWindow : c.contextWindow,
+          maxOutput: Number.isFinite(m.caps?.maxOutput) ? m.caps.maxOutput : c.maxOutput,
         },
       });
     }

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Card, Button, Toggle, Input } from "@/shared/components";
+import SessionSettings from "./SessionSettings";
 import Modal, { ConfirmModal } from "@/shared/components/Modal";
 import LanguageSwitcher from "@/shared/components/LanguageSwitcher";
 import { useTheme } from "@/shared/hooks/useTheme";
@@ -250,7 +251,7 @@ export default function ProfilePage() {
       const data = await res.json();
 
       if (res.ok) {
-        setPassStatus({ type: "success", message: "Password updated successfully" });
+        window.location.replace("/login");
         setPasswords({ current: "", new: "", confirm: "" });
       } else {
         setPassStatus({ type: "error", message: data.error || "Failed to update password" });
@@ -940,6 +941,10 @@ export default function ProfilePage() {
             )}
           </div>
         </Card>
+
+        {Array.isArray(settings.ssoAdminEmails) && Array.isArray(settings.ssoAdminGroups) && (
+          <SessionSettings settings={settings} />
+        )}
 
         {/* Single Sign-On (SSO) */}
         <Card>

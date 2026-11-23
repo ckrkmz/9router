@@ -1,3 +1,4 @@
+import { normalizeRoleList } from "@/lib/auth/dashboardRoles";
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
@@ -12,7 +13,7 @@ const SETTINGS_RESPONSE_HEADERS = {
 };
 
 // Secrets must never be mass-assigned from request body (CWE-915)
-const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted"];
+const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted", "sessionEpoch"];
 
 export async function GET() {
   try {
@@ -41,6 +42,13 @@ export async function PATCH(request) {
 
     // Strip protected secrets before any internal handling sets them
     for (const key of PROTECTED_SETTING_KEYS) delete body[key];
+
+    for (const key of ["ssoAdminEmails", "ssoAdminGroups"]) {
+      if (!Object.hasOwn(body, key)) continue;
+      const list = normalizeRoleList(body[key], key === "ssoAdminEmails");
+      if (!list) return NextResponse.json({ error: key + " must be a list of strings" }, { status: 400 });
+      body[key] = list;
+    }
 
     // If updating password, hash it
     if (body.newPassword) {

@@ -1,3 +1,4 @@
+import { nextSessionEpoch } from "../auth/dashboardRoles.js";
 import { decryptKey, encryptKey } from "./helpers/keyEncryption.js";
 import { keyVerifier } from "./helpers/keyVerifier.js";
 // Public API barrel — all DB functions
@@ -116,6 +117,7 @@ export async function importDb(payload) {
     if (db.get("SELECT 1 FROM retiredKeyFingerprints LIMIT 1")) {
       throw new Error("Rotated keys require a full SQLite backup/restore");
     }
+    const epoch = nextSessionEpoch(parseJson(db.get("SELECT data FROM settings WHERE id = 1")?.data, {}));
     // Wipe all tables (keep _meta)
     db.run(`DELETE FROM settings`);
     db.run(`DELETE FROM providerConnections`);
@@ -126,9 +128,7 @@ export async function importDb(payload) {
     db.run(`DELETE FROM kv WHERE scope IN ('modelAliases', 'customModels', 'mitmAlias', 'pricing')`);
 
     // Settings
-    if (payload.settings) {
-      db.run(`INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`, [stringifyJson(payload.settings)]);
-    }
+    db.run(`INSERT INTO settings(id, data) VALUES(1, ?)`, [stringifyJson({ ...payload.settings, sessionEpoch: epoch })]);
 
     for (const c of payload.providerConnections || []) {
       const { id, provider, authType, name, email, priority, isActive, createdAt, updatedAt, ...rest } = c;

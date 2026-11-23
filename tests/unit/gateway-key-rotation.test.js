@@ -44,7 +44,7 @@ beforeEach(async () => {
   ({ POST: rotate } = await import("@/app/api/keys/[id]/rotate/route.js"));
   ({ proxy: guard } = await import("@/dashboardGuard.js"));
   ({ createDashboardAuthToken: sign } = await import("@/lib/auth/dashboardSession.js"));
-  token = await sign();
+  token = await sign({ role: "admin" });
 });
 afterEach(() => {
   db?.close(); delete global._dbAdapter;
@@ -251,7 +251,7 @@ it("denies anonymous and Viewer rotations even with login disabled; omits creden
   const { key, id } = await repo.createApiKey("Private", "machine");
   const original = row(id);
   const replies = [];
-  for (const [auth, code] of [["", 401], [await sign({ role: "Viewer" }), 403], ["bad-token", 401]]) {
+  for (const [auth, code] of [["", 401], [await sign({ role: "viewer" }), 403], ["bad-token", 401]]) {
     const r = await rotateRequest(id, 1, auth);
     expect(r.status).toBe(code); replies.push(await r.text());
   }

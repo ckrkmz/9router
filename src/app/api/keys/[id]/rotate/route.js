@@ -1,5 +1,4 @@
-import { getDashboardAuthSession } from "@/lib/auth/dashboardSession";
-import { hasValidCliToken } from "@/dashboardGuard";
+import { requireDashboardAdmin } from "@/dashboardGuard";
 import { rotateApiKey } from "@/lib/db/repos/apiKeysRepo.js";
 
 const errors = {
@@ -16,11 +15,8 @@ const reply = (status, body = { error: errors[status] }) =>
 
 export async function POST(request, { params }) {
   try {
-    const session = await getDashboardAuthSession(request.cookies.get("auth_token")?.value);
-    if (session) {
-      if (session.authenticated !== true ||
-          (session.role !== undefined && !["admin", "Admin"].includes(session.role))) return reply(403);
-    } else if (!(await hasValidCliToken(request))) return reply(401);
+    const denied = await requireDashboardAdmin(request, { requireCredential: true });
+    if (denied) return reply(denied.status);
     const body = await request.json().catch(() => null);
     if (!Number.isSafeInteger(body?.keyVersion) || body.keyVersion < 1) return reply(400);
     const { id } = await params;

@@ -9,6 +9,7 @@ import {
   pickOidcEmail,
   verifyOidcIdToken,
 } from "@/lib/auth/oidc";
+import { ssoRole } from "@/lib/auth/dashboardRoles";
 import { setDashboardAuthCookie } from "@/lib/auth/dashboardSession";
 
 function clearOidcCookies(cookieStore) {
@@ -73,11 +74,12 @@ export async function GET(request) {
 
     clearOidcCookies(cookieStore);
     await setDashboardAuthCookie(cookieStore, request, {
+      role: ssoRole(config, payload.email_verified === true ? payload.email : null, payload.groups),
       oidc: true,
       oidcSub: payload.sub || null,
       oidcEmail: pickOidcEmail(payload) || null,
       oidcName: pickOidcDisplayName(payload),
-    });
+    }, config);
 
     return NextResponse.redirect(new URL("/dashboard", getPublicOrigin(request)));
   } catch (error) {
