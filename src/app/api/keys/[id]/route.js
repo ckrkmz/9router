@@ -1,3 +1,4 @@
+import { audit } from "@/lib/observability/audit";
 import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
 import { NextResponse } from "next/server";
 import { deleteApiKey, getApiKeyById, updateApiKey } from "@/lib/localDb";
@@ -41,6 +42,9 @@ export async function PUT(request, { params }) {
 
     const updated = await updateApiKey(id, updateData);
 
+    if (isActive !== undefined) await audit(request, isActive ? "key.resume" : "key.pause", { target: id });
+    const fields = Object.keys(updateData).filter(k => k !== "isActive");
+    if (fields.length) await audit(request, "key.policy", { target: id, fields });
     return NextResponse.json({ key: updated }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Failed to update key" }, { status: 500 });
@@ -57,6 +61,7 @@ export async function DELETE(request, { params }) {
       return NextResponse.json({ error: "Key not found" }, { status: 404 });
     }
 
+    await audit(request, "key.delete", { target: id });
     return NextResponse.json({ message: "Key deleted successfully" });
   } catch {
     return NextResponse.json({ error: "Failed to delete key" }, { status: 500 });

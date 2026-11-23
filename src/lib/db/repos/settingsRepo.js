@@ -44,8 +44,10 @@ const DEFAULT_SETTINGS = {
   samlLoginLabel: "Sign in with SAML SSO",
   samlAttributeEmail: "email",
   samlAttributeName: "name",
-  enableObservability: false,
-  observabilityMaxRecords: 1000,
+  enableObservability: process.env.OBSERVABILITY_ENABLED !== "false",
+  debugBodyLoggingUntil: null,
+  auditRetentionDays: 180,
+  observabilityMaxRecords: 200,
   observabilityBatchSize: 20,
   observabilityFlushIntervalMs: 5000,
   observabilityMaxJsonSize: 5,
@@ -164,5 +166,6 @@ export async function exportSettings() {
   // Epoch belongs to this installation, not to a portable settings dump.
   const settings = await readRaw();
   delete settings.sessionEpoch;
+  delete settings.debugBodyLoggingUntil;
   return settings;
 }

@@ -1,9 +1,12 @@
+import { audit, auditActor } from "@/lib/observability/audit";
 import { ACCOUNT_STRATEGIES } from "@/shared/constants/accountRouting";
 import { normalizeRoleList } from "@/lib/auth/dashboardRoles";
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
 import { resetComboRotation } from "open-sse/services/combo.js";
+import { requireDashboardAdmin } from "@/dashboardGuard";
+import { validRetention } from "@/lib/db/logRetention";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +17,9 @@ const SETTINGS_RESPONSE_HEADERS = {
 };
 
 // Secrets must never be mass-assigned from request body (CWE-915)
-const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted", "sessionEpoch"];
+const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted", "sessionEpoch", "debugBodyLoggingUntil", "canManageLogs"];
 
-export async function GET() {
+export async function GET(request) {
   try {
     const settings = await getSettings();
     const { password, oidcClientSecret, ...safeSettings } = settings;
@@ -28,6 +31,7 @@ export async function GET() {
     return NextResponse.json({ 
       ...safeSettings, 
       enableRequestLogs,
+      canManageLogs: !!request?.cookies && !(await requireDashboardAdmin(request, { requireCredential: true })),
       enableTranslator,
       hasPassword: !!password
     }, { headers: SETTINGS_RESPONSE_HEADERS });
@@ -93,7 +97,13 @@ export async function PATCH(request) {
         (providerRouting.strategy === "round-robin" && !(Number.isSafeInteger(providerRouting.stickyLimit) && providerRouting.stickyLimit > 0)))) {
       return NextResponse.json({ error: "Invalid provider routing settings" }, { status: 400 });
     }
+    if ("auditRetentionDays" in updates && !validRetention(updates.auditRetentionDays))
+      return NextResponse.json({ error: "auditRetentionDays must be an integer from 1 to 3650" }, { status: 400 });
+    const identity = await auditActor(request);
     const settings = await updateSettings(updates, { providerRouting });
+
+    if (Object.hasOwn(updates, "password")) await audit(request, "password.change", { identity });
+    if (Object.keys(body).length) await audit(request, "settings.update", { identity, fields: Object.keys(body) });
 
     // Apply outbound proxy settings immediately (no restart required)
     if (

@@ -261,9 +261,9 @@ async function readResponse({ providerResponse, provider, model, sourceFormat, t
   } else {
     try {
       responseBody = await providerResponse.json();
-    } catch (err) {
+    } catch {
       appendLog({ status: `FAILED ${HTTP_STATUS.BAD_GATEWAY}` });
-      console.error(`[ChatCore] Failed to parse JSON from ${provider}:`, err.message);
+      console.error(`[ChatCore] Invalid JSON response from ${provider}`);
       return createErrorResult(HTTP_STATUS.BAD_GATEWAY, `Invalid JSON response from ${provider}`);
     }
   }

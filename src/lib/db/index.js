@@ -1,3 +1,4 @@
+import { endCaptureWindow } from "./logRetention.js";
 import { nextSessionEpoch } from "../auth/dashboardRoles.js";
 import { decryptKey, encryptKey } from "./helpers/keyEncryption.js";
 import { keyVerifier } from "./helpers/keyVerifier.js";
@@ -118,7 +119,8 @@ export async function importDb(payload) {
       throw new Error("Rotated keys require a full SQLite backup/restore");
     }
     const epoch = nextSessionEpoch(parseJson(db.get("SELECT data FROM settings WHERE id = 1")?.data, {}));
-    // Wipe all tables (keep _meta)
+    endCaptureWindow(db);
+    // Replace configuration, preserving local history.
     db.run(`DELETE FROM settings`);
     db.run(`DELETE FROM providerConnections`);
     db.run(`DELETE FROM providerNodes`);
@@ -128,7 +130,7 @@ export async function importDb(payload) {
     db.run(`DELETE FROM kv WHERE scope IN ('modelAliases', 'customModels', 'mitmAlias', 'pricing')`);
 
     // Settings
-    db.run(`INSERT INTO settings(id, data) VALUES(1, ?)`, [stringifyJson({ ...payload.settings, sessionEpoch: epoch })]);
+    db.run(`INSERT INTO settings(id, data) VALUES(1, ?)`, [stringifyJson({ ...payload.settings, debugBodyLoggingUntil: null, sessionEpoch: epoch })]);
 
     for (const c of payload.providerConnections || []) {
       const { id, provider, authType, name, email, priority, isActive, createdAt, updatedAt, ...rest } = c;

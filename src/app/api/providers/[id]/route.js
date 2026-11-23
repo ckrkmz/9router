@@ -1,3 +1,4 @@
+import { withProviderAudit } from "@/lib/observability/providerAudit";
 import { validWeight } from "@/shared/constants/accountRouting";
 import { NextResponse } from "next/server";
 import {
@@ -79,7 +80,7 @@ export async function GET(request, { params }) {
 }
 
 // PUT /api/providers/[id] - Update connection
-export async function PUT(request, { params }) {
+async function putHandler(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
@@ -174,7 +175,7 @@ export async function PUT(request, { params }) {
 }
 
 // DELETE /api/providers/[id] - Delete connection
-export async function DELETE(request, { params }) {
+async function deleteHandler(request, { params }) {
   try {
     const { id } = await params;
 
@@ -189,3 +190,6 @@ export async function DELETE(request, { params }) {
     return NextResponse.json({ error: "Failed to delete connection" }, { status: 500 });
   }
 }
+
+export const PUT = withProviderAudit(putHandler);
+export const DELETE = withProviderAudit(deleteHandler);

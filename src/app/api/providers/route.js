@@ -1,3 +1,4 @@
+import { withProviderAudit } from "@/lib/observability/providerAudit";
 import { validWeight } from "@/shared/constants/accountRouting";
 import { NextResponse } from "next/server";
 import {
@@ -82,7 +83,7 @@ export async function GET() {
 }
 
 // POST /api/providers - Create new connection (API Key only, OAuth via separate flow)
-export async function POST(request) {
+async function postHandler(request) {
   try {
     const body = await request.json();
     if (body.weight !== undefined && !validWeight(body.weight)) {
@@ -210,3 +211,5 @@ export async function POST(request) {
     return NextResponse.json({ error: "Failed to create provider" }, { status: 500 });
   }
 }
+
+export const POST = withProviderAudit(postHandler);

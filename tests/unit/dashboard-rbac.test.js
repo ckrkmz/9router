@@ -77,6 +77,9 @@ describe("dashboard identities", () => {
     const { GET } = await import("@/app/api/auth/oidc/callback/route");
     expect((await GET(req("/api/auth/oidc/callback?state=fixture&code=code"))).headers.get("location")).toMatch(/\/dashboard$/);
     expect(await session.getDashboardAuthSession(jar.get("auth_token"))).toMatchObject({ role, oidc: true });
+    const event = driver.get("SELECT * FROM auditLog WHERE action='login' ORDER BY id DESC LIMIT 1");
+    expect(event).toMatchObject({ actorRole: role, result: "success", actor: expect.stringMatching(/^oidc:/) });
+    expect(event.actor).not.toContain("example.org");
   });
 
   it.each([
@@ -90,6 +93,9 @@ describe("dashboard identities", () => {
     const response = await POST(new NextRequest("http://localhost/api/auth/saml/acs", { method: "POST", body }));
     expect(response.headers.get("location")).toMatch(/\/dashboard$/);
     expect(await session.getDashboardAuthSession(jar.get("auth_token"))).toMatchObject({ role, saml: true });
+    const event = driver.get("SELECT * FROM auditLog WHERE action='login' ORDER BY id DESC LIMIT 1");
+    expect(event).toMatchObject({ actorRole: role, result: "success", actor: expect.stringMatching(/^saml:/) });
+    expect(event.actor).not.toContain("example.org");
   });
 });
 

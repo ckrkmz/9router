@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { Card, Button, Toggle, Input } from "@/shared/components";
+import LogSettings from "./LogSettings";
 import SessionSettings from "./SessionSettings";
 import Modal, { ConfirmModal } from "@/shared/components/Modal";
 import LanguageSwitcher from "@/shared/components/LanguageSwitcher";
@@ -20,7 +22,10 @@ function getLocaleFromCookie() {
   return normalizeLocale(value);
 }
 
+const subscribeToHost = () => () => {};
+const remoteHost = () => !["localhost", "127.0.0.1", "::1", "[::1]"].includes(window.location.hostname);
 export default function ProfilePage() {
+  const router = useRouter();
   const { theme, setTheme, isDark } = useTheme();
   const [locale, setLocale] = useState(() => getLocaleFromCookie());
   const [langOpen, setLangOpen] = useState(false);
@@ -82,11 +87,7 @@ export default function ProfilePage() {
   const [proxyLoading, setProxyLoading] = useState(false);
   const [proxyTestLoading, setProxyTestLoading] = useState(false);
 
-  const [isRemoteHost, setIsRemoteHost] = useState(false);
-  useEffect(() => {
-    if (typeof window !== "undefined")
-      setIsRemoteHost(!["localhost", "127.0.0.1", "::1"].includes(window.location.hostname));
-  }, []);
+  const isRemoteHost = useSyncExternalStore(subscribeToHost, remoteHost, () => false);
 
   useEffect(() => {
     fetch("/api/settings")
@@ -757,7 +758,8 @@ export default function ProfilePage() {
     try {
       const res = await fetch("/api/auth/logout", { method: "POST" });
       if (res.ok) {
-        window.location.assign("/login");
+        router.replace("/login");
+        router.refresh();
       }
     } catch (err) {
       console.error("Failed to logout:", err);
@@ -1615,7 +1617,7 @@ export default function ProfilePage() {
             <div className="flex-1 min-w-0">
               <p className="font-medium text-sm sm:text-base">Enable Observability</p>
               <p className="text-xs sm:text-sm text-text-muted">
-                Record request details for inspection in the logs view
+                Record request metadata without prompts or responses
               </p>
             </div>
             <Toggle
@@ -1625,6 +1627,8 @@ export default function ProfilePage() {
             />
           </div>
         </Card>
+
+        {settings.canManageLogs === true && <LogSettings settings={settings} />}
 
         {/* Account actions */}
         <div className="flex flex-col sm:flex-row gap-2">

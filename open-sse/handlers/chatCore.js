@@ -465,6 +465,7 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
       tokens: { prompt_tokens: 0, completion_tokens: 0 },
       request: extractRequestConfig(body, stream),
       providerRequest: translatedBody || null,
+      errorCategory: classifyInferenceError({ status: HTTP_STATUS.BAD_GATEWAY, error }).category,
       response: { error: error.message || String(error), status: error.name === "AbortError" ? 499 : 502, thinking: null },
       pxpipe: pxpipeSummary,
       status: "error"
@@ -550,6 +551,7 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
       tokens: { prompt_tokens: 0, completion_tokens: 0 },
       request: extractRequestConfig(body, stream),
       providerRequest: finalBody || translatedBody || null,
+      errorCategory: failure?.category,
       response: { error: message, status: statusCode, thinking: null },
       pxpipe: pxpipeSummary,
       status: "error"

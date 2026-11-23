@@ -1,3 +1,5 @@
+import { redactLogValue } from "../../observability/logPrivacy.js";
+import { auditConnection } from "../../observability/providerAudit.js";
 import { v4 as uuidv4 } from "uuid";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
@@ -60,7 +62,7 @@ function connToRow(c) {
     email: email ?? null,
     priority: priority ?? null,
     isActive: isActive === false ? 0 : 1,
-    data: stringifyJson(rest),
+    data: stringifyJson(rest.lastError ? { ...rest, lastError: redactLogValue(rest.lastError) } : rest),
     createdAt,
     updatedAt,
   };
@@ -136,7 +138,7 @@ function reorderInTx(db, providerId) {
 export async function createProviderConnection(data) {
   const db = await getAdapter();
   const now = new Date().toISOString();
-  let result;
+  let result, replaced = false;
 
   db.transaction(() => {
     // apikey connections are deduped by name and need only the current max
@@ -213,6 +215,7 @@ export async function createProviderConnection(data) {
       const normalized = resetHealthStateOnActivation(existing, data);
       const merged = { ...existing, ...normalized, updatedAt: now };
       upsert(db, merged);
+      replaced = true;
       result = merged;
       return;
     }
@@ -257,6 +260,7 @@ export async function createProviderConnection(data) {
     result = conn;
   });
 
+  await auditConnection(replaced ? "update" : "create", result.id);
   return result;
 }
 
@@ -282,6 +286,7 @@ export async function updateProviderConnection(id, data, { ifUnchangedSince } = 
     if (data.priority !== undefined) reorderInTx(db, existing.provider);
     result = merged;
   });
+  if (result) await auditConnection("update", id);
   return result;
 }
 
@@ -295,14 +300,16 @@ export async function deleteProviderConnection(id) {
     reorderInTx(db, row.provider);
     ok = true;
   });
+  if (ok) await auditConnection("delete", id);
   return ok;
 }
 
 export async function deleteProviderConnectionsByProvider(providerId) {
   const db = await getAdapter();
-  const before = db.get(`SELECT COUNT(*) AS n FROM providerConnections WHERE provider = ?`, [providerId]);
+  const rows = db.all(`SELECT id FROM providerConnections WHERE provider = ?`, [providerId]);
   db.run(`DELETE FROM providerConnections WHERE provider = ?`, [providerId]);
-  return before?.n || 0;
+  for (const row of rows) await auditConnection("delete", row.id);
+  return rows.length;
 }
 
 export async function reorderProviderConnections(providerId) {

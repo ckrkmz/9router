@@ -1,3 +1,4 @@
+import { audit } from "@/lib/observability/audit";
 import { requireDashboardAdmin } from "@/dashboardGuard";
 import { rotateApiKey } from "@/lib/db/repos/apiKeysRepo.js";
 
@@ -21,6 +22,7 @@ export async function POST(request, { params }) {
     if (!Number.isSafeInteger(body?.keyVersion) || body.keyVersion < 1) return reply(400);
     const { id } = await params;
     const { status, ...result } = await rotateApiKey(id, body.keyVersion);
+    await audit(request, "key.rotate", { target: id, result: status === 200 ? "success" : "failure" });
     return status === 200 ? reply(status, result) : reply(status);
   } catch {
     return reply(500);

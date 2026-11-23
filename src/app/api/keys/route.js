@@ -1,3 +1,4 @@
+import { audit } from "@/lib/observability/audit";
 import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { NextResponse } from "next/server";
@@ -39,6 +40,7 @@ export async function POST(request) {
     const machineId = await getConsistentMachineId();
     const apiKey = await createApiKey(name, machineId, policy.value);
 
+    await audit(request, "key.create", { target: apiKey.id });
     return NextResponse.json({
       key: apiKey.key,
       name: apiKey.name,

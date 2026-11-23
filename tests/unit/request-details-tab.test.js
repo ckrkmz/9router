@@ -85,6 +85,7 @@ describe("request details — tab crash-risk cases", () => {
   });
 
   it("oversized field → stored truncated + reparseable (no circular)", async () => {
+    await db.updateSettings({ debugBodyLoggingUntil: new Date(Date.now() + 60000).toISOString() });
     const huge = "x".repeat(20 * 1024);
     await saveDetail({
       id: "trunc-1", provider: "openai", model: "gpt-4",
@@ -97,6 +98,7 @@ describe("request details — tab crash-risk cases", () => {
     // Truncated field is a plain object safe for JSON.stringify in the drawer
     expect(() => JSON.stringify(got)).not.toThrow();
     expect(got.request._truncated).toBe(true);
+    await db.updateSettings({ debugBodyLoggingUntil: null });
   });
 
   it("missing tokens/timestamp on row → getInputTokens-style access safe", async () => {

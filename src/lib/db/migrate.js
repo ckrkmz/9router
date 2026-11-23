@@ -1,3 +1,4 @@
+import { detailMetadata } from "../observability/logPrivacy.js";
 import { redactDailyKeys, usageIdentity } from "./helpers/usageFingerprint.js";
 import { encryptKey, initializeEncryption } from "./helpers/keyEncryption.js";
 import { finishKeyCleanup } from "./migrations/006-encrypted-gateway-keys.js";
@@ -121,7 +122,9 @@ function importLegacyMain(adapter, data) {
   if (!data || typeof data !== "object") return;
 
   if (data.settings) {
-    adapter.run(`INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`, [stringifyJson(data.settings)]);
+    const settings = { ...data.settings };
+    delete settings.debugBodyLoggingUntil;
+    adapter.run(`INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`, [stringifyJson(settings)]);
   }
 
   importWithAssertion(adapter, "providerConnections", data.providerConnections || [], (c) => {
@@ -214,9 +217,10 @@ function importLegacyDisabled(adapter, data) {
 function importLegacyDetails(adapter, data) {
   if (!data || !Array.isArray(data.records)) return;
   for (const r of data.records) {
+    const m = detailMetadata({ ...r, timestamp: r.timestamp || new Date().toISOString() });
     adapter.run(
       `INSERT OR REPLACE INTO requestDetails(id, timestamp, provider, model, connectionId, status, data) VALUES(?, ?, ?, ?, ?, ?, ?)`,
-      [r.id, r.timestamp || new Date().toISOString(), r.provider || null, r.model || null, r.connectionId || null, r.status || null, stringifyJson(r)]
+      [m.id, m.timestamp, m.provider, m.model, m.connectionId, m.status, stringifyJson(m)]
     );
   }
 }
@@ -282,7 +286,9 @@ export async function runMigrationOnce(adapter) {
   if (fresh && hasLegacy && !alreadyImported) {
     const t0 = Date.now();
     const backupDir = makeBackupDir("migrate-from-json");
-    for (const f of Object.values(LEGACY_FILES)) backupFile(f, backupDir);
+    for (const f of Object.values(LEGACY_FILES)) {
+      if (f !== LEGACY_FILES.details) backupFile(f, backupDir); // Do not create another raw body archive.
+    }
 
     try {
       adapter.transaction(() => {
