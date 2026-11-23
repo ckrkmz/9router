@@ -26,6 +26,12 @@ export async function getApiKeys() {
   return rows.map(rowToKey);
 }
 
+export async function getApiKeySummaries() {
+  const db = await getAdapter();
+  return db.all("SELECT id, name, isActive, createdAt, expiresAt FROM apiKeys ORDER BY createdAt ASC")
+    .map(row => ({ ...row, isActive: Boolean(row.isActive) }));
+}
+
 export async function getApiKeyById(id) {
   const db = await getAdapter();
   const row = db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]);

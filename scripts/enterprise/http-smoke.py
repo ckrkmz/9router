@@ -101,6 +101,13 @@ def smoke():
             call("POST", "/api/providers", 201, {"name": "fixture", "provider": node, "apiKey": "fixture"}, cookie)
             _, b = call("POST", "/api/keys", 201, {"name": "test", "rpmLimit": 1}, cookie)
             key = json.loads(b)
+            call("GET", "/api/keys?view=summary", 401)
+            call("GET", "/api/keys?view=typo", 400, headers=cookie)
+            hd, b = call("GET", "/api/keys?view=summary", 200, headers=cookie)
+            rows = json.loads(b)["keys"]
+            assert hd.get("Cache-Control") == "no-store" and key["key"].encode() not in b
+            assert any(r["id"] == key["id"] for r in rows)
+            assert all(set(r) == {"id", "name", "createdAt", "expiresAt", "isActive"} for r in rows)
             auth = {"Authorization": "Bearer " + key["key"]}
             payload = {"model": "fixture/fixture", "stream": True, "messages": [{"role": "user", "content": "test"}]}
             # Avoid crossing the fixed-minute boundary between the two calls.

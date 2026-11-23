@@ -286,8 +286,8 @@ async function updateConnection(id, data) {
  * Get all API keys
  * @returns {Promise<Object>} { success, data: { keys } }
  */
-async function getApiKeys() {
-  return makeRequest("GET", "/api/keys");
+async function getApiKeys({ summary = false } = {}) {
+  return makeRequest("GET", summary ? "/api/keys?view=summary" : "/api/keys");
 }
 
 /**

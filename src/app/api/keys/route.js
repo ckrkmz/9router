@@ -1,16 +1,18 @@
 import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { NextResponse } from "next/server";
-import { getApiKeys, createApiKey } from "@/lib/localDb";
+import { getApiKeys, getApiKeySummaries, createApiKey } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/keys - List API keys
-export async function GET() {
+export async function GET(request) {
   try {
-    const keys = await getApiKeys();
-    return NextResponse.json({ keys });
+    const view = new URL(request.url).searchParams.get("view");
+    if (view !== null && view !== "summary") return NextResponse.json({ error: "Unknown key view" }, { status: 400 });
+    const keys = view === "summary" ? await getApiKeySummaries() : await getApiKeys();
+    return NextResponse.json({ keys }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.log("Error fetching keys:", error);
     return NextResponse.json({ error: "Failed to fetch keys" }, { status: 500 });

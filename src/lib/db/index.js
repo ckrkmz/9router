@@ -33,7 +33,7 @@ export {
 
 // API keys
 export {
-  getApiKeys, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, deleteApiKey, validateApiKey, admitApiKey,
+  getApiKeys, getApiKeySummaries, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, deleteApiKey, validateApiKey, admitApiKey,
 } from "./repos/apiKeysRepo.js";
 
 // Combos
