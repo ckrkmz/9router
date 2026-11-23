@@ -596,6 +596,8 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
  * Patched global fetch with env-proxy support and MITM DNS bypass
  */
 async function patchedFetch(url, options = {}) {
+  // Callers with an explicit transport own DNS, TLS and redirect policy.
+  if (options.dispatcher) return rawFetch(url, options);
   return proxyAwareFetch(url, options, null);
 }
 

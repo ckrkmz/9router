@@ -1,3 +1,4 @@
+import { COMPRESSION_PROFILES, isCompressionProfile } from "../../../../open-sse/config/compressionProfiles.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 
@@ -56,6 +57,7 @@ const DEFAULT_SETTINGS = {
   outboundNoProxy: "",
   mitmRouterBaseUrl: DEFAULT_MITM_ROUTER_BASE,
   dnsToolEnabled: {},
+  compressionProfile: "custom",
   rtkEnabled: true,
   headroomEnabled: false,
   headroomUrl: DEFAULT_HEADROOM_URL,
@@ -110,7 +112,8 @@ export function mergeWithDefaults(raw) {
       }
     }
   }
-  return merged;
+  if (!isCompressionProfile(merged.compressionProfile)) merged.compressionProfile = "custom";
+  return Object.assign(merged, COMPRESSION_PROFILES[merged.compressionProfile]);
 }
 
 export async function getSettings() {

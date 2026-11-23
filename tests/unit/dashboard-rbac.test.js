@@ -177,6 +177,7 @@ describe("dashboard policy", () => {
     "/api/usage/history", "/api/providers", "/api/providers/client", "/api/oauth/cursor/auto-import",
     "/api/auth/oidc/test", "/api/auth/saml/test", "/api/version/update", "/api/auth/sessions/revoke",
     "/api/notifications/settings", "/api/notifications/channels", "/api/notifications/channels/test", "/api/notifications/mutes",
+    "/api/headroom/start", "/api/headroom/stop", "/api/headroom/restart", "/api/headroom/proxy/dashboard", "/api/headroom/status",
     "/api/providers/health", "/api/new-route"])("denies viewer for every method: %s", async path => {
     for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
       const response = await gate(path, method, viewer, { "x-9r-real-ip": "127.0.0.1", "x-9r-peer-token": "rbac-peer" });
@@ -190,6 +191,27 @@ describe("dashboard policy", () => {
     "/api/keys?view=summary&view=full", "/api/keys?view=summary&export=1", "/api/version/private",
     "/api/auth/status/else"])("checks exact normalized path and key view: %s", async path => {
     expect((await gate(path)).status).toBe(403);
+  });
+
+  it("applies admin compression presets and restores stored manual settings", async () => {
+    const { PATCH } = await import("@/app/api/settings/route");
+    const patch = async body => {
+      const request = passwordRequest("/api/settings", body);
+      request.cookies.set("auth_token", admin);
+      return PATCH(request);
+    };
+    await patch({ compressionProfile: "custom", headroomTimeoutMs: 7500, rtkEnabled: true });
+    expect(await (await patch({ compressionProfile: "chat" })).json()).toMatchObject({ compressionProfile: "chat", rtkEnabled: false, headroomTimeoutMs: 3000 });
+    expect((await patch({ compressionProfile: "unknown" })).status).toBe(400);
+    expect((await patch({ headroomUrl: "http://169.254.169.254" })).status).toBe(400);
+    expect((await repo.getSettings()).compressionProfile).toBe("chat");
+    expect(await (await patch({ compressionProfile: "custom" })).json()).toMatchObject({ rtkEnabled: true, headroomTimeoutMs: 7500 });
+  });
+
+  it.each(["start", "stop", "restart", "proxy/dashboard"])("requires local admin or CLI for Headroom %s", async suffix => {
+    const path = "/api/headroom/" + suffix;
+    expect((await gate(path, "POST", admin)).status).toBe(403);
+    expect((await gate(path, "POST", admin, { "host": "localhost", "x-9r-real-ip": "127.0.0.1", "x-9r-peer-token": "rbac-peer" })).status).toBe(200);
   });
 
   it("allows logout, page reads, existing admin requests and credentialed CLI", async () => {

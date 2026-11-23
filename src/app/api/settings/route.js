@@ -1,3 +1,5 @@
+import { isCompressionProfile } from "open-sse/config/compressionProfiles.js";
+import { validateHeadroomUrl } from "@/lib/headroom/transport.js";
 import { audit, auditActor } from "@/lib/observability/audit";
 import { ACCOUNT_STRATEGIES } from "@/shared/constants/accountRouting";
 import { normalizeRoleList } from "@/lib/auth/dashboardRoles";
@@ -44,6 +46,13 @@ export async function GET(request) {
 export async function PATCH(request) {
   try {
     const body = await request.json();
+
+    if (Object.hasOwn(body, "compressionProfile") && !isCompressionProfile(body.compressionProfile))
+      return NextResponse.json({ error: "Invalid compression profile" }, { status: 400 });
+    if (Object.hasOwn(body, "headroomUrl")) {
+      try { validateHeadroomUrl(body.headroomUrl); }
+      catch { return NextResponse.json({ error: "Expected a loopback or public HTTP(S) Headroom URL" }, { status: 400 }); }
+    }
 
     // Strip protected secrets before any internal handling sets them
     for (const key of PROTECTED_SETTING_KEYS) delete body[key];

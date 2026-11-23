@@ -345,6 +345,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         userAgent,
         apiKey,
         ccFilterNaming: !!chatSettings.ccFilterNaming,
+        compressionProfile: chatSettings.compressionProfile,
         rtkEnabled: !!chatSettings.rtkEnabled,
         headroomEnabled: !!chatSettings.headroomEnabled,
         headroomUrl: chatSettings.headroomUrl || DEFAULT_HEADROOM_URL,
