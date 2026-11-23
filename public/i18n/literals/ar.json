@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "انقر للإضافة، انقر مرة أخرى للإزالة. يتم حفظ التغييرات تلقائيًا.",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ تنبيه مخاطر: يستخدم هذا الموفر اشتراكًا/جلسة OAuth غير مرخصة رسميًا للاستخدام عبر البروكسي/الراوتر. قد يتم تقييد الحساب أو حظره. الاستخدام على مسؤوليتك الخاصة.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ يعترض MITM حركة مرور HTTPS لأدوات IDE (Antigravity، GitHub Copilot، Kiro) عبر CA محلية لإعادة توجيه الطلبات إلى مزوديك. قد ينتهك شروط الخدمة → خطر حظر الحساب. الاستخدام على مسؤوليتك الخاصة.",
-  "Endpoint is exposed without an API key.": "نقطة النهاية مكشوفة بدون مفتاح API."
+  "Endpoint is exposed without an API key.": "نقطة النهاية مكشوفة بدون مفتاح API.",
+  "Rotate key": "استبدال المفتاح",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "سيتوقف المفتاح القديم عن العمل فورًا. اضبط المفتاح الجديد في كل الأدوات التي تستخدم القديم، بما فيها أدوات CLI وMITM. ستبقى الحصص والنفقات والأذونات كما هي.",
+  "This key changed elsewhere. Try again.": "تغيّر هذا المفتاح في مكان آخر. حاول مرة أخرى.",
+  "This key changed elsewhere. Reload the page and try again.": "تغيّر هذا المفتاح في مكان آخر. أعد تحميل الصفحة وحاول مرة أخرى.",
+  "Failed to rotate key": "تعذّر استبدال المفتاح",
+  "New API key": "مفتاح API جديد",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "احفظ المفتاح الجديد الآن في مكان آمن على افتراض أنه لن يُعرض مجددًا."
 }

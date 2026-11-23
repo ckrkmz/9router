@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "Klik om toe te voegen, klik opnieuw om te verwijderen. Wijzigingen worden automatisch opgeslagen.",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ Risicokennisgeving: Deze provider gebruikt een abonnement/OAuth-sessie die niet officieel is gelicentieerd voor proxy/router-gebruik. Account kan worden beperkt of verbannen. Gebruik op eigen risico.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM onderschept HTTPS-verkeer van IDE-tools (Antigravity, GitHub Copilot, Kiro) via lokale CA om verzoeken om te leiden naar uw providers. Kan ToS schenden → risico op accountban. Gebruik op eigen risico.",
-  "Endpoint is exposed without an API key.": "Het eindpunt is blootgesteld zonder API-sleutel."
+  "Endpoint is exposed without an API key.": "Het eindpunt is blootgesteld zonder API-sleutel.",
+  "Rotate key": "Sleutel vernieuwen",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "De oude sleutel werkt direct niet meer. Stel de nieuwe sleutel in voor alle hulpmiddelen die de oude gebruiken, waaronder CLI-hulpmiddelen en MITM. Quota, uitgaven en rechten blijven behouden.",
+  "This key changed elsewhere. Try again.": "De sleutel is elders gewijzigd. Probeer het opnieuw.",
+  "This key changed elsewhere. Reload the page and try again.": "De sleutel is elders gewijzigd. Herlaad de pagina en probeer het opnieuw.",
+  "Failed to rotate key": "Vernieuwen van de sleutel mislukt",
+  "New API key": "Nieuwe API-sleutel",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Sla de nieuwe sleutel nu veilig op. Ga ervan uit dat deze niet opnieuw wordt getoond."
 }

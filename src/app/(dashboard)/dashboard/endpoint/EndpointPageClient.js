@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import PropTypes from "prop-types";
 import { Card, Button, Input, Modal, CardSkeleton, Toggle, ConfirmModal } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import ActionTooltip from "@/shared/components/Tooltip";
 import {
   TUNNEL_BENEFITS,
   TUNNEL_PING_INTERVAL_MS,
@@ -22,11 +23,24 @@ import CreateKeyModal from "./components/CreateKeyModal";
 import KeyExpiry from "./components/KeyExpiry";
 import KeyRequestQuotas from "./components/KeyRequestQuotas";
 import KeyAccessControls from "./components/KeyAccessControls";
+
+async function fetchKeys() {
+  const res = await fetch("/api/keys", { cache: "no-store" });
+  if (!res.ok) throw new Error("Could not load API keys");
+  const data = await res.json();
+  if (!Array.isArray(data.keys)) throw new Error("Invalid key list");
+  return data.keys;
+}
+
 export default function APIPageClient({ machineId }) {
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [createdKey, setCreatedKey] = useState(null);
+  const [rotatedKey, setRotatedKey] = useState(null);
+  const [rotationError, setRotationError] = useState("");
+  const [rotating, setRotating] = useState(false);
+  const rotationPending = useRef(false);
   const [confirmState, setConfirmState] = useState(null);
 
   const [requireApiKey, setRequireApiKey] = useState(false);
@@ -250,14 +264,6 @@ export default function APIPageClient({ machineId }) {
 
   const fetchData = async () => {
     try {
-      const fetchKeys = async () => {
-        const res = await fetch("/api/keys");
-        if (!res.ok) throw new Error("Could not load API keys");
-        const data = await res.json();
-        if (!Array.isArray(data.keys)) throw new Error("Invalid key list");
-        return data.keys;
-      };
-
       let existing = await fetchKeys();
       // Auto-provision a default key for first-time users so the endpoint works out of the box.
       if (existing.length === 0) {
@@ -618,6 +624,53 @@ export default function APIPageClient({ machineId }) {
     }
   };
 
+  const handleRotateKey = ({ id, name, keyVersion }) => {
+    setConfirmState({
+      title: "Rotate key",
+      message: <>
+        <strong data-i18n-skip>{name}</strong><br />
+        The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.
+      </>,
+      onConfirm: async () => {
+        if (rotationPending.current) return;
+        rotationPending.current = true;
+        setRotating(true);
+        setRotationError("");
+        try {
+          const res = await fetch(`/api/keys/${encodeURIComponent(id)}/rotate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ keyVersion }),
+          });
+          if (res.status === 409) {
+            setVisibleKeys(new Set());
+            try {
+              setKeys(await fetchKeys());
+              setRotationError("This key changed elsewhere. Try again.");
+            } catch {
+              setRotationError("This key changed elsewhere. Reload the page and try again.");
+            }
+            return;
+          }
+          const data = await res.json();
+          if (!res.ok) {
+            setRotationError(data.error || "Failed to rotate key");
+            return;
+          }
+          setVisibleKeys(new Set());
+          setKeys(list => list.map(k => k.id === id ? { ...k, key: data.key, keyVersion: data.keyVersion } : k));
+          setRotatedKey(data.key);
+        } catch {
+          setRotationError("Failed to rotate key");
+        } finally {
+          rotationPending.current = false;
+          setRotating(false);
+          setConfirmState(null);
+        }
+      },
+    });
+  };
+
   const handleDeleteKey = async (id) => {
     setConfirmState({
       title: "Delete API Key",
@@ -627,7 +680,7 @@ export default function APIPageClient({ machineId }) {
         try {
           const res = await fetch(`/api/keys/${id}`, { method: "DELETE" });
           if (res.ok) {
-            setKeys(keys.filter((k) => k.id !== id));
+            setKeys(list => list.filter(k => k.id !== id));
             setVisibleKeys(prev => {
               const next = new Set(prev);
               next.delete(id);
@@ -987,6 +1040,7 @@ export default function APIPageClient({ machineId }) {
           </div>
         )}
 
+        {rotationError && <p role="alert" className="mb-2 text-sm text-red-500">{rotationError}</p>}
         {keys.length === 0 ? (
           <div className="text-center py-12">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-4">
@@ -1073,6 +1127,17 @@ export default function APIPageClient({ machineId }) {
                     }}
                     title={key.isActive ? "Pause key" : "Resume key"}
                   />
+                  <ActionTooltip text="Rotate key">
+                    <button
+                      type="button"
+                      disabled={rotating}
+                      onClick={() => handleRotateKey(key)}
+                      className="p-2 hover:bg-primary/10 rounded text-primary opacity-100 sm:pointer-fine:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-wait transition-all"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true" data-i18n-skip>autorenew</span>
+                      <span className="sr-only">Rotate key</span><span className="sr-only" data-i18n-skip> {key.name}</span>
+                    </button>
+                  </ActionTooltip>
                   <button
                     onClick={() => handleDeleteKey(key.id)}
                     className="p-2 hover:bg-red-500/10 rounded text-red-500 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all"
@@ -1126,6 +1191,24 @@ export default function APIPageClient({ machineId }) {
           </Button>
         </div>
       </Modal>
+
+      {rotatedKey && (
+        <Modal isOpen title="New API key" closeOnOverlay={false} onClose={() => setRotatedKey(null)}>
+          <div className="flex flex-col gap-4">
+            <p id="rotated-key-warning" className="text-sm text-text-main">
+              Save the new key securely now. Treat it as if it will never be shown again.
+            </p>
+            <div className="flex gap-2">
+              <label htmlFor="rotated-key" className="sr-only">New API key</label>
+              <Input id="rotated-key" value={rotatedKey} readOnly autoFocus aria-describedby="rotated-key-warning"
+                className="min-w-0 flex-1 font-mono" />
+              <Button variant="secondary" icon={copied === "rotated_key" ? "check" : "content_copy"}
+                onClick={() => copy(rotatedKey, "rotated_key")}>Copy</Button>
+            </div>
+            <Button onClick={() => setRotatedKey(null)} fullWidth>Close</Button>
+          </div>
+        </Modal>
+      )}
 
       {/* Enable Tunnel Modal */}
       <Modal
@@ -1276,7 +1359,8 @@ export default function APIPageClient({ machineId }) {
       {/* Confirm Modal */}
       <ConfirmModal
         isOpen={!!confirmState}
-        onClose={() => setConfirmState(null)}
+        onClose={() => { if (!rotationPending.current) setConfirmState(null); }}
+        loading={rotating}
         onConfirm={confirmState?.onConfirm}
         title={confirmState?.title || "Confirm"}
         message={confirmState?.message}

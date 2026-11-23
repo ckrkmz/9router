@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "Cliquez pour ajouter, cliquez à nouveau pour supprimer. Les modifications sont enregistrées automatiquement.",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ Avis de risque : Ce fournisseur utilise une session d'abonnement/OAuth non officiellement autorisée pour une utilisation proxy/routeur. Le compte peut être restreint ou banni. Utilisez à vos propres risques.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM intercepte le trafic HTTPS des outils IDE (Antigravity, GitHub Copilot, Kiro) via une CA locale pour rediriger les requêtes vers vos fournisseurs. Peut violer les CGU → risque de bannissement de compte. Utilisez à vos propres risques.",
-  "Endpoint is exposed without an API key.": "Le point de terminaison est exposé sans clé API."
+  "Endpoint is exposed without an API key.": "Le point de terminaison est exposé sans clé API.",
+  "Rotate key": "Renouveler la clé",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "L’ancienne clé cessera immédiatement de fonctionner. Configurez la nouvelle clé dans tous les outils concernés, y compris les outils CLI et MITM. Les quotas, les dépenses et les autorisations sont conservés.",
+  "This key changed elsewhere. Try again.": "Cette clé a été modifiée ailleurs. Réessayez.",
+  "This key changed elsewhere. Reload the page and try again.": "Cette clé a été modifiée ailleurs. Rechargez la page et réessayez.",
+  "Failed to rotate key": "Échec du renouvellement de la clé",
+  "New API key": "Nouvelle clé API",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Enregistrez la nouvelle clé en lieu sûr dès maintenant, comme si elle ne devait plus être affichée."
 }

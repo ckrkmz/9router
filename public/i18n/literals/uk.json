@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "Натисніть, щоб додати, натисніть ще раз, щоб видалити. Зміни зберігаються автоматично.",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ Сповіщення про ризик: Цей провайдер використовує сесію підписки/OAuth, яка офіційно не ліцензована для використання через проксі/маршрутизатор. Обліковий запис може бути обмежений або заблокований. Використовуйте на свій страх і ризик.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM перехоплює HTTPS-трафік IDE-інструментів (Antigravity, GitHub Copilot, Kiro) через локальний CA для перенаправлення запитів до ваших провайдерів. Може порушити ToS → ризик блокування облікового запису. Використовуйте на свій страх і ризик.",
-  "Endpoint is exposed without an API key.": "Кінцеву точку відкрито без API-ключа."
+  "Endpoint is exposed without an API key.": "Кінцеву точку відкрито без API-ключа.",
+  "Rotate key": "Замінити ключ",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "Старий ключ одразу перестане працювати. Укажіть новий ключ у всіх інструментах, що використовують старий, зокрема в інструментах CLI та MITM. Квоти, витрати й дозволи збережуться.",
+  "This key changed elsewhere. Try again.": "Ключ змінено в іншому місці. Спробуйте ще раз.",
+  "This key changed elsewhere. Reload the page and try again.": "Ключ змінено в іншому місці. Оновіть сторінку та спробуйте ще раз.",
+  "Failed to rotate key": "Не вдалося замінити ключ",
+  "New API key": "Новий ключ API",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Зараз збережіть новий ключ у надійному місці, ніби його більше не буде показано."
 }

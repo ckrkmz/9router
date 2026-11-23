@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "Faceți clic pentru a adăuga, faceți clic din nou pentru a elimina. Modificările sunt salvate automat.",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ Notificare de risc: Acest furnizor folosește un abonament/sesiune OAuth care nu este licențiat oficial pentru utilizare proxy/router. Contul poate fi restricționat sau interzis. Utilizați pe propriul risc.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM interceptează traficul HTTPS al instrumentelor IDE (Antigravity, GitHub Copilot, Kiro) prin CA locală pentru a redirecționa cererile către furnizorii dvs. Poate încălca ToS → risc de interzicere a contului. Utilizați pe propriul risc.",
-  "Endpoint is exposed without an API key.": "Endpointul este expus fără o cheie API."
+  "Endpoint is exposed without an API key.": "Endpointul este expus fără o cheie API.",
+  "Rotate key": "Reînnoiește cheia",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "Cheia veche nu va mai funcționa imediat după reînnoire. Configurează cheia nouă în toate instrumentele care o folosesc pe cea veche, inclusiv CLI și MITM. Cotele, cheltuielile și permisiunile se păstrează.",
+  "This key changed elsewhere. Try again.": "Cheia a fost modificată în altă parte. Încearcă din nou.",
+  "This key changed elsewhere. Reload the page and try again.": "Cheia a fost modificată în altă parte. Reîncarcă pagina și încearcă din nou.",
+  "Failed to rotate key": "Cheia nu a putut fi reînnoită",
+  "New API key": "Cheie API nouă",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Salvează acum noua cheie într-un loc sigur, ca și cum nu ar mai fi afișată niciodată."
 }

@@ -1394,5 +1394,12 @@
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ សេចក្តីជូនដំណឹងអំពីហានិភ័យ៖ អ្នកផ្តល់សេវានេះប្រើ Subscription/OAuth Session ដែលមិនមានអាជ្ញាបណ្ណផ្លូវការសម្រាប់ប្រើជា Proxy/Router។ គណនីអាចត្រូវបានដាក់កម្រិត ឬហាមឃាត់។ ប្រើដោយទទួលខុសត្រូវលើហានិភ័យដោយខ្លួនឯង។",
   "✓ Confirm Add": "✓ បញ្ជាក់ការបន្ថែម",
   "📝 Configure providers in dashboard or use environment variables": "📝 កំណត់អ្នកផ្តល់សេវាក្នុងផ្ទាំងគ្រប់គ្រង ឬប្រើ Environment Variables",
-  "🔐 OAuth required. Add now and authenticate after Apply; tool list will be discovered after first connect.": "🔐 ត្រូវការ OAuth។ បន្ថែមឥឡូវ ហើយផ្ទៀងផ្ទាត់បន្ទាប់ពីចុច អនុវត្ត; បញ្ជីឧបករណ៍នឹងត្រូវបានរកឃើញបន្ទាប់ពីការតភ្ជាប់លើកដំបូង។"
+  "🔐 OAuth required. Add now and authenticate after Apply; tool list will be discovered after first connect.": "🔐 ត្រូវការ OAuth។ បន្ថែមឥឡូវ ហើយផ្ទៀងផ្ទាត់បន្ទាប់ពីចុច អនុវត្ត; បញ្ជីឧបករណ៍នឹងត្រូវបានរកឃើញបន្ទាប់ពីការតភ្ជាប់លើកដំបូង។",
+  "Rotate key": "ប្ដូរសោ",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "សោចាស់នឹងឈប់ដំណើរការភ្លាមៗ។ សូមកំណត់សោថ្មីក្នុងឧបករណ៍ទាំងអស់ដែលប្រើសោចាស់ រួមទាំងឧបករណ៍ CLI និង MITM។ កូតា ចំណាយ និងសិទ្ធិនៅដដែល។",
+  "This key changed elsewhere. Try again.": "សោនេះត្រូវបានប្ដូរនៅកន្លែងផ្សេង។ សូមព្យាយាមម្ដងទៀត។",
+  "This key changed elsewhere. Reload the page and try again.": "សោនេះត្រូវបានប្ដូរនៅកន្លែងផ្សេង។ សូមផ្ទុកទំព័រឡើងវិញ ហើយព្យាយាមម្ដងទៀត។",
+  "Failed to rotate key": "មិនអាចប្ដូរសោបានទេ",
+  "New API key": "សោ API ថ្មី",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "សូមរក្សាទុកសោថ្មីនៅកន្លែងដែលមានសុវត្ថិភាពឥឡូវនេះ ដោយចាត់ទុកថាវានឹងមិនត្រូវបានបង្ហាញម្ដងទៀតទេ។"
 }

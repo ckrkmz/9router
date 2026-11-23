@@ -1,5 +1,5 @@
 const api = require("../api/client");
-const { prompt, confirm, pause } = require("../utils/input");
+const { prompt, select, selectMenu, confirm, pause } = require("../utils/input");
 const { clearScreen, showStatus, showHeader } = require("../utils/display");
 const { maskKey, formatDate, getRelativeTime } = require("../utils/format");
 const { showMenuWithBack } = require("../utils/menuHelper");
@@ -48,6 +48,7 @@ function displayApiKeys(keys, port) {
   console.log("│  2. View Full Key (by number)                           │");
   console.log("│  3. Copy Key to Clipboard (by number)                   │");
   console.log("│  4. Delete Key (by number)                              │");
+  console.log("│  5. Rotate Key (by number)                              │");
   console.log("│  0. ← Back to Main Menu                                 │");
   console.log("└─────────────────────────────────────────────────────────┘");
 }
@@ -161,6 +162,29 @@ async function handleDeleteKey(key) {
   return true;
 }
 
+async function handleRotateKey(keys) {
+  const index = await select("Select a key to rotate:", keys.map(key => key.name));
+  const { id, name, keyVersion } = keys[index];
+  if (!await confirm(`Rotate "${name}"? The old key will stop working immediately.`)) return;
+
+  const result = await api.rotateApiKey(id, keyVersion);
+  if (result.statusCode === 409) {
+    showStatus("This key changed elsewhere. Select it again from the refreshed list.", "warning");
+  } else if (result.statusCode === 405 || (result.statusCode === 404 && result.error !== "Key not found")) {
+    showStatus("This server does not support key rotation.", "error");
+  } else if (!result.success || result.statusCode !== 200 || !result.data?.key) {
+    showStatus(result.error || "Failed to rotate key", "error");
+  } else {
+    console.log("Save the new key now. This confirmation will not be shown again.");
+    console.log(`Key: ${result.data.key}`);
+    if (await confirm("Copy key to clipboard?")) {
+      const copied = copyToClipboard(result.data.key);
+      showStatus(copied ? "Key copied to clipboard!" : "Failed to copy to clipboard", copied ? "success" : "error");
+    }
+  }
+  await pause();
+}
+
 /**
  * Show actions for a specific key
  * @param {Object} key - API key object
@@ -198,34 +222,29 @@ async function showKeyActions(key, port, breadcrumb = []) {
  * @param {Array<string>} breadcrumb - Breadcrumb path
  */
 async function showApiKeysMenu(port, breadcrumb = []) {
-  const { showListMenu } = require("../utils/menuHelper");
-  
   const { endpoint } = await getEndpoint(port);
-  await showListMenu({
-    title: "🔑 API Keys Management",
-    breadcrumb,
-    headerContent: `Endpoint: ${endpoint}`,
-    fetchItems: async () => {
-      const result = await api.getApiKeys();
-      if (!result.success) {
-        clearScreen();
-        showStatus(`Failed to fetch API keys: ${result.error}`, "error");
-        await pause();
-        return null;
-      }
-      return { items: result.data.keys || [] };
-    },
-    formatItem: (key) => `${key.name} (${maskKey(key.key)})`,
-    onSelect: async (key) => {
-      await showKeyActions(key, port, breadcrumb);
-    },
-    createAction: {
-      label: "Create New API Key",
-      action: async () => {
-        await handleCreateKey();
-      }
+  while (true) {
+    const result = await api.getApiKeys();
+    if (!result.success) {
+      clearScreen();
+      showStatus(`Failed to fetch API keys: ${result.error}`, "error");
+      await pause();
+      return;
     }
-  });
+    const keys = result.data.keys || [];
+    const actions = [
+      { label: "← Back" },
+      { label: "Create New API Key", run: handleCreateKey },
+      ...(keys.length ? [{ label: "Rotate Key (by number)", run: () => handleRotateKey(keys) }] : []),
+      ...keys.map(key => ({
+        label: `${key.name} (${maskKey(key.key)})`,
+        run: () => showKeyActions(key, port, breadcrumb),
+      })),
+    ];
+    const choice = await selectMenu("🔑 API Keys Management", actions, 0, "", `Endpoint: ${endpoint}`, breadcrumb);
+    if (choice <= 0) return;
+    await actions[choice].run();
+  }
 }
 
 module.exports = {

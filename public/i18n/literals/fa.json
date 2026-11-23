@@ -1405,5 +1405,12 @@
   "Keep legacy password login.":"حفظ ورود با نام کاربری و رمز عبور قدیمی",
   "Require SSO for dashboard access.":"برای دسترسی به داشبورد نیاز به SSO دارد.",
   "Allow password or SSO login.":"اجازه ورود با رمز عبور یا ورود یک‌بار مصرف (SSO)",
-  "Save OIDC settings":"ذخیره تنظیمات OIDC"
+  "Save OIDC settings":"ذخیره تنظیمات OIDC",
+  "Rotate key": "تعویض کلید",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "کلید قبلی بلافاصله از کار می‌افتد. در همهٔ ابزارهایی که از آن استفاده می‌کنند، از جمله ابزارهای CLI و MITM، کلید جدید را تنظیم کنید. سهمیه‌ها، هزینه‌ها و مجوزها حفظ می‌شوند.",
+  "This key changed elsewhere. Try again.": "این کلید در جای دیگری تغییر کرده است. دوباره تلاش کنید.",
+  "This key changed elsewhere. Reload the page and try again.": "این کلید در جای دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید و دوباره تلاش کنید.",
+  "Failed to rotate key": "تعویض کلید ناموفق بود",
+  "New API key": "کلید API جدید",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "کلید جدید را همین حالا در جای امنی ذخیره کنید؛ فرض کنید دیگر نمایش داده نمی‌شود."
 }

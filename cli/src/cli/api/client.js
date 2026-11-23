@@ -129,10 +129,11 @@ function makeRequest(method, path, body = null) {
               statusCode: res.statusCode,
             });
           }
-        } catch (err) {
+        } catch {
           resolve({
             success: false,
-            error: `Failed to parse response: ${err.message}`,
+            error: `Invalid response (HTTP ${res.statusCode})`,
+            statusCode: res.statusCode,
           });
         }
       });
@@ -297,6 +298,10 @@ async function getApiKeys({ summary = false } = {}) {
  */
 async function createApiKey(name) {
   return makeRequest("POST", "/api/keys", { name });
+}
+
+async function rotateApiKey(id, keyVersion) {
+  return makeRequest("POST", `/api/keys/${encodeURIComponent(id)}/rotate`, { keyVersion });
 }
 
 /**
@@ -531,6 +536,7 @@ module.exports = {
   // API Keys
   getApiKeys,
   createApiKey,
+  rotateApiKey,
   deleteApiKey,
   
   // Combos

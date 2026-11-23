@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "شامل کرنے کے لیے کلک کریں، ہٹانے کے لیے دوبارہ کلک کریں۔ تبدیلیاں خودکار طور پر محفوظ ہو جاتی ہیں۔",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ خطرے کا نوٹس: یہ فراہم کنندہ ایک سبسکرپشن/OAuth سیشن استعمال کرتا ہے جو پراکسی/راؤٹر استعمال کے لیے سرکاری طور پر لائسنس یافتہ نہیں ہے۔ اکاؤنٹ محدود یا پابند ہو سکتا ہے۔ اپنے خطرے پر استعمال کریں۔",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM آپ کے فراہم کنندگان کو درخواستوں کو ری ڈائریکٹ کرنے کے لیے مقامی CA کے ذریعے IDE ٹولز (Antigravity, GitHub Copilot, Kiro) کے HTTPS ٹریفک کو روکتا ہے۔ ToS کی خلاف ورزی کر سکتا ہے → اکاؤنٹ پابندی کا خطرہ۔ اپنے خطرے پر استعمال کریں۔",
-  "Endpoint is exposed without an API key.": "اینڈ پوائنٹ API کلید کے بغیر بے نقاب ہے۔"
+  "Endpoint is exposed without an API key.": "اینڈ پوائنٹ API کلید کے بغیر بے نقاب ہے۔",
+  "Rotate key": "کلید تبدیل کریں",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "پرانی کلید فوراً کام کرنا بند کر دے گی۔ CLI ٹولز اور MITM سمیت ہر اس ٹول میں نئی کلید درج کریں جو پرانی کلید استعمال کرتا ہے۔ کوٹا، اخراجات اور اجازتیں برقرار رہیں گی۔",
+  "This key changed elsewhere. Try again.": "یہ کلید کسی اور جگہ تبدیل ہوئی ہے۔ دوبارہ کوشش کریں۔",
+  "This key changed elsewhere. Reload the page and try again.": "یہ کلید کسی اور جگہ تبدیل ہوئی ہے۔ صفحہ دوبارہ لوڈ کر کے پھر کوشش کریں۔",
+  "Failed to rotate key": "کلید تبدیل نہیں ہو سکی",
+  "New API key": "نئی API کلید",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "نئی کلید کو ابھی کسی محفوظ جگہ پر محفوظ کریں، یہ سمجھ کر کہ یہ دوبارہ نہیں دکھائی جائے گی۔"
 }

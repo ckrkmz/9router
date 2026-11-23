@@ -1389,5 +1389,12 @@
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ Pemberitahuan Risiko: Penyedia ini menggunakan sesi langganan/OAuth yang tidak dilisensikan secara resmi untuk penggunaan proxy/router. Akun mungkin dibatasi atau diblokir. Gunakan dengan risiko Anda sendiri.",
   "✓ Confirm Add": "✓ Konfirmasi Tambah",
   "📝 Configure providers in dashboard or use environment variables": "📝 Konfigurasi penyedia di dasbor atau gunakan variabel lingkungan",
-  "🔐 OAuth required. Add now and authenticate after Apply; tool list will be discovered after first connect.": "🔐 OAuth diperlukan. Tambah sekarang dan autentikasi setelah Terapkan; daftar alat akan ditemukan setelah koneksi pertama."
+  "🔐 OAuth required. Add now and authenticate after Apply; tool list will be discovered after first connect.": "🔐 OAuth diperlukan. Tambah sekarang dan autentikasi setelah Terapkan; daftar alat akan ditemukan setelah koneksi pertama.",
+  "Rotate key": "Ganti kunci",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "Kunci lama akan langsung berhenti berfungsi. Atur kunci baru di semua alat yang menggunakan kunci lama, termasuk alat CLI dan MITM. Kuota, pengeluaran, dan izin tetap sama.",
+  "This key changed elsewhere. Try again.": "Kunci ini telah diubah di tempat lain. Coba lagi.",
+  "This key changed elsewhere. Reload the page and try again.": "Kunci ini telah diubah di tempat lain. Muat ulang halaman lalu coba lagi.",
+  "Failed to rotate key": "Gagal mengganti kunci",
+  "New API key": "Kunci API baru",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Simpan kunci baru di tempat yang aman sekarang. Anggap kunci ini tidak akan ditampilkan lagi."
 }

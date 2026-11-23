@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "クリックで追加、もう一度クリックで削除。変更は自動的に保存されます。",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ リスク通知: このプロバイダーは、プロキシ/ルーター使用について公式にライセンスされていないサブスクリプション/OAuthセッションを使用しています。アカウントが制限または禁止される可能性があります。自己責任でご使用ください。",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITMはローカルCAを介してIDEツール (Antigravity, GitHub Copilot, Kiro) のHTTPSトラフィックを傍受し、リクエストをプロバイダーにリダイレクトします。ToS違反の可能性 → アカウントBANリスク。自己責任でご使用ください。",
-  "Endpoint is exposed without an API key.": "API キーなしでエンドポイントが公開されています。"
+  "Endpoint is exposed without an API key.": "API キーなしでエンドポイントが公開されています。",
+  "Rotate key": "キーを更新",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "古いキーは直ちに無効になります。CLI ツールや MITM など、古いキーを使うすべてのツールに新しいキーを設定してください。利用枠、支出額、権限は維持されます。",
+  "This key changed elsewhere. Try again.": "このキーは別の場所で変更されました。もう一度お試しください。",
+  "This key changed elsewhere. Reload the page and try again.": "このキーは別の場所で変更されました。ページを再読み込みしてからもう一度お試しください。",
+  "Failed to rotate key": "キーを更新できませんでした",
+  "New API key": "新しい API キー",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "再表示されないものとして、新しいキーを今すぐ安全な場所に保存してください。"
 }

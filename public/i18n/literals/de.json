@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "Klicken zum Hinzufügen, erneut klicken zum Entfernen. Änderungen werden automatisch gespeichert.",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ Risikohinweis: Dieser Anbieter verwendet eine Abonnement-/OAuth-Sitzung, die nicht offiziell für die Proxy-/Router-Nutzung lizenziert ist. Das Konto kann eingeschränkt oder gesperrt werden. Nutzung auf eigene Gefahr.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM fängt HTTPS-Verkehr von IDE-Tools (Antigravity, GitHub Copilot, Kiro) über lokale CA ab, um Anfragen an Ihre Anbieter umzuleiten. Kann gegen ToS verstoßen → Risiko der Kontosperrung. Nutzung auf eigene Gefahr.",
-  "Endpoint is exposed without an API key.": "Der Endpunkt ist ohne API-Schlüssel offengelegt."
+  "Endpoint is exposed without an API key.": "Der Endpunkt ist ohne API-Schlüssel offengelegt.",
+  "Rotate key": "Schlüssel erneuern",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "Der alte Schlüssel wird sofort ungültig. Tragen Sie den neuen Schlüssel in allen betroffenen Werkzeugen ein, einschließlich CLI-Werkzeugen und MITM. Kontingente, Ausgaben und Berechtigungen bleiben erhalten.",
+  "This key changed elsewhere. Try again.": "Der Schlüssel wurde an anderer Stelle geändert. Versuchen Sie es erneut.",
+  "This key changed elsewhere. Reload the page and try again.": "Der Schlüssel wurde an anderer Stelle geändert. Laden Sie die Seite neu und versuchen Sie es erneut.",
+  "Failed to rotate key": "Schlüssel konnte nicht erneuert werden",
+  "New API key": "Neuer API-Schlüssel",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Speichern Sie den neuen Schlüssel jetzt sicher. Gehen Sie davon aus, dass er nicht erneut angezeigt wird."
 }

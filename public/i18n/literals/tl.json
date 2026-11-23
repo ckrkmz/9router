@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "I-click para idagdag, i-click muli para alisin. Ang mga pagbabago ay awtomatikong nase-save.",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ Babala sa Panganib: Ang provider na ito ay gumagamit ng subscription/OAuth session na hindi opisyal na lisensyado para sa proxy/router na paggamit. Maaaring marestrikta o ma-ban ang account. Gamitin sa sarili mong panganib.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ Hinaharang ng MITM ang HTTPS traffic ng mga IDE tool (Antigravity, GitHub Copilot, Kiro) sa pamamagitan ng lokal na CA upang i-redirect ang mga kahilingan sa iyong mga provider. Maaaring lumabag sa ToS → panganib ng pag-ban sa account. Gamitin sa sarili mong panganib.",
-  "Endpoint is exposed without an API key.": "Nakalantad ang endpoint nang walang API key."
+  "Endpoint is exposed without an API key.": "Nakalantad ang endpoint nang walang API key.",
+  "Rotate key": "Palitan ang susi",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "Hindi na agad gagana ang lumang susi. Itakda ang bagong susi sa lahat ng tool na gumagamit ng luma, pati na sa mga tool na CLI at MITM. Hindi magbabago ang mga quota, gastos at pahintulot.",
+  "This key changed elsewhere. Try again.": "Binago ang susi sa ibang lugar. Subukan muli.",
+  "This key changed elsewhere. Reload the page and try again.": "Binago ang susi sa ibang lugar. I-reload ang pahina at subukan muli.",
+  "Failed to rotate key": "Hindi napalitan ang susi",
+  "New API key": "Bagong API key",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Itago ngayon ang bagong susi sa ligtas na lugar na para bang hindi na ito muling ipapakita."
 }

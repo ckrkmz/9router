@@ -1389,5 +1389,12 @@
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ ประกาศความเสี่ยง: Provider นี้ใช้ subscription/OAuth session ที่ไม่ได้รับอนุญาตอย่างเป็นทางการสำหรับการใช้งาน proxy/router บัญชีอาจถูกจำกัดหรือแบน ใช้ด้วยความเสี่ยงของคุณเอง",
   "✓ Confirm Add": "✓ ยืนยันการเพิ่ม",
   "📝 Configure providers in dashboard or use environment variables": "📝 กำหนดค่า providers ใน dashboard หรือใช้ environment variables",
-  "🔐 OAuth required. Add now and authenticate after Apply; tool list will be discovered after first connect.": "🔐 ต้องใช้ OAuth เพิ่มตอนนี้แล้ว authenticate หลัง Apply; รายการเครื่องมือจะถูกค้นพบหลังการเชื่อมต่อครั้งแรก"
+  "🔐 OAuth required. Add now and authenticate after Apply; tool list will be discovered after first connect.": "🔐 ต้องใช้ OAuth เพิ่มตอนนี้แล้ว authenticate หลัง Apply; รายการเครื่องมือจะถูกค้นพบหลังการเชื่อมต่อครั้งแรก",
+  "Rotate key": "เปลี่ยนคีย์",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "คีย์เดิมจะใช้ไม่ได้ทันที โปรดตั้งค่าคีย์ใหม่ในทุกเครื่องมือที่ใช้คีย์เดิม รวมถึงเครื่องมือ CLI และ MITM โควตา ยอดใช้จ่าย และสิทธิ์จะคงเดิม",
+  "This key changed elsewhere. Try again.": "คีย์นี้ถูกเปลี่ยนจากที่อื่น โปรดลองอีกครั้ง",
+  "This key changed elsewhere. Reload the page and try again.": "คีย์นี้ถูกเปลี่ยนจากที่อื่น โปรดโหลดหน้าเว็บใหม่แล้วลองอีกครั้ง",
+  "Failed to rotate key": "เปลี่ยนคีย์ไม่สำเร็จ",
+  "New API key": "คีย์ API ใหม่",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "โปรดเก็บคีย์ใหม่ไว้ในที่ปลอดภัยตอนนี้ โดยถือว่าจะไม่มีการแสดงคีย์นี้อีก"
 }

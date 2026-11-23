@@ -193,5 +193,12 @@
   "Click to add, click again to remove. Changes are saved automatically.": "Нажмите, чтобы добавить, нажмите ещё раз, чтобы удалить. Изменения сохраняются автоматически.",
   "⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.": "⚠️ Уведомление о риске: Этот провайдер использует сессию подписки/OAuth, не имеющую официальной лицензии для использования через прокси/маршрутизатор. Аккаунт может быть ограничен или заблокирован. Используйте на свой страх и риск.",
   "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM перехватывает HTTPS-трафик IDE-инструментов (Antigravity, GitHub Copilot, Kiro) через локальный CA для перенаправления запросов вашим провайдерам. Может нарушить ToS → риск блокировки аккаунта. Используйте на свой страх и риск.",
-  "Endpoint is exposed without an API key.": "Эндпоинт открыт без API-ключа."
+  "Endpoint is exposed without an API key.": "Эндпоинт открыт без API-ключа.",
+  "Rotate key": "Заменить ключ",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "Старый ключ сразу перестанет работать. Укажите новый ключ во всех инструментах, использующих старый, включая инструменты CLI и MITM. Квоты, расходы и разрешения сохранятся.",
+  "This key changed elsewhere. Try again.": "Ключ изменён в другом месте. Повторите попытку.",
+  "This key changed elsewhere. Reload the page and try again.": "Ключ изменён в другом месте. Обновите страницу и повторите попытку.",
+  "Failed to rotate key": "Не удалось заменить ключ",
+  "New API key": "Новый ключ API",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "Сохраните новый ключ в надёжном месте сейчас, как если бы он больше не отображался."
 }

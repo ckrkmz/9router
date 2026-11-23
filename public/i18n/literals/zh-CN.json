@@ -1415,5 +1415,12 @@
   "Singapore": "新加坡",
   "Europe · Amsterdam": "欧洲 · 阿姆斯特丹",
   "Russia": "俄罗斯",
-  "India": "印度"
+  "India": "印度",
+  "Rotate key": "轮换密钥",
+  "The old key will stop working immediately. Update every tool that uses it, including CLI tools and MITM, with the new key. Quotas, spending and permissions stay unchanged.": "旧密钥将立即失效。请在所有使用旧密钥的工具（包括 CLI 工具和 MITM）中配置新密钥。配额、支出和权限保持不变。",
+  "This key changed elsewhere. Try again.": "此密钥已在其他位置更改。请重试。",
+  "This key changed elsewhere. Reload the page and try again.": "此密钥已在其他位置更改。请刷新页面后重试。",
+  "Failed to rotate key": "密钥轮换失败",
+  "New API key": "新 API 密钥",
+  "Save the new key securely now. Treat it as if it will never be shown again.": "请立即妥善保存新密钥，不要指望之后还能看到它。"
 }
