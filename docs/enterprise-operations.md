@@ -35,6 +35,8 @@ npm audit --omit=dev, bu oturumda çözümlenen npm bağımlılık ağacında 0 
 
 Endpoint → API Keys → **Anahtar oluştur** formunda ad zorunludur. Dakika, saat, gün ve ay kotaları ile yerel son kullanma zamanı isteğe bağlıdır. Boş bırakılan dönem sınırsız, boş bırakılan süre süresizdir. Doldurulan alanlar ilk POST içinde aynı anahtar kaydıyla yazılır. Geçmiş bir bitiş girilmişse ilk çağrı 401 alır ve kota tüketmez. Tarayıcı oluşturma sonucunu doğrulayamazsa tekrar denemeden önce anahtar listesini kontrol edin.
 
+**Model ve combo erişimini kısıtla** seçiliyse **Combo veya model ekle** ile izinleri anahtarı oluşturmadan seçin. Kısıtlama açık ve liste boşsa hiçbir hedefe izin verilmez. Combo izni, üyelerini ancak o combo üzerinden çağırmaya izin verir. Üyeye doğrudan erişim için modeli ayrıca ekleyin. API örneği: `{"name":"ekip","monthlyRequestLimit":500,"access":{"restricted":true,"allow":["TeamChat"]}}`. Hatalı erişim nesnesi HTTP 400 döndürür ve anahtar oluşturulmaz. Alan gönderilmezse önceki sınırsız model erişimi korunur.
+
 ## Panelden anahtar süresi
 
 Endpoint → API Keys altında **Anahtarın son kullanma zamanı** alanı, kayıtlı bitişi tarayıcının yerel saatinde gösterir. Formda kullanılan saat dilimi yazılıdır. Örneğin İstanbul’da 1 Ocak 2030 01:30, API’de `2029-12-31T22:30:00.000Z` olarak saklanır. Son kullanma anından itibaren anahtarlı istek 401 alır. Saat geçişlerinde atlanan veya iki kez yaşanan yeni bir saat reddedilir. Belirli bir tekrar anını seçmek gerekiyorsa yönetim API’sine UTC gönderin. **Süre sınırını kaldır** yalnızca `expiresAt` alanını temizler; duraklatma, erişim ve kota ayarları korunur.
