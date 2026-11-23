@@ -1,4 +1,6 @@
 {
+  "Keep the key for this endpoint": "Bu adres için kayıtlı anahtarı koru",
+  "Select an API key for this endpoint. Tool settings were not changed.": "Bu adres için bir API anahtarı seçin. Araç ayarları değiştirilmedi.",
   "Restrict model and combo access": "Model ve combo erişimini kısıtla",
   "No combos or models allowed — this key can call nothing.": "Listede hedef yok. Bu anahtar hiçbir model veya combo çağıramaz.",
   "Add combo or model": "Combo veya model ekle",
