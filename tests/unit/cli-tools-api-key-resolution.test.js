@@ -43,3 +43,35 @@ it("rejects a masked selection rather than silently substituting the stored key"
   expect(() => resolveCliApiKey("abc…xyz", "a", "a", "fixture")).toThrow();
   expect(resolveCliApiKey("sk_9router", "a", "a", "fixture")).toBe("fixture");
 });
+
+it.each(["claude", "codex"])("%s binds saved credentials to the endpoint and keeps them out of panel status", async tool => {
+  const { POST, GET, DELETE } = await loaders[`../../src/app/api/cli-tools/${tool}-settings/route.js`]();
+  const claude = tool === "claude";
+  const file = path.join(home, claude ? ".claude/settings.json" : ".codex/config.toml");
+  const sidecar = path.join(home, claude ? ".claude.json" : ".codex/auth.json");
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const independent = JSON.stringify({ other: "independent-account" });
+  await fs.writeFile(sidecar, independent);
+  const apply = (url, key) => POST({ json: async () => claude
+    ? { env: { ANTHROPIC_BASE_URL: url, ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_DEFAULT_SONNET_MODEL: "fixture" } }
+    : { baseUrl: url, apiKey: key, model: "fixture" } });
+  const a = "https://one.invalid/v1", b = "https://two.invalid/v1";
+  expect((await apply(a, "")).status).toBe(400);
+  expect((await apply(a, "first-test-token")).status).toBe(200);
+  expect((await apply(a, "")).status).toBe(200);
+  const before = await fs.readFile(file, "utf8");
+  const sideBefore = await fs.readFile(sidecar, "utf8");
+  expect(before).toContain("first-test-token");
+  const status = await (await GET()).json();
+  expect(JSON.stringify(status)).toContain("fixture");
+  expect(JSON.stringify(status)).not.toContain("first-test-token");
+  expect((await apply(b, "")).status).toBe(400);
+  expect(await fs.readFile(file, "utf8")).toBe(before);
+  expect(await fs.readFile(sidecar, "utf8")).toBe(sideBefore);
+  expect((await apply(b, "second-test-token")).status).toBe(200);
+  const after = await fs.readFile(file, "utf8");
+  expect(after).toContain("second-test-token");
+  expect(after).not.toContain("first-test-token");
+  expect((await DELETE()).status).toBe(200);
+  expect(JSON.parse(await fs.readFile(sidecar, "utf8"))).toEqual(JSON.parse(independent));
+});
