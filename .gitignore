@@ -102,3 +102,8 @@ graphify-out/*
 start-dev-silent.cjs
 debug.log
 .scratch/
+
+# Tracked enterprise architecture and operations notes
+!docs/architecture/
+!docs/PROJECT_STATUS.md
+!docs/enterprise-operations.md

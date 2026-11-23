@@ -1564,3 +1564,7 @@ MIT License - see [LICENSE](LICENSE) for details.
 <div align="center">
   <sub>Built with ❤️ for developers who code 24/7</sub>
 </div>
+
+### Enterprise geliştirme dalı
+
+Türkçe [proje durumu](docs/PROJECT_STATUS.md), [üretim envanteri](docs/architecture/current-state.md), [hedef mimari](docs/architecture/target-state.md) ve [yerel kurulum / kurtarma prosedürü](docs/enterprise-operations.md).
