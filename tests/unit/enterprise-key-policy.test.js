@@ -79,7 +79,7 @@ it("enforces API-created policy before forwarding on different public routes, wi
 it.each([
   ["minute","rpmLimit"], ["hour","hourlyRequestLimit"], ["day","dailyRequestLimit"], ["month","monthlyRequestLimit"],
 ])("admits seven of forty parallel calls with the %s window binding", async (window, field) => {
-  const { key } = await repo.createApiKey("workers", "fixture", {
+  const { key, id } = await repo.createApiKey("workers", "fixture", {
     rpmLimit: 20, hourlyRequestLimit: 20, dailyRequestLimit: 20, monthlyRequestLimit: 20, [field]: 7,
   });
   const workers = Array.from({ length: 4 }, () => new Worker(new URL("../fixtures/key-admission-worker.mjs", import.meta.url), {
@@ -92,7 +92,7 @@ it.each([
     const statuses = (await results).flat(2);
     expect(statuses.filter(s => s === 200)).toHaveLength(7);
     expect(statuses.filter(s => s === 429)).toHaveLength(33);
-    const summary = requestQuotaSummary(db.get("SELECT * FROM apiKeys WHERE key=?", [key]), now);
+    const summary = requestQuotaSummary(db.get("SELECT * FROM apiKeys WHERE id=?", [id]), now);
     expect(Object.values(summary).map(w => w.used)).toEqual([7,7,7,7]);
     const reset = Date.parse(summary[window].resetsAt);
     expect(admitKey(db, key, reset-1)).toEqual({ status:429, windows:[window], retryAfter:1 });

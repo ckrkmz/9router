@@ -20,9 +20,7 @@ export function makeBackupDir(label) {
   ensureDirs();
   const ver = getAppVersion();
   const slug = `${label}-${ver}-${timestampSlug()}`;
-  const dir = path.join(BACKUPS_DIR, slug);
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
+  return fs.mkdtempSync(path.join(BACKUPS_DIR, slug + "-"));
 }
 
 export function backupFile(srcPath, destDir, destName = null) {
@@ -38,14 +36,17 @@ export function backupFile(srcPath, destDir, destName = null) {
 // observability log, so the backup stays small regardless of DB size.
 export function backupDbLite(adapter, destDir, destName = "data.sqlite") {
   const dest = path.join(destDir, destName);
-  try { fs.rmSync(dest, { force: true }); } catch {}
+  if (adapter.backupLite) {
+    adapter.backupLite(dest, BACKUP_EXCLUDE_TABLES);
+    return dest;
+  }
   const escaped = dest.replace(/'/g, "''");
 
   adapter.exec(`ATTACH DATABASE '${escaped}' AS bak`);
   try {
     const excluded = new Set(BACKUP_EXCLUDE_TABLES);
     const tables = adapter
-      .all(`SELECT name, sql FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`)
+      .all(`SELECT name, sql FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY (name='apiKeys') DESC`)
       .filter((t) => !excluded.has(t.name));
 
     adapter.transaction(() => {
@@ -55,6 +56,9 @@ export function backupDbLite(adapter, destDir, destName = "data.sqlite") {
         adapter.exec(createSql);
         adapter.exec(`INSERT INTO bak.${t.name} SELECT * FROM main.${t.name}`);
       }
+      if (tables.some(t => t.name === "apiKeys") &&
+          adapter.get("SELECT (SELECT count(*) FROM bak.apiKeys) = (SELECT count(*) FROM main.apiKeys) AS ok").ok !== 1)
+        throw new Error("Incomplete gateway key backup");
     });
   } finally {
     try { adapter.exec("DETACH DATABASE bak"); } catch {}

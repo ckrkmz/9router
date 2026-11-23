@@ -100,7 +100,8 @@ async function initAdapter() {
   }
 
   const { runMigrationOnce } = await import("./migrate.js");
-  await runMigrationOnce(adapter);
+  try { await runMigrationOnce(adapter); }
+  catch (error) { adapter.close(); throw error; }
   return adapter;
 }
 

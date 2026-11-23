@@ -1,12 +1,12 @@
-import { fingerprint } from "../helpers/usageFingerprint.js";
+import { decryptKey } from "../helpers/keyEncryption.js";
+import { fingerprint, usageIdentity } from "../helpers/usageFingerprint.js";
 import { EventEmitter } from "events";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { getMeta, setMeta } from "../helpers/metaStore.js";
 
 // Fingerprints are attribution identifiers, never accepted as credentials.
-const storedIdentity = (value) => !value ? "local-no-key" :
-  /^usage:[0-9a-f]{64}$/.test(value) ? value : fingerprint(value);
+const storedIdentity = value => usageIdentity(value) ?? "local-no-key";
 
 function maskApiKey(key) {
   if (!key || typeof key !== "string") return null;
@@ -323,10 +323,11 @@ export async function saveRequestUsage(entry) {
 
 function loadKeyIdentities(db) {
   const identities = new Map();
-  for (const row of db.all(`SELECT k.id, k.name, k.key, h.fingerprint FROM apiKeys k
+  for (const row of db.all(`SELECT k.id, k.name, k.key_version, k.key_ciphertext, h.fingerprint FROM apiKeys k
       LEFT JOIN retiredKeyFingerprints h ON h.keyId=k.id`)) {
-    const info = { name: row.name, id: row.id, masked: maskApiKey(row.key) };
-    identities.set(fingerprint(row.key), info);
+    const key = decryptKey(db, row);
+    const info = { name: row.name, id: row.id, masked: maskApiKey(key) };
+    if (key !== null) identities.set(fingerprint(key), info);
     if (row.fingerprint) identities.set(row.fingerprint, info);
   }
   return identities;

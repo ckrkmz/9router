@@ -1,3 +1,4 @@
+import { decryptKey } from "./keyEncryption.js";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -40,19 +41,31 @@ export function keyVerifier(key) {
   return createHmac("sha256", verifierSecret()).update("9router:gateway-key:v1\0").update(key).digest("hex");
 }
 
+function secretCheck() {
+  return createHmac("sha256", verifierSecret()).update("9router:gateway-verifier-check:v1").digest("hex");
+}
+
+export function stampVerifierSecret(db, check = secretCheck()) {
+  db.run("INSERT OR REPLACE INTO _meta VALUES('gatewayVerifierCheck',?)", [check]);
+}
+
+export function syncVerifierSecret(db) {
+  const check = secretCheck();
+  db.transaction(() => {
+    if (db.get("SELECT value FROM _meta WHERE key='gatewayVerifierCheck'")?.value === check) return;
+    for (const row of db.all("SELECT id,key_version,key_ciphertext FROM apiKeys")) {
+      const key = decryptKey(db, row);
+      db.run("UPDATE apiKeys SET key_verifier=? WHERE id=?", [key === null ? null : keyVerifier(key), row.id]);
+    }
+    stampVerifierSecret(db, check);
+  });
+}
+
 export function findVerifiedKey(db, key) {
-  // Legacy equality must never accept strings normalized by the DB adapter.
   if (typeof key !== "string" || !key || key.includes("\0")) return null;
   const digest = keyVerifier(key);
-  let row = db.get("SELECT * FROM apiKeys WHERE key_verifier=?", [digest]);
-  if (!row) {
-    const current = db.get("SELECT id, key FROM apiKeys WHERE key=?", [key]);
-    if (current?.key !== key) return null;
-    // Rotation replaces the raw key too; a stale lookup cannot repair it.
-    const { changes } = db.run("UPDATE apiKeys SET key_verifier=? WHERE id=? AND key=? AND key_verifier IS NOT ?",
-      [digest, current.id, key, digest]);
-    if (changes) console.warn("Repaired gateway key verifier for key id:", current.id);
-    row = db.get("SELECT * FROM apiKeys WHERE id=? AND key_verifier=?", [current.id, digest]);
-  }
-  return row && timingSafeEqual(Buffer.from(digest, "hex"), Buffer.from(row.key_verifier, "hex")) ? row : null;
+  const row = db.get("SELECT * FROM apiKeys WHERE key_verifier=?", [digest]);
+  if (!row || !timingSafeEqual(Buffer.from(digest, "hex"), Buffer.from(row.key_verifier, "hex"))) return null;
+  const secret = decryptKey(db, row);
+  return secret === null ? null : { ...row, key: secret };
 }

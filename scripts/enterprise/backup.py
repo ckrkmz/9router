@@ -3,6 +3,7 @@
 Run locally on the host. Output is confidential; no secrets are printed.
 """
 import argparse
+import hmac
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,18 @@ def backup(data, unit, package, parent):
             source.backup(target, pages=128)
             if target.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise RuntimeError("SQLite integrity check failed")
+            columns = {r[1] for r in target.execute("PRAGMA table_info(apiKeys)")}
+            needs_kek = "key_ciphertext" in columns and target.execute(
+                "SELECT 1 FROM apiKeys WHERE key_ciphertext IS NOT NULL LIMIT 1").fetchone()
+            expected = target.execute("SELECT value FROM _meta WHERE key='gatewayKekCheck'").fetchone() if needs_kek else None
+    kek = data / "key-encryption-key"
+    if needs_kek or kek.exists():
+        shutil.copyfile(kek, dest / kek.name)
+        (dest / kek.name).chmod(0o600)
+        key = (dest / kek.name).read_bytes()
+        if len(key) != 32 or (needs_kek and (not expected or not hmac.compare_digest(
+                hmac.digest(key, b"9router:gateway-kek-check:v1", "sha256").hex(), expected[0]))):
+            raise RuntimeError("Invalid gateway encryption key; restore it from backup")
     for src in (data / ".env", data / "machine-id", unit):
         shutil.copyfile(src, dest / src.name)
     for name in ("model-catalog.json", "model-catalog-raw.json", "key-verifier-pepper"):

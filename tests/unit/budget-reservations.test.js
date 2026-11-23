@@ -18,7 +18,7 @@ beforeEach(async () => {
   file = path.join(dir, "fixture.sqlite");
   db = await createNodeSqliteAdapter(file);
   for (const t of ["apiKeys", "budgetReservations"]) db.exec(buildCreateTableSql(t, TABLES[t]));
-  db.run("INSERT INTO apiKeys(id,key,createdAt,budget) VALUES('key-id','fixture','now',?)", [JSON.stringify(policy)]);
+  db.run("INSERT INTO apiKeys(id,key_ciphertext,createdAt,budget) VALUES('key-id','fixture','now',?)", [JSON.stringify(policy)]);
 });
 afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 const reserve = (id, p = policy) => reserveBudget(db, id, "key-id", p, 5).status;

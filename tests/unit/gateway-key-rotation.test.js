@@ -76,11 +76,21 @@ it("upgrades the previous DDL transactionally and computes the same keyed verifi
   } finally { legacy.close(); }
 });
 
-it("backfills a NULL verifier and keeps the persisted pepper across restarts", async () => {
-  const key = "sk-synthetic-legacy";
-  db.run("INSERT INTO apiKeys(id,key,createdAt) VALUES('legacy',?,'now')", [key]);
-  expect((await admission(key)).status).toBe(200);
-  const digest = row("legacy").key_verifier;
+async function restart() {
+  db.close();
+  delete global._dbAdapter;
+  vi.resetModules();
+  repo = await import("@/lib/db/index.js");
+  db = await (await import("@/lib/db/driver.js")).getAdapter();
+  ({ proxy: guard } = await import("@/dashboardGuard.js"));
+}
+
+it("does not repair a NULL verifier on request and keeps the persisted pepper across restarts", async () => {
+  const { id, key } = await repo.createApiKey("Fixture", "machine");
+  const digest = row(id).key_verifier;
+  db.run("UPDATE apiKeys SET key_verifier=NULL WHERE id=?", [id]);
+  expect((await admission(key)).status).toBe(401);
+  expect(row(id).key_verifier).toBeNull();
   expect(digest).toMatch(/^[a-f0-9]{64}$/);
   expect(fs.statSync(path.join(dir, "key-verifier-pepper")).mode & 0o777).toBe(0o600);
   expect(await repo.validateApiKey(digest)).toBe(false);
@@ -99,18 +109,17 @@ it.each(["configured secret", "pepper"])("repairs the verifier once after replac
     vi.stubEnv("API_KEY_SECRET", "replacement-fixture-secret");
   } else {
     fs.unlinkSync(pepperFile);
-    vi.resetModules(); // restart without the cached pepper, keeping the restored DB
-    ({ proxy: guard } = await import("@/dashboardGuard.js"));
+
   }
+  await restart();
   const warn = vi.mocked(console.warn);
   warn.mockClear();
-  expect((await admission(key)).status).toBe(200);
   const secret = configured ? process.env.API_KEY_SECRET : fs.readFileSync(pepperFile);
   const expected = createHmac("sha256", secret).update("9router:gateway-key:v1\0" + key).digest("hex");
   expect(expected).not.toBe(previous);
   expect(row(id).key_verifier).toBe(expected);
   expect((await admission(key)).status).toBe(200);
-  expect(warn.mock.calls).toEqual([["Repaired gateway key verifier for key id:", id]]);
+  expect(warn.mock.calls).toEqual([]);
 });
 
 it("denies a required key rotated between admission and policy lookup even after a verifier secret change", async () => {
@@ -127,6 +136,7 @@ it("denies a required key rotated between admission and policy lookup even after
   expect((await enforceKeyAccess(await getKeyAccessContext(pending), "openai/model-a")).status).toBe(403);
   expect((await admission(key)).status).toBe(401);
   expect(row(id).key_verifier).toBe(digest);
+  await restart();
   expect((await admission(current.key)).status).toBe(200);
   expect((await admission(key)).status).toBe(401);
 });
@@ -151,7 +161,7 @@ it("keeps all counters and holds; a stream opened before rotation settles exactl
   expect(response.headers.get("cache-control")).toBe("no-store");
   const result = await response.json();
   expect(result).toEqual({ id, key: expect.any(String), keyVersion: 2 });
-  expect(row(id)).toEqual({ ...previous, key: result.key, key_version: 2, key_verifier: expect.not.stringMatching(previous.key_verifier) });
+  expect(row(id)).toEqual({ ...previous, key_ciphertext: expect.not.stringMatching(previous.key_ciphertext), key_version: 2, key_verifier: expect.not.stringMatching(previous.key_verifier) });
   expect(getBudgetBalance(db, id, now)).toEqual(balance);
   for (const method of ["GET", "POST"]) expect((await admission(key, method)).status).toBe(401);
   expect((await admission(result.key)).status).toBe(200);

@@ -1,4 +1,7 @@
-import { keyVerifier } from "./helpers/keyVerifier.js";
+import { redactDailyKeys, usageIdentity } from "./helpers/usageFingerprint.js";
+import { encryptKey, initializeEncryption } from "./helpers/keyEncryption.js";
+import { finishKeyCleanup } from "./migrations/006-encrypted-gateway-keys.js";
+import { keyVerifier, syncVerifierSecret } from "./helpers/keyVerifier.js";
 import fs from "node:fs";
 import path from "node:path";
 import { LEGACY_FILES, DB_DIR } from "./paths.js";
@@ -61,19 +64,23 @@ function runVersionedMigrations(adapter) {
 
   const current = parseInt(getMetaSync(adapter, "schemaVersion", "0"), 10) || 0;
   const target = latestVersion();
-  if (current >= target) return { applied: 0, from: current, to: current };
+  if (current >= target) return;
 
   const pending = MIGRATIONS.filter((m) => m.version > current);
-  let lastApplied = current;
+  const columns = adapter.all("PRAGMA table_info(apiKeys)").map(c => c.name);
   for (const m of pending) {
-    adapter.transaction(() => {
-      m.up(adapter);
-      setMetaSync(adapter, "schemaVersion", m.version);
+    const stamp = () => setMetaSync(adapter, "schemaVersion", m.version);
+    if (m.managesTransaction) m.up(adapter, stamp);
+    else adapter.transaction(() => {
+      // An unstamped old DB may lack the column indexed by today's 001.
+      if (m.version === 1 && columns.includes("key") && !columns.includes("key_verifier")) adapter.exec("ALTER TABLE apiKeys ADD COLUMN key_verifier TEXT");
+      // 001 uses today's TABLES on a fresh installation. 005 only applies
+      // to the historical plaintext layout (its backfill selects "key").
+      if (m.version !== 5 || adapter.all("PRAGMA table_info(apiKeys)").some(c => c.name === "key")) m.up(adapter);
+      stamp();
     });
-    lastApplied = m.version;
     console.log(`[DB][migrate] applied #${m.version} ${m.name}`);
   }
-  return { applied: pending.length, from: current, to: lastApplied };
 }
 
 // ─── Auto-sync (additive only): add missing tables/columns/indexes ───────
@@ -143,8 +150,8 @@ function importLegacyMain(adapter, data) {
 
   importWithAssertion(adapter, "apiKeys", data.apiKeys || [], (k) => {
     adapter.run(
-      `INSERT OR REPLACE INTO apiKeys(id, key, key_verifier, name, machineId, isActive, createdAt) VALUES(?, ?, ?, ?, ?, ?, ?)`,
-      [k.id, k.key, keyVerifier(k.key), k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString()]
+      `INSERT OR REPLACE INTO apiKeys(id, key_ciphertext, key_verifier, name, machineId, isActive, createdAt) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+      [k.id, encryptKey(adapter, k.id, 1, k.key), keyVerifier(k.key), k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString()]
     );
   }, (k) => ({ id: k.id ?? null, name: k.name ?? null }));
 
@@ -178,7 +185,7 @@ function importLegacyUsage(adapter, data) {
       `INSERT INTO usageHistory(timestamp, provider, model, connectionId, apiKey, endpoint, promptTokens, completionTokens, cost, status, tokens, meta) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         e.timestamp || new Date().toISOString(),
-        e.provider || null, e.model || null, e.connectionId || null, e.apiKey || null, e.endpoint || null,
+        e.provider || null, e.model || null, e.connectionId || null, usageIdentity(e.apiKey), e.endpoint || null,
         t.prompt_tokens || t.input_tokens || 0,
         t.completion_tokens || t.output_tokens || 0,
         e.cost || 0,
@@ -189,6 +196,7 @@ function importLegacyUsage(adapter, data) {
     );
   }
   for (const [dateKey, day] of Object.entries(data.dailySummary || {})) {
+    redactDailyKeys(day);
     adapter.run(`INSERT OR REPLACE INTO usageDaily(dateKey, data) VALUES(?, ?)`, [dateKey, stringifyJson(day)]);
   }
   if (typeof data.totalRequestsLifetime === "number") {
@@ -216,7 +224,7 @@ function importLegacyDetails(adapter, data) {
 // ─── Main entry ──────────────────────────────────────────────────────────
 export async function runMigrationOnce(adapter) {
   if (_migratedAdapters.has(adapter)) return;
-  _migratedAdapters.add(adapter);
+
 
   // Capture freshness BEFORE migrations stamp _meta (otherwise we'd misclassify
   // a brand-new DB as non-fresh once schemaVersion is written).
@@ -233,25 +241,35 @@ export async function runMigrationOnce(adapter) {
   // A lightweight backup is taken BEFORE any schema mutation below.
   const storedSchemaVer = parseInt(getMetaSync(adapter, "backupSchemaVersion", "0"), 10) || 0;
   const schemaChanging = !fresh && storedSchemaVer < SCHEMA_VERSION;
-  if (schemaChanging) {
+  const current = parseInt(getMetaSync(adapter, "schemaVersion", "0"), 10) || 0;
+  const required = MIGRATIONS.some(m => m.requiresBackup && m.version > current)
+    && adapter.all("PRAGMA table_info(apiKeys)").some(c => c.name === "key");
+  if (schemaChanging || required) {
+    let backupDir;
     try {
-      const backupDir = makeBackupDir(`schema-${storedSchemaVer}-to-${SCHEMA_VERSION}`);
+      backupDir = makeBackupDir(`schema-${storedSchemaVer}-to-${SCHEMA_VERSION}`);
       backupDbLite(adapter, backupDir);
       pruneOldBackups();
       console.log(`[DB][migrate] pre-schema backup ${storedSchemaVer} → ${SCHEMA_VERSION}: ${backupDir}`);
     } catch (e) {
+      if (backupDir) fs.rmSync(backupDir, { recursive: true, force: true });
+      if (required) throw new Error("Required pre-schema backup failed; gateway key migration stopped", { cause: e });
       console.warn(`[DB][migrate] pre-schema backup failed (continuing): ${e.message}`);
     }
   }
 
   // 1. Always run versioned migrations chain (skip-version safe)
-  const migInfo = runVersionedMigrations(adapter);
+  runVersionedMigrations(adapter);
+  finishKeyCleanup(adapter);
 
   // 2. Additive sync (auto add missing columns/indexes declared in TABLES)
   syncSchemaFromTables(adapter);
 
+  adapter.transaction(() => initializeEncryption(adapter));
+  syncVerifierSecret(adapter);
+
   // Stamp the schema version we just reached so future boots skip re-backup.
-  setMetaSync(adapter, "backupSchemaVersion", SCHEMA_VERSION);
+  if (storedSchemaVer !== SCHEMA_VERSION) setMetaSync(adapter, "backupSchemaVersion", SCHEMA_VERSION);
 
   // 3. One-time legacy JSON import (only if DB was fresh on entry)
   const alreadyImported = fs.existsSync(MIGRATED_MARKER);
@@ -286,6 +304,7 @@ export async function runMigrationOnce(adapter) {
 
     try { fs.writeFileSync(MIGRATED_MARKER, new Date().toISOString()); } catch {}
     pruneOldBackups();
+    _migratedAdapters.add(adapter);
     console.log(`[DB][migrate] JSON → SQLite in ${Date.now() - t0}ms | legacy JSON kept at DATA_DIR | backup: ${backupDir}`);
     return;
   }
@@ -295,4 +314,5 @@ export async function runMigrationOnce(adapter) {
   const newVer = getAppVersion();
   const oldVer = getMetaSync(adapter, "appVersion", null);
   if (oldVer !== newVer) setMetaSync(adapter, "appVersion", newVer);
+  _migratedAdapters.add(adapter);
 }

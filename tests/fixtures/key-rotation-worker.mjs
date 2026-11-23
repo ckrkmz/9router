@@ -1,3 +1,4 @@
+import { decryptKey } from "../../src/lib/db/helpers/keyEncryption.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { createNodeSqliteAdapter } from "../../src/lib/db/adapters/nodeSqliteAdapter.js";
 import { rotateKey } from "../../src/lib/db/repos/keyRotation.js";
@@ -19,7 +20,7 @@ parentPort.once("message", () => {
         return previous;
       },
       run(sql, params) {
-        if (sql.startsWith("UPDATE apiKeys")) candidate = params[0];
+        if (sql.startsWith("UPDATE apiKeys")) candidate = decryptKey(db, { id: workerData.id, key_version: workerData.version + 1, key_ciphertext: params[0] });
         return db.run(sql, params);
       },
     };
