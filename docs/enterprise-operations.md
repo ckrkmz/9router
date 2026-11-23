@@ -30,3 +30,32 @@ Canlıya yazma ve veri taşıma izni yoktur. Aşağıdaki prosedür bakım pence
 Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 11 dosyada 138 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
 
 npm audit --omit=dev, bu oturumda çözümlenen npm bağımlılık ağacında 0 bilinen bulgu bildirdi. Sonuç, GitHub danışmalarının uygulama sürümüne eşlenmesi veya kapsamlı güvenlik incelemesi değildir. Upstream varsayılanı lockfile izlemiyor; dağıtım için kilitli bağımlılıklar, Node 22 doğrulaması, tam regresyon ve geri dönüş provası bekliyor.
+
+## Toplam token ve maliyet bütçesi (yerel, isteğe bağlı)
+
+POST /api/keys veya PUT /api/keys/:id isteğine aşağıdaki gibi bir budget nesnesi eklenir. provider, yönetim ekranındaki OpenAI uyumlu **chat düğümünün gerçek kimliği**; model ise upstream model adıdır. Buradaki sayılar örnektir, bir sağlayıcı tarifesi değildir.
+
+```json
+{
+  "budget": {
+    "provider": "openai-compatible-chat-ornek",
+    "model": "ornek-model",
+    "tokenLimit": 500000,
+    "costLimitMicros": 2000000,
+    "inputTokenCeiling": 32000,
+    "inputRate": 1000000,
+    "outputRate": 2000000,
+    "tariffDate": "2026-11-23"
+  }
+}
+```
+
+1 USD = 1.000.000 mikro-USD. Tarife alanları **milyon token başına mikro-USD** cinsindendir; örnekte girdi 1 USD/milyon, çıktı 2 USD/milyon. Bu yerel, iki kalemli tahmini tarifedir; indirim, araç ücreti ve değişken tarife içeren bir faturayı doğrulamaz. Sabit bir üst sınırı ve tarifesi bilinen sağlayıcıda etkinleştirin. inputTokenCeiling, sağlayıcının gerçekten uyguladığı model girdi tavanıdır; ortalama prompt uzunluğu veya istemcinin tahmini değildir.
+
+Bütçeli anahtar /v1/chat/completions üzerinde tek modele, metin mesajları ve açık max_tokens ile çağrı yapar. Girdi tavanı + max_tokens ve bu miktarın tahmini maliyeti SQLite içinde tek yazımla ayrılır. Birim yuvarlama istek başına yukarı doğrudur. Otomatik tekrar, combo, araç/multimedya ve relay bu yolda desteklenmez. Bu anahtar tipinde normal chatCore çeviri ve prompt dönüştürme hattı çalışmaz. Sıradan anahtarların yönlendirmesi aynı kalır. Sunucu her kabul için ayrı X-Request-Id üretir; ağ kesintisinden sonra istemcinin yeni POST göndermesi yeni istektir.
+
+JSON kullanım raporu veya eksiksiz SSE kullanım çerçevesi ve [DONE] geldikten sonra ayrılan tutar gerçek tokenlarla bir kez uzlaştırılır. Eksik yanıt, iptal, timeout veya belirsiz hata tutarı kesin harcama olarak göstermez; rezervasyon kullanılabilir bütçeden düşmeye devam eder. İşlem çökerse kayıt pending kalır. Otomatik süre aşımıyla bütçe iadesi yapılmaz. Sağlayıcı teyidiyle operasyonel mutabakat arayüzü henüz yoktur. Sağlayıcı bildirimi tanımlanan girdi/çıktı sınırını aşarsa gerçek kullanım kaydedilir ve aynı politika ile sonraki çağrılar 503 alır. Harici sağlayıcının hatalı üst sınır bildirmesi daha önce gönderilmiş çağrının maliyetini geri alamaz.
+
+GET /api/keys/:id/budget yönetim ucunda kesinleşmiş ve bekleyen token/mikro-USD, istek sayısı ve kalan bütçe ayrı alanlardır. İki bütçeden biri rezervasyona yetmezse sağlayıcıya gönderim yapılmadan 429 döner; toplam bütçe zamana bağlı yenilenmez. Politika kaldırılıp tekrar etkinleştirilse bile eski kullanım anahtar kimliğinde kalır. Bütçesiz dönemdeki istekler bu deftere yazılmaz.
+
+Migration #3 (backupSchemaVersion 4) eski anahtarları budget=NULL ile korur. Hesap ayarlarının JSON çıktısı muhasebe defterini içermez; bütçeli anahtar veya defter bulunan durumda JSON import bilinçli reddedilir. Yedek ve geri dönüş için tam SQLite görüntüsü gerekir. Önceki bir binary bütçeyi uygulayamaz.
