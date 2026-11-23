@@ -3,6 +3,10 @@
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useNotificationStore } from "@/store/notificationStore";
+import { DashboardRoleProvider, useDashboardRole } from "@/shared/hooks/useDashboardRole";
+import ViewerNav from "../viewer/ViewerNav";
+import ViewerPage from "../viewer/ViewerPage";
+import { viewerPage } from "../viewer/routes";
 import Sidebar from "../Sidebar";
 import Header from "../Header";
 import ViewerBanner from "../ViewerBanner";
@@ -33,6 +37,11 @@ function getToastStyle(type) {
 }
 
 export default function DashboardLayout({ children, role }) {
+  return <DashboardRoleProvider serverRole={role}><DashboardShell>{children}</DashboardShell></DashboardRoleProvider>;
+}
+
+function DashboardShell({ children }) {
+  const { role, loading } = useDashboardRole();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
   const notifications = useNotificationStore((state) => state.notifications);
@@ -40,6 +49,7 @@ export default function DashboardLayout({ children, role }) {
 
   // Preload heavy usage charts in background when browser is idle
   useEffect(() => {
+    if (role !== "admin") return;
     const preload = () => {
       import("@/shared/components/UsageStats").catch(() => {});
       import("@/app/(dashboard)/dashboard/usage/components/UsageChart").catch(() => {});
@@ -54,8 +64,10 @@ export default function DashboardLayout({ children, role }) {
       const timer = setTimeout(preload, 2500);
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [role]);
 
+  if (!role) return <p role="status" className="p-6">{loading ? "Loading..." : "Could not verify dashboard session"}</p>;
+  const Nav = role === "admin" ? Sidebar : ViewerNav;
   return (
     <div className="flex h-screen w-full overflow-hidden bg-bg">
       <div className="fixed top-4 right-4 z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
@@ -97,7 +109,7 @@ export default function DashboardLayout({ children, role }) {
 
       {/* Sidebar - Desktop */}
       <div className="hidden lg:flex">
-        <Sidebar />
+        <Nav pathname={pathname} />
       </div>
 
       {/* Sidebar - Mobile */}
@@ -106,7 +118,7 @@ export default function DashboardLayout({ children, role }) {
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <Sidebar onClose={() => setSidebarOpen(false)} />
+        <Nav pathname={pathname} onClose={() => setSidebarOpen(false)} />
       </div>
 
       {/* Main content */}
@@ -116,7 +128,7 @@ export default function DashboardLayout({ children, role }) {
         <ViewerBanner role={role} />
         <Header key={pathname} onMenuClick={() => setSidebarOpen(true)} />
         <div className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}>
-          <div className={`${pathname === "/dashboard/basic-chat" ? "flex-1 w-full h-full flex flex-col" : "max-w-7xl mx-auto"}`}>{children}</div>
+          <div className={`${pathname === "/dashboard/basic-chat" ? "flex-1 w-full h-full flex flex-col" : "max-w-7xl mx-auto"}`}>{role === "admin" ? children : <ViewerPage key={pathname} page={viewerPage(pathname)} />}</div>
         </div>
       </main>
     </div>

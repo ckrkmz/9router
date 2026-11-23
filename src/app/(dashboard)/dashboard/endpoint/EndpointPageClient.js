@@ -20,6 +20,8 @@ import StatusAlert from "./components/StatusAlert";
 import Tooltip from "./components/Tooltip";
 import SecurityWarning from "./components/SecurityWarning";
 import CreateKeyModal from "./components/CreateKeyModal";
+import { ProjectBadge, ProjectFilter } from "@/shared/components/KeyProject";
+import KeyOwnership from "./components/KeyOwnership";
 import KeyExpiry from "./components/KeyExpiry";
 import KeyRequestQuotas from "./components/KeyRequestQuotas";
 import KeyAccessControls from "./components/KeyAccessControls";
@@ -33,6 +35,7 @@ async function fetchKeys() {
 }
 
 export default function APIPageClient({ machineId }) {
+  const [project, setProject] = useState("");
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -1054,13 +1057,18 @@ export default function APIPageClient({ machineId }) {
           </div>
         ) : (
           <div className="flex flex-col">
-            {keys.map((key) => (
+            <ProjectFilter keys={keys} value={project} onChange={setProject}/>
+            {keys.filter(k => !project || k.project === project).map((key) => (
               <div
                 key={key.id}
                 className={`group flex items-start justify-between gap-3 py-3 border-b border-black/[0.03] dark:border-white/[0.03] last:border-b-0 ${key.isActive === false ? "opacity-60" : ""}`}
               >
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium">{key.name}</p>
+                  <div className="flex flex-wrap items-center gap-2"><strong data-i18n-skip className="text-sm">{key.name}</strong><ProjectBadge project={key.project}/></div>
+                  <KeyOwnership apiKey={key} onSaved={fields => {
+                    setKeys(list => list.map(k => k.id === key.id ? { ...k, ...fields } : k));
+                    if (project && fields.project !== project) setProject("");
+                  }}/>
                   <div className="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
                     <code className="text-xs text-text-muted font-mono break-all min-w-0">
                       {visibleKeys.has(key.id) ? key.key : maskKey(key.key)}

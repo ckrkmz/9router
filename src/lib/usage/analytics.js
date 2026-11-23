@@ -1,16 +1,17 @@
-import { rangeFilter } from "./range.js";
-import { category, connectionName, failed, keyDirectory, latency, numeric, publicText, tokens } from "./reportFields.js";
+import { category, connectionName, failed, keyDirectory, latency, numeric, providerLabels, reportFilter, publicText, tokens } from "./reportFields.js";
 
 const optionalTokens = paths => "sum(coalesce(" + paths.map(p => numeric("tokens", p)).join(",") + "))";
 const measures = `count(*) AS requests, sum(${tokens}) AS tokens, coalesce(sum(cost),0) AS cost, avg(${failed}) AS errorRate`;
 const ranked = " ORDER BY requests DESC, 1 LIMIT 20";
 
 export function usageAnalytics(db, range) {
-  const { where, params } = rangeFilter(range);
-  const history = " FROM usageHistory WHERE " + where;
-  const all = sql => db.all(sql, params);
-  const one = sql => db.get(sql, params);
   function readReport() {
+    const keys = keyDirectory(db);
+    const providerName = providerLabels(db);
+    const { where, params } = reportFilter(range, keys);
+    const history = " FROM usageHistory WHERE " + where;
+    const all = sql => db.all(sql, params);
+    const one = sql => db.get(sql, params);
     const totals = one(`SELECT count(*) AS requests, count(*) - total(${failed}) AS success,
       coalesce(sum(${failed}),0) AS failed, coalesce(sum(promptTokens),0) AS inputTokens,
       coalesce(sum(completionTokens),0) AS outputTokens,
@@ -25,20 +26,20 @@ export function usageAnalytics(db, range) {
     const breakdowns = {};
     for (const field of ["provider", "model"]) {
       breakdowns[field] = all(`SELECT ${field} AS name, ${measures} ${history} GROUP BY ${field}` + ranked)
-        .map(row => ({ ...row, name: publicText(row.name) }));
+        .map(row => ({ ...row, name: field === "provider" ? providerName(row.name) : publicText(row.name) }));
     }
     const connectionGroups = " GROUP BY provider,connectionId";
-    const labelConnection = ({ provider, connectionId, ...rest }) => ({ name: connectionName(provider, connectionId), ...rest });
+    const labelConnection = ({ provider, connectionId, ...rest }) => ({ name: connectionName(providerName(provider), connectionId), ...rest });
     breakdowns.connection = all(`SELECT provider, connectionId, ${measures} ${history} ${connectionGroups}
       ORDER BY requests DESC,provider,connectionId LIMIT 20`).map(labelConnection);
 
     // Aggregate in SQLite before joining the small directory; rotated keys count as one identity.
-    const directory = [...keyDirectory(db)].map(([ref, key]) => [ref, key.id, key.name]);
+    const directory = [...keys].map(([ref, key]) => [ref, key.id, key.name, key.project]);
     breakdowns.apiKey = db.all(`WITH directory AS MATERIALIZED (SELECT json_extract(value,'$[0]') ref,
-      json_extract(value,'$[1]') id,json_extract(value,'$[2]') name FROM json_each(?)),
+      json_extract(value,'$[1]') id,json_extract(value,'$[2]') name,json_extract(value,'$[3]') project FROM json_each(?)),
       groups AS (SELECT apiKey, count(*) n, sum(${tokens}) t, sum(cost) c, sum(${failed}) f ${history} GROUP BY apiKey)
-      SELECT d.id,d.name,sum(n) requests,sum(t) tokens,coalesce(sum(c),0) cost,1.0*sum(f)/sum(n) errorRate
-      FROM groups g LEFT JOIN directory d ON d.ref=g.apiKey GROUP BY d.id,d.name` + ranked, [JSON.stringify(directory), ...params]);
+      SELECT d.id,d.name,d.project,sum(n) requests,sum(t) tokens,coalesce(sum(c),0) cost,1.0*sum(f)/sum(n) errorRate
+      FROM groups g LEFT JOIN directory d ON d.ref=g.apiKey GROUP BY d.id,d.name,d.project` + ranked, [JSON.stringify(directory), ...params]);
 
     const bucket = range.bucketSeconds;
     const timeSeries = db.all(`SELECT strftime('%Y-%m-%dT%H:%M:%SZ', unixepoch(timestamp) - ((unixepoch(timestamp) % ? + ?) % ?), 'unixepoch') AS timestamp,

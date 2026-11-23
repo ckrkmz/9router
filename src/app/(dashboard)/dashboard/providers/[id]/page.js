@@ -1,5 +1,7 @@
 "use client";
 
+import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
+
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -54,22 +56,19 @@ export default function ProviderDetailPage() {
   const providerId = params.id;
   const { getCaps } = useModelCaps();
   const [connections, setConnections] = useState([]);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const isAdmin = useDashboardRole().role === "admin";
   const [connectionHealth, setConnectionHealth] = useState({});
   useEffect(() => {
     const abort = new AbortController();
     const options = { signal: abort.signal, cache: "no-store" };
     async function loadHealth() {
-      const status = await fetch("/api/auth/status", options);
-      const admin = status.ok && (await status.json()).role === "admin";
-      if (!abort.signal.aborted) setIsAdmin(admin);
-      if (!admin) return {};
+      if (!isAdmin) return {};
       const response = await fetch("/api/providers/health", options);
       return response.ok ? Object.fromEntries((await response.json()).connections.map(c => [c.id, c])) : {};
     }
     loadHealth().catch(() => ({})).then(rows => { if (!abort.signal.aborted) setConnectionHealth(rows); });
     return () => abort.abort();
-  }, [connections]);
+  }, [connections, isAdmin]);
   const [loading, setLoading] = useState(true);
   const [providerNode, setProviderNode] = useState(null);
   const [proxyPools, setProxyPools] = useState([]);

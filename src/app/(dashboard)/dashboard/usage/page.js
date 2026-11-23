@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
+import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
 import { useSearchParams, useRouter } from "next/navigation";
 import { RequestLogger, CardSkeleton, SegmentedControl } from "@/shared/components";
 import UsageStats from "@/shared/components/UsageStats";
@@ -32,18 +33,10 @@ function UsageContent() {
 
   const [period, setPeriod] = useState("today");
 
-  const [role, setRole] = useState(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/auth/status", { signal: controller.signal, cache: "no-store" })
-      .then(async res => res.ok ? (await res.json()).role : null)
-      .then(value => { if (!controller.signal.aborted) setRole(value || "viewer"); })
-      .catch(() => { if (!controller.signal.aborted) setRole("viewer"); });
-    return () => controller.abort();
-  }, []);
+  const { role } = useDashboardRole();
 
   const tabFromUrl = searchParams.get("tab");
-  const activeTab = tabFromUrl === "analytics" && (role === "admin" || role === null) ? "analytics" : tabFromUrl && ["overview", "logs", "details"].includes(tabFromUrl)
+  const activeTab = tabFromUrl === "analytics" && role === "admin" ? "analytics" : tabFromUrl && ["overview", "logs", "details"].includes(tabFromUrl)
     ? tabFromUrl
     : "overview";
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
+
 import { useState, useEffect, useCallback, useRef } from "react";
 import { getStatusVariant as getConnectionStatusVariant } from "@/shared/utils/connectionStatus";
 import PropTypes from "prop-types";
@@ -304,20 +306,18 @@ export default function ConnectionsCard({ providerId, isOAuth, loginProviderId =
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedConnection, setSelectedConnection] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const isAdmin = useDashboardRole().role === "admin";
   const [providerStrategy, setProviderStrategy] = useState(null);
   const [providerStickyLimit, setProviderStickyLimit] = useState("1");
   const [confirmState, setConfirmState] = useState(null);
 
   const fetch_ = useCallback(async () => {
     try {
-      const [connRes, proxyRes, settingsRes, roleRes] = await Promise.all([
+      const [connRes, proxyRes, settingsRes] = await Promise.all([
         fetch("/api/providers", { cache: "no-store" }),
         fetch("/api/proxy-pools?isActive=true", { cache: "no-store" }),
         fetch("/api/settings", { cache: "no-store" }),
-        fetch("/api/auth/status", { cache: "no-store" }),
       ]);
-      setIsAdmin(roleRes.ok && (await roleRes.json()).role === "admin");
       const connData = await connRes.json();
       const proxyData = await proxyRes.json();
       const settingsData = settingsRes.ok ? await settingsRes.json() : {};

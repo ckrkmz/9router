@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import PropTypes from "prop-types";
+import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import NotificationBell from "./NotificationBell";
 import HeaderMenu from "@/shared/components/HeaderMenu";
@@ -183,41 +184,12 @@ const getPageInfo = (pathname) => {
 export default function Header({ onMenuClick, showMenuButton = true }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [role, setRole] = useState(null);
-  const [displayName, setDisplayName] = useState("");
-  const [loginMethod, setLoginMethod] = useState("");
+  const { role, displayName, loginMethod } = useDashboardRole();
   const [donateOpen, setDonateOpen] = useState(false);
 
   // Memoize page info to prevent unnecessary recalculations
   const pageInfo = useMemo(() => getPageInfo(pathname), [pathname]);
   const { title, description, icon, breadcrumbs } = pageInfo;
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadAuthStatus() {
-      try {
-        const res = await fetch("/api/auth/status", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled) {
-          setDisplayName(data?.displayName || data?.samlName || data?.samlEmail || data?.oidcName || data?.oidcEmail || "");
-          setRole(data?.role);
-          setLoginMethod(data?.loginMethod || "");
-        }
-      } catch {
-        if (!cancelled) {
-          setDisplayName("");
-          setLoginMethod("");
-        }
-      }
-    }
-
-    loadAuthStatus();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const handleLogout = async () => {
     try {
@@ -261,7 +233,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
                     chevron_right
                   </span>
                 )}
-                {crumb.href ? (
+                {crumb.href && role === "admin" ? (
                   <Link
                     href={crumb.href}
                     className="text-text-muted hover:text-primary transition-colors truncate"
@@ -334,7 +306,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         </button>
         <ThemeToggle />
         <HeaderLanguage />
-        <HeaderMenu onLogout={handleLogout} />
+        <HeaderMenu admin={role === "admin"} onLogout={handleLogout} />
       </div>
       <DonateModal isOpen={donateOpen} onClose={() => setDonateOpen(false)} />
     </header>

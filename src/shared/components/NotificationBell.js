@@ -25,6 +25,7 @@ export default function NotificationBell({ admin }) {
     return () => { clearInterval(timer); controller.abort(); };
   }, [cursor, version, open]);
   async function mark(id) {
+    if (!admin) return;
     try {
       const res = await fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
       if (!res.ok) throw Error();

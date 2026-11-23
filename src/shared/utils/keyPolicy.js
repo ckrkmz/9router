@@ -1,3 +1,4 @@
+import { keyFieldLimits } from "./keyOwnership.js";
 import { REQUEST_WINDOWS } from "./requestWindows.js";
 import { isKeyBudget } from "./keyBudget.js";
 
@@ -7,6 +8,13 @@ export function validateKeyPolicy(body) {
     return { error: "Expected a JSON object" };
   }
   const value = {};
+  for (const [field, limit] of Object.entries(keyFieldLimits)) {
+    const text = body[field];
+    if (text === undefined) continue;
+    if (text !== null && (typeof text !== "string" || text.length > limit))
+      return { error: `${field} must be text of at most ${limit} characters or null` };
+    value[field] = text?.trim() || null;
+  }
   if (body.budget !== undefined) {
     if (body.budget !== null && !isKeyBudget(body.budget)) return { error: "Invalid token/cost budget or model tariff" };
     value.budget = body.budget;

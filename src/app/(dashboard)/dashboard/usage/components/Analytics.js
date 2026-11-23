@@ -54,7 +54,7 @@ function Breakdown({title,rows,locale}) {
   const [sort,setSort] = useState({key:"requests",ascending:false});
   const cols = {name:title,requests:"Requests",tokens:"Tokens",cost:"Estimated cost",errorRate:"Error rate"};
   const label = row => row.name ?? (row.id || translate("Unknown"));
-  const visible = rows.filter(r => [label(r),r.id].some(v => v?.toLocaleLowerCase(locale).includes(filter.toLocaleLowerCase(locale))))
+  const visible = rows.filter(r => [label(r),r.id,r.project].some(v => v?.toLocaleLowerCase(locale).includes(filter.toLocaleLowerCase(locale))))
     .sort((a,b) => (sort.key==="name" ? label(a).localeCompare(label(b),locale) : a[sort.key]-b[sort.key]) * (sort.ascending ? 1 : -1));
   return <section className={box+" min-w-0"}>
     <h3 id={id} className="font-semibold">{title}</h3>
@@ -69,6 +69,7 @@ function Breakdown({title,rows,locale}) {
           </button></th>)}</tr></thead>
         <tbody>{visible.map((r,i) => <tr key={r.id || i} className="border-t border-border">
           <th scope="row" className="py-2 pr-3 font-normal"><span data-i18n-skip>{label(r)}</span>
+            {r.project && <small className="block" data-i18n-skip>{r.project}</small>}
             {r.id && <small className="block text-text-muted" data-i18n-skip>{r.id}</small>}</th>
           {[fmt(r.requests,locale),fmt(r.tokens,locale),money(r.cost,locale),fmt(r.errorRate*100,locale)+"%"].map((v,j) =>
             <td key={j} className="pr-3">{v}</td>)}</tr>)}</tbody>
@@ -117,7 +118,10 @@ function Activity({data,locale}) {
 }
 
 export default function Analytics() {
-  const [query,setQuery] = useState("period=7d");
+  const projectInput = useId();
+  const [rangeQuery,setQuery] = useState("period=7d");
+  const [project,setProject] = useState("");
+  const query = rangeQuery && rangeQuery + (project ? "&" + new URLSearchParams({project}) : "");
   const [result,setResult] = useState(null);
   const [locale,setLocale] = useState(getCurrentLocale);
   useEffect(() => onLocaleChange(() => setLocale(getCurrentLocale())), []);
@@ -133,9 +137,16 @@ export default function Analytics() {
   const current = query && result?.query === query ? result : null;
   const data = current?.data;
   const download = data && new URLSearchParams(data.range.from ? {from:data.range.from,to:data.range.to} : {period:"all"});
+  if (download && project) download.set("project", project);
   return <div className="flex min-w-0 flex-col gap-4">
     <div className={box+" flex flex-wrap items-end justify-between gap-4"}>
-      <RangeControls query={query} setQuery={setQuery}/>
+      <RangeControls query={rangeQuery} setQuery={setQuery}/>
+      <search><form onSubmit={e => { e.preventDefault(); setProject(new FormData(e.currentTarget).get("project").trim()); }}
+        className="flex items-end gap-2">
+        <label htmlFor={projectInput}><span className="block text-sm">Project</span><input id={projectInput} name="project" maxLength={120}
+          className={control} placeholder="All projects" type="search"/></label>
+        <button className={control} type="submit">Apply</button>
+      </form></search>
       {data && (data.totals.requests > 1000000 ? <p>Export limit: one million rows. Select a shorter range.</p> :
         <div className="flex gap-2">{["csv","json"].map(f => <a download key={f} className={control}
           href={`/api/usage/export?format=${f}&${download}`}>{f === "csv" ? "Download CSV" : "Download JSON"}</a>)}</div>)}

@@ -20,7 +20,7 @@ Panel parolası ve geçerli makine CLI belirteci `admin` yetkisi verir. OIDC/SAM
 | `/api/providers/summary` | SQLite yalnız sağlayıcı bazında toplam ve aktif bağlantı sayısını seçer; hesap, bağlantı adresi, hata metni veya credential sütunlarını seçmez. |
 | `/api/models` | Katalog adı, sağlayıcı/model kimliği, yönlendirme adı, takma ad, düşünme seviyeleri ve açıkça seçilmiş yetenek alanları. Özel modelin bütün kaydı döndürülmez. |
 | `/api/combos` | Combo kimliği, adı, türü, tarihler ve metin türünde model adları. Serbest JSON nesneleri taşınmaz. |
-| `/api/keys?view=summary` | `getApiKeySummaries`: yalnız id, ad, aktiflik, oluşturma/bitiş tarihi. Tek sorgu parametresi tam olarak `view=summary` olmalı; yinelenen/ek parametre, tam liste ve tek anahtar ayrıntıları kapalı. |
+| `/api/keys?view=summary` | `getApiKeySummaries`: yalnız id, güvenli ad/proje/sahip, aktiflik, oluşturma/bitiş tarihi; açıklama yok. Tek sorgu parametresi tam olarak `view=summary` olmalı; yinelenen/ek parametre, tam liste ve tek anahtar ayrıntıları kapalı. |
 | `/api/version`, `/api/health` | Sürüm numaraları, güncelleme durumu ve kurulumun yönetilip yönetilmediği; sağlık yalnız `ok` döndürür. Alt yollar dahil değildir. |
 | `/api/auth/status`, `POST /api/auth/logout` | Yalnız çağıranın oturum/SSO görüntüleme bilgisi, rol ve giriş seçenekleri; çıkış kendi çerezini temizler. |
 
@@ -34,4 +34,20 @@ Oturumsuz giriş, SSO başlangıç/dönüş ve sağlık gibi mevcut genel giriş
 
 `POST /api/auth/sessions/revoke` epoch'u SQLite işleminde artırır ve çağıranın çerezini siler. Parola değişikliği/sıfırlama aynı yazma işleminde epoch'u artırır. Ayarlar PATCH ile epoch atanamaz; JSON dışa aktarımı epoch'u taşımaz ve içe aktarım yerel epoch'u artırır. Bu, eski bir JSON yedeğinin geçersiz çerezleri canlandırmasını önler. Tam SQLite dosyası ile JWT imza sırrının birlikte eski bir yedeğe alınması bu mekanizmanın dışındadır; böyle bir kurtarmadan sonra erişimi açmadan oturumları sonlandırın. İptal bir sonraki korumalı istekte etkilidir; yanıtlanmış bir isteği geri almaz.
 
-Panel sayfaları okunabilir. Endpoint'in viewer görünümü yalnız özet listeyi yükler, anahtar yönetimi bileşenlerini veya boş listeye otomatik anahtar oluşturma akışını çalıştırmaz. Diğer sayfalarda bazı yönetim kontrolleri görünebilir; API bunları 403 ile reddeder. Tüm ekranların viewer için uyarlanması ayrı iştir.
+## Viewer arayüzü
+
+Dashboard yerleşimi `/api/auth/status` sonucunu bir kez alır ve sayfalar arasında paylaşır. Sunucu ve istemci admin rolünde buluşmadan yönetim menüsü veya sayfa içeriği açılmaz. Doğrulama başarısızsa özetler de çağrılmaz. CLI ve Endpoint'in sunucu bileşenleri admin olmayan bir oturum için makine kimliğini okumaz veya göndermez.
+
+| Dashboard adresi | Sayfaya özel Viewer isteği |
+| --- | --- |
+| `/dashboard`, `/dashboard/endpoint` | `GET /api/keys?view=summary`; proje filtresi tarayıcıda uygulanır |
+| `/dashboard/providers` | `GET /api/providers/summary` |
+| `/dashboard/combos` | `GET /api/combos` |
+| `/dashboard/usage` (sekme parametreleri dahil) | `GET /api/usage/stats`; son yedi günün toplamları |
+| Diğerleri (CLI araçları, sağlayıcı ayrıntıları, MITM, proxy havuzları, profil, konsol vb.) | Sayfa isteği yok. Menüden gizlidir; doğrudan adreste “Yönetici yetkisi gerekir”. |
+
+Ortak istekler: oturum bilgisi ve `GET /api/notifications`; kullanıcı seçerse dil çerezi için genel `POST /api/locale` veya kendi oturumu için `POST /api/auth/logout`. Bildirimleri okundu işaretleme ve sunucuyu kapatma admin işlemidir.
+
+`tests/unit/viewer-dashboard.test.js` dashboard altındaki 23 sayfa dosyasını keşfeder, ortak istemci bileşenlerinin isteklerini tarar ve çıkan sayfa/API eşleşmelerini Viewer izinleriyle karşılaştırır. Rolü beklerken veya rol alınamadığında admin içeriği açılmaz. Bu doğrulama statiktir; gerçek IdP ile tarayıcı konsolu kaydı alınmadı.
+
+Son yerel koşum (Node 24, geçici HOME ve DATA_DIR): yedi hedefli dosyada **152/152** geçti. Tam Vitest JSON: 492 dosya, **5166 geçti, 72 başarısız**, 113 atlandı, 1 TODO. [Başarısız 72 testin tam adları ve beş dosya/hook hatası](log-privacy.md#tam-koşumda-başarısız-adlar) önceki listeyle aynı. Değişen 38 JavaScript dosyasında yeni ESLint bulgusu yok; HEAD sürümünde de bulunan 9 hata ve 3 uyarı ayrıldı.

@@ -1,22 +1,26 @@
+import { rangeFilter } from "./range.js";
 import { decryptKey } from "../db/helpers/keyEncryption.js";
 import { fingerprint } from "../db/helpers/usageFingerprint.js";
 import { ERROR_CATEGORY } from "open-sse/config/inferenceErrors.js";
 
-// Free-text names may themselves contain email addresses, gateway keys or fingerprints.
-export function publicText(value) {
-  return typeof value === "string" && value.length <= 256 &&
-    !/(?:[^\s@]+@[^\s@]+|sk-[a-z\d]|usage:|bearer\s|:\/\/)/i.test(value) ? value : null;
+import { publicText, publicKeyOwnership } from "../../shared/utils/keyOwnership.js";
+export { publicText };
+
+export function providerLabels(db) {
+  const names = new Map(db.all("SELECT id,name FROM providerNodes WHERE type IN ('openai-compatible','anthropic-compatible')")
+    .map(row => [row.id, publicText(row.name?.trim())]));
+  return id => names.get(id) || publicText(id);
 }
 
 export function keyDirectory(db) {
   const keys = new Map();
-  for (const row of db.all("SELECT id,name,key_version,key_ciphertext FROM apiKeys")) {
+  for (const row of db.all("SELECT id,name,description,owner,project,key_version,key_ciphertext FROM apiKeys")) {
     const raw = decryptKey(db, row);
-    if (raw) keys.set(fingerprint(raw), { id: publicText(row.id), name: publicText(row.name) });
+    if (raw) keys.set(fingerprint(raw), { id: publicText(row.id), name: publicText(row.name), ...publicKeyOwnership(row) });
   }
-  for (const row of db.all(`SELECT h.fingerprint,k.id,k.name FROM retiredKeyFingerprints h
+  for (const row of db.all(`SELECT h.fingerprint,k.id,k.name,k.description,k.owner,k.project FROM retiredKeyFingerprints h
       JOIN apiKeys k ON k.id=h.keyId`)) {
-    keys.set(row.fingerprint, { id: publicText(row.id), name: publicText(row.name) });
+    keys.set(row.fingerprint, { id: publicText(row.id), name: publicText(row.name), ...publicKeyOwnership(row) });
   }
   return keys;
 }
@@ -33,3 +37,14 @@ export const category = `CASE WHEN json_extract(meta,'$.errorCategory') IN
 export const numeric = (col, path) => `CASE WHEN json_type(${col}, '$.${path}') IN ('integer','real')
   AND json_extract(${col}, '$.${path}') >= 0 THEN json_extract(${col}, '$.${path}') END`;
 export const latency = numeric("meta", "latencyMs");
+
+// Use current ownership for every fingerprint, including retired key versions.
+export function reportFilter(range, directory) {
+  const filter = rangeFilter(range);
+  if (range.project != null) {
+    const refs = [...directory].filter(([, key]) => key.project === range.project).map(([ref]) => ref);
+    filter.where += " AND apiKey IN (SELECT value FROM json_each(?))";
+    filter.params.push(JSON.stringify(refs));
+  }
+  return filter;
+}

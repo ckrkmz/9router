@@ -48,7 +48,7 @@ it("aggregates measured samples, rotation, historical costs, hourly counts and e
   expect(result.totals).toEqual({ requests:101, success:91, failed:10, inputTokens:202, outputTokens:303,
     cachedTokens:100, reasoningTokens:200, estimatedCost:25.25, usageUnreported:1 });
   expect(result.latencyMs).toEqual({ avg:50.5, p50:50,p95:95,p99:99 });
-  expect(result.breakdowns.apiKey).toEqual([{ id:key.id,name:"Team",requests:101,tokens:505,cost:25.25,errorRate:10/101 }]);
+  expect(result.breakdowns.apiKey).toEqual([{ id:key.id,name:"Team",project:null,requests:101,tokens:505,cost:25.25,errorRate:10/101 }]);
   expect(result.heatmap).toEqual([{day:2,hour:8,requests:101}]);
   expect(result.timeSeries[0]).toMatchObject({requests:101,failed:10,tokens:505,cost:25.25});
   expect(result.errorConnections).toEqual([{name:"acme · abcd1234",failed:10,categories:{timeout:5,network:5}}]);
@@ -102,7 +102,7 @@ it("ranks exactly 20 groups on the sql.js fallback without a write transaction",
   const { buildCreateTableSql, TABLES } = await import("@/lib/db/schema.js");
   const store = await createSqlJsAdapter(join(dir,"fallback.sqlite"));
   try {
-    for (const t of ["apiKeys","retiredKeyFingerprints","usageHistory"]) store.exec(buildCreateTableSql(t,TABLES[t]));
+    for (const t of ["apiKeys","retiredKeyFingerprints","providerNodes","usageHistory"]) store.exec(buildCreateTableSql(t,TABLES[t]));
     for (let i=0;i<22;i++) {
       for (let n=0;n<=i;n++) store.run("INSERT INTO usageHistory(timestamp,provider,status) VALUES(?,?,'error')",[at,"provider-"+i]);
     }
@@ -146,3 +146,39 @@ it("aggregates 200k rows and exports incrementally under backpressure", async ()
   expect(lines).toBe(200001); expect(maxPage).toBeLessThanOrEqual(256); expect(pages).toBeGreaterThan(700);
   console.info("usage benchmark", { analyticsMs:Math.round(ms), totalMs:Math.round(performance.now()-start), maxPage, pages });
 }, 60_000);
+
+it("filters the entire report and download by current project, including retired keys", async () => {
+  const blue = await repo.createApiKey("Blue key", "fixture", { project:"Blue", owner:"Dev", description:"Batch" });
+  const other = await repo.createApiKey("Other", "fixture", { project:"ops@example.org", owner:"sk-private", description:"ops@example.org" });
+  const rotated = await rotateApiKey(blue.id, 1);
+  const oid = "openai-compatible-chat-fixture", aid = "anthropic-compatible-fixture";
+  for (const [id,type,name] of [[oid,"openai-compatible","Fake"],[aid,"anthropic-compatible","Claude proxy"]]) {
+    await repo.createProviderNode({id,type,name});
+    db.run("INSERT INTO providerConnections(id,provider,authType,isActive,data,createdAt,updatedAt) VALUES(?,?,'apikey',1,'{}',?,?)",[id,id,at,at]);
+  }
+  for (const [raw,provider] of [[blue.key,oid],[rotated.key,aid],[other.key,aid]])
+    db.run("INSERT INTO usageHistory(timestamp,provider,connectionId,apiKey,status,meta) VALUES(?,?,?,?,'error',?)",
+      [at,provider,provider,fingerprint(raw),JSON.stringify({latencyMs: raw === other.key ? 999 : 5})]);
+  const range = { ...all, project:"Blue" };
+  const report = usageAnalytics(db,range);
+  expect(report.totals.requests).toBe(2);
+  expect(report.latencyMs.p99).toBe(5);
+  expect(report.timeSeries[0].requests).toBe(2);
+  expect(report.heatmap[0].requests).toBe(2);
+  expect(report.breakdowns.apiKey).toEqual([{ id:blue.id,name:"Blue key",project:"Blue",requests:2,tokens:0,cost:0,errorRate:1 }]);
+  expect(report.breakdowns.provider.map(p => p.name).sort()).toEqual(["Claude proxy","Fake"]);
+  expect(report.errorConnections.map(c => c.name)).toContain("Fake · openai-c");
+  const rows = await usageExport(db,range,"json").json();
+  expect(rows.map(r => r.provider)).toEqual(["Fake","Claude proxy"]);
+  expect(rows[0]).toMatchObject({ project:"Blue",owner:"Dev",description:"Batch" });
+  expect((await usageExport(db,all,"json").json()).at(-1)).toMatchObject({ project:null,owner:null,description:null });
+  expect(usageAnalytics(db,{...all,project:"Unknown"}).totals.requests).toBe(0);
+  const { providerHealth } = await import("@/lib/observability/providerHealth.js");
+  expect((await providerHealth()).find(c => c.id===oid)).toMatchObject({provider:"Fake",name:"Fake · openai-c"});
+  for (const name of ["secret@example.org","sk-private",""]) {
+    db.run("UPDATE providerNodes SET name=? WHERE id=?", [name,oid]);
+    expect(usageAnalytics(db,range).breakdowns.provider.map(p => p.name)).toContain(oid);
+    expect((await usageExport(db,range,"json").json())[0].provider).toBe(oid);
+    expect((await providerHealth()).find(c => c.id===oid).provider).toBe(oid);
+  }
+});

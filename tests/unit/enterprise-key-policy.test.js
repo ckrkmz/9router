@@ -142,3 +142,28 @@ it("rejects invalid request limits at the management API", async () => {
     expect((await create(body({name:"invalid", ...patch}))).status).toBe(400);
   }
 });
+
+it("validates ownership on POST and PUT; summary and backup apply distinct projections", async () => {
+  const metadata = { description: "D".repeat(500), project: "P".repeat(120), owner: "O".repeat(120) };
+  const created = await create(body({ name: "details", ...metadata }));
+  expect(created.status).toBe(201);
+  const { id, key } = await created.json();
+  for (const [field, valid] of Object.entries(metadata)) {
+    for (const invalid of [valid + "x", 1, {}]) {
+      expect((await create(body({ name: "bad", [field]: invalid }))).status).toBe(400);
+      expect((await update(body({ [field]: invalid }), { params: { id } })).status).toBe(400);
+    }
+  }
+  const backup = await repo.exportDb();
+  expect(backup.apiKeys.find(k => k.id === id)).toMatchObject(metadata);
+  await repo.importDb(backup);
+  expect(await repo.getApiKeyById(id)).toMatchObject({ ...metadata, key });
+  const result = await update(body({ project: " Blue ", owner: "ops@example.org", description: "uses sk-sensitive" }), { params: { id } });
+  expect(result.status).toBe(200);
+  expect((await repo.getApiKeys()).find(k => k.id === id)).toMatchObject({ project: "Blue", owner: "ops@example.org", description: "uses sk-sensitive" });
+  const summary = (await repo.getApiKeySummaries()).find(k => k.id === id);
+  expect(summary).toEqual({ id, name: "details", owner: null, project: "Blue", isActive: true, expiresAt: null, createdAt: expect.any(String) });
+  expect((await repo.exportDb()).apiKeys.find(k => k.id === id)).toMatchObject({ owner: null, project: "Blue", description: null });
+  await update(body({ project: null }), { params: { id } });
+  expect(await repo.getApiKeyById(id)).toMatchObject({ project: null, owner: "ops@example.org" });
+});

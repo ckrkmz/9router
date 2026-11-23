@@ -290,3 +290,22 @@ it("serves only viewer-safe fields, even with credentials in connections and nes
   expect((await gate("/dashboard", "POST")).status).toBe(403);
   expect((await gate("/API/keys?view=summary")).status).toBe(403);
 });
+
+it("applies the project query to analytics and export and rejects unsafe or ambiguous filters", async () => {
+  const { GET: analytics } = await import("@/app/api/usage/analytics/route");
+  const { GET: download } = await import("@/app/api/usage/export/route");
+  const project = "Blue & Green";
+  const key = await repo.createApiKey("Query test", "fixture", { project });
+  await repo.saveRequestUsage({ apiKey: key.key, provider:"query", model:"test", tokens:{prompt_tokens:1} });
+  const url = "/api/usage/analytics?period=all&" + new URLSearchParams({project});
+  const report = await analytics(req(url, "GET", admin));
+  expect(report.status).toBe(200);
+  expect(await report.json()).toMatchObject({ range:{project}, totals:{requests:1}, breakdowns:{apiKey:[{id:key.id,project}]} });
+  expect(await (await download(req(url.replace("/analytics", "/export")+"&format=json", "GET", admin))).json())
+    .toMatchObject([{project,keyName:"Query test"}]);
+  for (const query of ["project=x&project=y","project=sk-","project=x@y.com","project="+"x".repeat(121)]) {
+    const invalid = await analytics(req("/api/usage/analytics?"+query, "GET", admin));
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toEqual({error:"Invalid project filter"});
+  }
+});

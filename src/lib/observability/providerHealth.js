@@ -1,3 +1,4 @@
+import { providerLabels, connectionName } from "../usage/reportFields.js";
 import { getAdapter } from "../db/driver.js";
 import { ERROR_CATEGORY as C } from "open-sse/config/inferenceErrors.js";
 import { classifyInferenceError } from "open-sse/services/inferenceError.js";
@@ -69,6 +70,7 @@ export async function providerHealth(now = Date.now()) {
     coalesce(sum(tokens),0) AS totalTokens FROM ranked GROUP BY connectionId`,
     [new Date(now - 86400000).toISOString(), new Date(now).toISOString()]);
   const byId = new Map(stats.map(({ connectionId, ...s }) => [connectionId, s]));
+  const providerName = providerLabels(db);
   return connectionStates(db, now).map(({ data, ...item }) => {
     const { state, lastErrorCategory } = item;
     const percent = data.reportedQuotaPercent;
@@ -76,7 +78,8 @@ export async function providerHealth(now = Date.now()) {
       Date.parse(data.reportedQuotaUntil) > now ? { known: true, remainingPercentage: percent } :
       state === "rate_limited" && lastErrorCategory === C.QUOTA ? { known: true, remaining: 0 } : { known: false };
     // User-editable names may themselves be bearer credentials or email addresses.
-    return { ...item, name: `${item.provider} · ${item.id.slice(0, 8)}`, quota,
+    const provider = providerName(item.provider);
+    return { ...item, provider, name: connectionName(provider, item.id), quota,
       stats24h: byId.get(item.id) ?? { requests: 0, successRate: null, avgLatencyMs: null, p95LatencyMs: null, totalTokens: 0 } };
   });
 }

@@ -272,7 +272,7 @@ it("denies anonymous and Viewer rotations even with login disabled; omits creden
   expect(summary.status).toBe(200);
   expect(summary.headers.get("cache-control")).toBe("no-store");
   const summaryBody = await summary.text();
-  expect(JSON.parse(summaryBody)).toEqual({ keys: [{ id, name: "Private", isActive: true, createdAt: original.createdAt, expiresAt: null }] });
+  expect(JSON.parse(summaryBody)).toEqual({ keys: [{ id, name: "Private", owner: null, project: null, isActive: true, createdAt: original.createdAt, expiresAt: null }] });
   replies.push(summaryBody);
   await repo.updateApiKey(id, { isActive: true, expiresAt: "2001-01-01T00:00:00Z" });
   expect((await admission(rotated.key)).status).toBe(401);

@@ -1,5 +1,6 @@
 "use client";
 
+import { OwnershipFields, ownershipValues } from "./KeyOwnership";
 import { useId, useRef, useState } from "react";
 import { Button, Input, Modal, ModelSelectModal } from "@/shared/components";
 import { normalizeAllowList, validateKeyAccessInput } from "@/shared/utils/keyAccess";
@@ -35,7 +36,7 @@ export default function CreateKeyModal({ onClose, onCreated }) {
     if (pending.current || picker) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const payload = { name: fields.get("name").trim() };
+    const payload = { name: fields.get("name").trim(), ...ownershipValues(fields) };
     if (restricted) {
       const checked = validateKeyAccessInput({ restricted: true, allow });
       if (!checked.ok) { setError(checked.error); return; }
@@ -74,6 +75,7 @@ export default function CreateKeyModal({ onClose, onCreated }) {
     <form className="flex flex-col gap-4" method="post" onSubmit={submit} onInput={() => setError("")}>
       <Input id={id + "-name"} label="Key Name" name="name" autoFocus pattern={".*\\S.*"}
         required placeholder="Production Key" />
+      <OwnershipFields/>
       <fieldset disabled={busy} className="space-y-1">
         <label className="inline-flex min-h-11 items-center gap-2 text-sm font-medium">
           <input type="checkbox" checked={restricted} onChange={e => setRestricted(e.target.checked)} />

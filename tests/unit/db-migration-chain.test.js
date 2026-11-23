@@ -51,7 +51,7 @@ describe("Schema migrations", () => {
     (await import("@/lib/db/migrations/007-request-id.js")).default.up(upgraded);
     expect(upgraded.get("SELECT requestId,cost FROM usageHistory")).toMatchObject({ requestId: null, cost: 1.5 });
     expect(upgraded.all("PRAGMA index_info(idx_uh_request)").map(c => c.name)).toEqual(["requestId"]);
-    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("9");
+    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("10");
   });
 
   it("existing DB at older schemaVersion → re-applies pending migrations on restart", async () => {
@@ -114,4 +114,24 @@ describe("Schema migrations", () => {
     const idx = db2.all(`PRAGMA index_list(providerNodes)`).map(i => i.name);
     expect(idx).toContain("idx_pn_type");
   });
+});
+
+it.each([8, 9])("upgrades v%i keys without changing credentials; ownership migration can replay", async version => {
+  const db = await (await import("@/lib/db/driver.js")).getAdapter();
+  const key = await (await import("@/lib/db/index.js")).createApiKey("legacy", "fixture");
+  const before = db.get("SELECT key_ciphertext,key_verifier FROM apiKeys WHERE id=?", [key.id]);
+  for (const field of ["description", "owner", "project"]) db.exec(`ALTER TABLE apiKeys DROP COLUMN ${field}`);
+  if (version === 8) db.exec("DROP TABLE notifications");
+  db.run("UPDATE _meta SET value=? WHERE key='schemaVersion'", [String(version)]);
+  db.close();
+  delete global._dbAdapter;
+  vi.resetModules();
+  const upgraded = await (await import("@/lib/db/driver.js")).getAdapter();
+  const migration = (await import("@/lib/db/migrations/010-key-ownership.js")).default;
+  expect(upgraded.get("SELECT key_ciphertext,key_verifier,description,owner,project FROM apiKeys WHERE id=?", [key.id]))
+    .toEqual({ ...before, description: null, owner: null, project: null });
+  upgraded.run("UPDATE apiKeys SET project='Blue' WHERE id=?", [key.id]);
+  migration.up(upgraded);
+  expect((await (await import("@/lib/db/index.js")).getApiKeyByKey(key.key)).project).toBe("Blue");
+  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("10");
 });

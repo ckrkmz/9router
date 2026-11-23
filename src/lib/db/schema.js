@@ -81,6 +81,7 @@ export const TABLES = {
       key_ciphertext: "TEXT NOT NULL",
       key_verifier: "TEXT",
       key_version: "INTEGER NOT NULL DEFAULT 1",
+      description: "TEXT", owner: "TEXT", project: "TEXT",
       name: "TEXT",
       machineId: "TEXT",
       isActive: "INTEGER DEFAULT 1",
