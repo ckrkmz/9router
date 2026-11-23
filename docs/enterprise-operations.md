@@ -59,3 +59,12 @@ JSON kullanım raporu veya eksiksiz SSE kullanım çerçevesi ve [DONE] geldikte
 GET /api/keys/:id/budget yönetim ucunda kesinleşmiş ve bekleyen token/mikro-USD, istek sayısı ve kalan bütçe ayrı alanlardır. İki bütçeden biri rezervasyona yetmezse sağlayıcıya gönderim yapılmadan 429 döner; toplam bütçe zamana bağlı yenilenmez. Politika kaldırılıp tekrar etkinleştirilse bile eski kullanım anahtar kimliğinde kalır. Bütçesiz dönemdeki istekler bu deftere yazılmaz.
 
 Migration #3 (backupSchemaVersion 4) eski anahtarları budget=NULL ile korur. Hesap ayarlarının JSON çıktısı muhasebe defterini içermez; bütçeli anahtar veya defter bulunan durumda JSON import bilinçli reddedilir. Yedek ve geri dönüş için tam SQLite görüntüsü gerekir. Önceki bir binary bütçeyi uygulayamaz.
+
+### Dakikalık token ve eşzamanlı istek sınırları
+
+Bütçeli sohbet anahtarının tam `budget` nesnesine isteğe bağlı `tpmLimit` ve `concurrencyLimit` ekleyin. Örneğin `"tpmLimit": 100000, "concurrencyLimit": 3`. Alan verilmezse veya null ise o sınır uygulanmaz. İki alan da pozitif tamsayı kabul eder. Bu özellik için yeni şema veya ayrı sayaç servisi gerekmez.
+
+- Dakika, rezervasyonun başladığı sabit UTC takvim dakikasıdır. Kabulde girdi tavanı + max_tokens ayrılır. Kesinleşen kullanım rezervasyonun yerini **aynı dakikada** alır. Sonraki dakikaya geçen stream o dakikadan ikinci kez token düşmez. Bilinmeyen kullanım ilk dakikanın kapasitesini dolu tutar; toplam maliyet rezervasyonu ise dakika değişince silinmez.
+- O dakikadaki kapasite yetersizse HTTP 429, `code: key_tpm_limit` ve sonraki dakika sınırına kadar saniye cinsinden Retry-After döner. İstek tek başına tüm dakika limitini aşıyorsa beklemek işe yaramaz: HTTP 422, `request_exceeds_tpm_limit`. Bu durumda max_tokens değerini düşürün veya key politikasını değiştirin.
+- Açık istek sayısı dolduğunda HTTP 429, `key_concurrency_limit` ve Retry-After: 1 döner. Başarılı bitiş, hata, iptal ve eksik stream bağlantı yuvasını serbest bırakır. Süreç çökerse beş dakikalık gateway istek zaman aşımı ve 30 saniye ek süreden sonra yuva yeniden kullanılabilir. Bu koruma upstream sağlayıcının arka plan işlerini saymaz ve para iadesi yapmaz.
+- GET /api/keys/:id/budget yanıtında `minuteTokens`, `remainingMinuteTokens`, `minuteResetsAt`, `activeRequests` ve `availableSlots` bulunur. Kalan kapasite alanı null ise ilgili sınır tanımlı değildir. Toplam bütçe yetersizse geçici pencere hataları yerine `insufficient_key_budget` döner.

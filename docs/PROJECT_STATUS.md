@@ -1,6 +1,6 @@
 # 9Router Enterprise Gateway — 23 Kasım 2026
 
-Yalnız yerel geliştirme. Üretim servisi, paketleri ve hesap ayarları değiştirilmedi. Son doğrulama: 12 dosyada 149 test, production build ve geçici sağlayıcıyla HTTP streaming testi başarılı. Bunlar tüm upstream testleri değildir.
+Yalnız yerel geliştirme. Üretim servisi, paketleri ve hesap ayarları değiştirilmedi. Son doğrulama: 12 dosyada 154 test, production build ve geçici sağlayıcıyla HTTP streaming testi başarılı. Bunlar tüm upstream testleri değildir.
 
 | Görev | Öncelik | Durum | Issue/PR | Bağımlılık | Kabul kriteri | Test/kanıt | Commit |
 |---|---|---|---|---|---|---|---|
@@ -12,7 +12,8 @@ Yalnız yerel geliştirme. Üretim servisi, paketleri ve hesap ayarları değiş
 | Kullanımda ham anahtarı kaldırma | P0 | DONE | #1677 | usageHistory, usageDaily | Yeni satırlar parmak izi; tarihsel satırlar raporda ham anahtarı sızdırmaz | 24h/all ve aynı maskeli öneke sahip iki anahtar | acd0ff8 |
 | Yönetilen güncelleme engeli | P0 | DONE | #5821 ilişkili | Kurulum tespiti | İki dashboard uç noktası süreç değiştirmeden reddedilir, doğru yöntem görünür | 409 + ardından çalışan stream | 94bed6e, a34c654 |
 | Toplam token/maliyet: tek modele bütçeli chat | P0 | DONE | #1677, #1681 | Native SQLite, doğrulanmış girdi tavanı ve sabit tarife | Tek upstream çağrısından önce rezervasyon, kesin kullanımda bir kez hesaplama; belirsiz tüketimde iade yok | Dört WAL bağlantısından 32 çağrıda 4 kabul; kapanma/yeniden açma, JSON/SSE, eksik stream ve bakiye HTTP testleri geçti | ac6a609 |
-| TPM, eşzamanlı istek, saat/gün/ay ve diğer inference yollarında bütçe | P0 | TODO | #1677, #4073 | Rezervasyon ve tarife | Kabul/iptal/stream sonu mutabakatı; limitler yük altında korunur | Bekliyor | — |
+| Bütçeli chat için TPM ve eşzamanlı istek sınırı | P0 | DONE | #1677 | Bütçe defteri | Limitler aynı SQLite kabul işleminde uygulanır; belirsiz maliyet tutulurken bağlantı yuvası boşalır | 32 paralel deneme; UTC dakika geçişi, süreç kaybı ve açık SSE sırasında HTTP 429 | 57ac8c2 |
+| Saat/gün/ay istek kotaları ve diğer inference yollarında bütçe | P0 | TODO | #1677, #4073 | Rezervasyon ve tarife | Kabul/iptal/stream sonu mutabakatı; limitler yük altında korunur | Bekliyor | — |
 | Anahtar yönetimi ve roller | P0 | TODO | #2351, #4567 | CLI/UI uyumluluğu, migration | Tek seferlik ham gösterim, veritabanında hash, rotation, proje sahipliği, Viewer yazamaz | Mevcut izinler var; tam RBAC yok | — |
 | Request ID ve sağlayıcı sağlığı | P1 | TODO | #5778, #5336 | İstek yaşam döngüsü | İstek, maliyet ve hata ilişkilendirilir; kalıcı OAuth hatası ve bilinmeyen kota ayırt edilir | Bekliyor | — |
 | Yönlendirme ve fallback | P1 | IN PROGRESS | #2597, #2429 | Mevcut auth/combos | Retry-After, ortak kota, izinler ve ilk stream baytı sonrası güvenli davranış | Mevcut combo erişim regresyonları geçti; yeni yük stratejileri doğrulanmadı | upstream 5ae63d2 |
@@ -21,4 +22,4 @@ Yalnız yerel geliştirme. Üretim servisi, paketleri ve hesap ayarları değiş
 | Headroom ve katalog uyumu | P2 | TODO | #5788, #5789, #5779 | Sentetik katalog ve sağlık API | Dış servis tanınır; kaynak kodu koruyan profil; context limitleri uyumlu | Bekliyor | — |
 | Dağıtım, rollback ve performans | P0 | BLOCKED | #5821 | Tam yedek, Node 22, onaylı fork paket kaynağı | Üretim benzeri restore ve yükseltme doğrulanır, bakım penceresi onaylanır | Canlıda denenmedi | — |
 
-**Bir sonraki kod işi:** Bütçeli anahtarlar için zaman pencereli TPM ve eşzamanlı istek sınırı; kullanım teyidi bekleyen mali rezervasyon ile aktif bağlantı sayacının yaşam sürelerini ayır. İlgili dosyalar: src/lib/db/repos/budgetLedger.js, src/sse/handlers/budgetChat.js ve tests/unit/budget-reservations.test.js. Üretim yedeği ve dağıtım onayı bu yerel dilime dahil değildir.
+**Bir sonraki kod işi:** Anahtar başına saatlik, günlük ve aylık istek kotaları; aynı isteği retry/fallback sırasında ikinci kez saymadan gerçek API girişinde uygulama. Üretim yedeği ve dağıtım ayrıca onay gerektirir.
