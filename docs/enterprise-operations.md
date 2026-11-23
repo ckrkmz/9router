@@ -31,6 +31,10 @@ Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 12 do
 
 npm audit --omit=dev, bu oturumda çözümlenen npm bağımlılık ağacında 0 bilinen bulgu bildirdi. Sonuç, GitHub danışmalarının uygulama sürümüne eşlenmesi veya kapsamlı güvenlik incelemesi değildir. Upstream varsayılanı lockfile izlemiyor; dağıtım için kilitli bağımlılıklar, Node 22 doğrulaması, tam regresyon ve geri dönüş provası bekliyor.
 
+## Kota ve süre ile anahtar oluşturma
+
+Endpoint → API Keys → **Anahtar oluştur** formunda ad zorunludur. Dakika, saat, gün ve ay kotaları ile yerel son kullanma zamanı isteğe bağlıdır. Boş bırakılan dönem sınırsız, boş bırakılan süre süresizdir. Doldurulan alanlar ilk POST içinde aynı anahtar kaydıyla yazılır. Geçmiş bir bitiş girilmişse ilk çağrı 401 alır ve kota tüketmez. Tarayıcı oluşturma sonucunu doğrulayamazsa tekrar denemeden önce anahtar listesini kontrol edin.
+
 ## Panelden anahtar süresi
 
 Endpoint → API Keys altında **Anahtarın son kullanma zamanı** alanı, kayıtlı bitişi tarayıcının yerel saatinde gösterir. Formda kullanılan saat dilimi yazılıdır. Örneğin İstanbul’da 1 Ocak 2030 01:30, API’de `2029-12-31T22:30:00.000Z` olarak saklanır. Son kullanma anından itibaren anahtarlı istek 401 alır. Saat geçişlerinde atlanan veya iki kez yaşanan yeni bir saat reddedilir. Belirli bir tekrar anını seçmek gerekiyorsa yönetim API’sine UTC gönderin. **Süre sınırını kaldır** yalnızca `expiresAt` alanını temizler; duraklatma, erişim ve kota ayarları korunur.
