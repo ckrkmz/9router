@@ -23,6 +23,7 @@
 // The check runs before any credential lookup, so a denied request never
 // touches a provider account.
 import { getApiKeyByKey } from "@/lib/db/repos/apiKeysRepo.js";
+import { getSettings } from "@/lib/db/repos/settingsRepo.js";
 import { getCombos } from "@/lib/db/repos/combosRepo.js";
 import { getModelInfo, getComboModels } from "./model.js";
 import { resolveProviderId } from "@/shared/constants/providers.js";
@@ -63,15 +64,21 @@ export function extractClientApiKey(request) {
 
 /**
  * Access context for the request's key, or null when the request is
- * unrestricted (no key, unknown key, or a key whose access is unrestricted).
+ * unrestricted (no key, optional unknown key, or unrestricted key).
  * Keys are only authenticated elsewhere (middleware / requireApiKey); this only
  * decides what an identified key may call.
  */
-export async function getKeyAccessContext(request) {
+export async function getKeyAccessContext(request, settings) {
   const apiKey = extractClientApiKey(request);
   if (!apiKey) return null;
   const record = await getApiKeyByKey(apiKey);
-  if (!record?.access?.restricted) return null;
+  if (!record) {
+    // Use the same policy that authenticated this request when available.
+    if (!(settings ?? await getSettings()).requireApiKey) return null;
+    // A required key may have been rotated since proxy admission.
+    return { keyId: null, keyName: "unknown", allow: [], _sets: null };
+  }
+  if (!record.access?.restricted) return null;
   return {
     keyId: record.id,
     keyName: record.name || record.id,

@@ -26,7 +26,8 @@ export async function handleBudgetChat(request) {
   const key = extractClientApiKey(request);
   if (!key) return null;
   const record = await getApiKeyByKey(key);
-  const policy = record?.budget;
+  if (!record) return fail(401, "Invalid API key");
+  const policy = record.budget;
   if (!policy) return null;
   let body;
   try { body = await request.json(); } catch { return fail(400, "Invalid JSON"); }

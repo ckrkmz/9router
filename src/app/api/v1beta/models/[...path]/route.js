@@ -178,8 +178,7 @@ function buildGeminiNativeUrl(requestUrl, model, action) {
   return upstreamUrl.toString();
 }
 
-async function validateGeminiNativeClientKey(request) {
-  const settings = await getSettings();
+async function validateGeminiNativeClientKey(request, settings) {
   if (!settings.requireApiKey) return null;
 
   const apiKey = extractGeminiClientApiKey(request);
@@ -237,7 +236,8 @@ function getSafeGeminiNativeErrorText(error) {
 }
 
 async function forwardGeminiNativeRequest(request, body, model, action) {
-  const authError = await validateGeminiNativeClientKey(request);
+  const settings = await getSettings();
+  const authError = await validateGeminiNativeClientKey(request, settings);
   if (authError) return authError;
 
   const modelId = normalizeGeminiNativeModel(model);
@@ -247,7 +247,7 @@ async function forwardGeminiNativeRequest(request, body, model, action) {
 
   // Per-key access control: this path calls Gemini directly (not via handleChat),
   // so restricted keys are checked here, before any credential lookup.
-  const keyAccessDenied = await enforceKeyAccessResolved(await getKeyAccessContext(request), model, "gemini", modelId);
+  const keyAccessDenied = await enforceKeyAccessResolved(await getKeyAccessContext(request, settings), model, "gemini", modelId);
   if (keyAccessDenied) return keyAccessDenied;
   const excludeConnectionIds = new Set();
   const bodyText = JSON.stringify(body);

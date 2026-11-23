@@ -22,7 +22,7 @@ afterEach(async () => {
 
 it.each(["crush", "codewhale", "forge", "smelt", "copilot", "opencode", "pi", "omp", "deepseek-tui", "grok-build"])(
   "%s: explicit key, same-endpoint reuse, unchanged file after refused switch, explicit replacement", async tool => {
-    const { POST } = await loaders[`../../src/app/api/cli-tools/${tool}-settings/route.js`]();
+    const { POST, GET } = await loaders[`../../src/app/api/cli-tools/${tool}-settings/route.js`]();
     const apply = (baseUrl, apiKey) => POST({ json: async () => ({ baseUrl, apiKey, model: "fixture", models: ["fixture"] }) });
     const original = "https://one.invalid/v1", other = "https://two.invalid/v1";
     expect((await apply(original, "")).status).toBe(400);
@@ -39,6 +39,7 @@ it.each(["crush", "codewhale", "forge", "smelt", "copilot", "opencode", "pi", "o
     const after = await fs.readFile(file, "utf8");
     expect(after).toContain("fixture-second-key");
     expect(after).not.toContain("fixture-first-key");
+    expect(await (await GET()).text()).not.toContain("fixture-second-key");
   }
 );
 

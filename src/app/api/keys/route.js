@@ -13,8 +13,7 @@ export async function GET(request) {
     if (view !== null && view !== "summary") return NextResponse.json({ error: "Unknown key view" }, { status: 400 });
     const keys = view === "summary" ? await getApiKeySummaries() : await getApiKeys();
     return NextResponse.json({ keys }, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    console.log("Error fetching keys:", error);
+  } catch {
     return NextResponse.json({ error: "Failed to fetch keys" }, { status: 500 });
   }
 }
@@ -44,12 +43,12 @@ export async function POST(request) {
       key: apiKey.key,
       name: apiKey.name,
       id: apiKey.id,
+      keyVersion: apiKey.keyVersion,
       ...policy.value,
       access: apiKey.access,
       machineId: apiKey.machineId,
-    }, { status: 201 });
-  } catch (error) {
-    console.log("Error creating key:", error);
+    }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  } catch {
     return NextResponse.json({ error: "Failed to create key" }, { status: 500 });
   }
 }

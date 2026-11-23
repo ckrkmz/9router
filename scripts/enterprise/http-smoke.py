@@ -172,9 +172,22 @@ def smoke():
                     active = json.loads(b)
                     assert (active["activeRequests"], active["availableSlots"], active["requests"]) == (1, 0, 1)
                     assert Provider.calls == 5
+                    rotate_path = "/api/keys/" + slot_key["id"] + "/rotate"
+                    version = {"keyVersion": slot_key["keyVersion"]}
+                    call("POST", rotate_path, 401, version)
+                    hd, b = call("POST", rotate_path, 200, version, cookie)
+                    rotated = json.loads(b)
+                    assert hd["Cache-Control"] == "no-store" and rotated["id"] == slot_key["id"]
+                    call("POST", rotate_path, 409, version, cookie)
+                    call("POST", "/v1/chat/completions", 401, msg, slot_auth)
+                    slot_auth = {"Authorization": "Bearer " + rotated["key"]}
+                    call("POST", "/v1/chat/completions", 429, msg, slot_auth)
                 finally:
                     Provider.stream_release.set()
                 assert b"[DONE]" in first.result()[1]
+            _, b = call("GET", summary_path, 200, headers=cookie)
+            settled = json.loads(b)
+            assert (settled["requests"], settled["holds"], settled["usedMicros"]) == (1, 0, 7)
             call("POST", "/v1/chat/completions", 200, cut_msg, slot_auth)
             _, b = call("GET", summary_path, 200, headers=cookie)
             completed = json.loads(b)

@@ -1,5 +1,6 @@
 "use server";
 
+import { publicToolConfig } from "../publicToolConfig.js";
 import { NextResponse } from "next/server";
 import { resolveCliApiKey, CliKeySelectionError } from "../resolveApiKey.js";
 import { exec } from "child_process";
@@ -87,7 +88,7 @@ export async function GET() {
     const settings = parseGrokBuildConfig(await readConfigToml());
     return NextResponse.json({
       installed: true,
-      settings,
+      settings: publicToolConfig(settings),
       has9Router: has9RouterConfig(settings),
       configPath: getGrokConfigPath(),
     });

@@ -1,3 +1,4 @@
+import { keyVerifier } from "./helpers/keyVerifier.js";
 // Public API barrel — all DB functions
 import { requestLimits, REQUEST_WINDOWS } from "@/shared/utils/requestWindows.js";
 import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
@@ -111,6 +112,9 @@ export async function importDb(payload) {
         db.get("SELECT 1 AS found FROM budgetReservations LIMIT 1")) {
       throw new Error("Metered keys require a full SQLite backup/restore");
     }
+    if (db.get("SELECT 1 FROM retiredKeyFingerprints LIMIT 1")) {
+      throw new Error("Rotated keys require a full SQLite backup/restore");
+    }
     // Wipe all tables (keep _meta)
     db.run(`DELETE FROM settings`);
     db.run(`DELETE FROM providerConnections`);
@@ -159,8 +163,8 @@ export async function importDb(payload) {
       if (policy.error) throw new Error(policy.error);
       const cols = keyAccessToColumns(access);
       db.run(
-        `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, policy.value.rpmLimit ?? null, policy.value.hourlyRequestLimit ?? null, policy.value.dailyRequestLimit ?? null, policy.value.monthlyRequestLimit ?? null, policy.value.expiresAt ?? null]
+        `INSERT OR REPLACE INTO apiKeys(id, key, key_verifier, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [k.id, k.key, keyVerifier(k.key), k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, policy.value.rpmLimit ?? null, policy.value.hourlyRequestLimit ?? null, policy.value.dailyRequestLimit ?? null, policy.value.monthlyRequestLimit ?? null, policy.value.expiresAt ?? null]
       );
       if (k.requestCounters !== undefined) {
         for (const w of REQUEST_WINDOWS) {

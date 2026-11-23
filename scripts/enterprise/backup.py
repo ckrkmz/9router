@@ -22,7 +22,7 @@ def backup(data, unit, package, parent):
                 raise RuntimeError("SQLite integrity check failed")
     for src in (data / ".env", data / "machine-id", unit):
         shutil.copyfile(src, dest / src.name)
-    for name in ("model-catalog.json", "model-catalog-raw.json"):
+    for name in ("model-catalog.json", "model-catalog-raw.json", "key-verifier-pepper"):
         if (data / name).is_file():
             shutil.copyfile(data / name, dest / name)
     (dest / "COMPLETE").write_text(json.loads(package.read_text())["version"] + "\n")

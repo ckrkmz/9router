@@ -1,5 +1,6 @@
 "use server";
 
+import { publicToolConfig } from "../publicToolConfig.js";
 import { NextResponse } from "next/server";
 import { resolveCliApiKey, CliKeySelectionError } from "../resolveApiKey.js";
 import { exec } from "child_process";
@@ -113,7 +114,7 @@ export async function GET() {
         const config = parseToml(toml);
         return NextResponse.json({
             installed: true,
-            settings: config,
+            settings: publicToolConfig(config),
             has9Router: has9RouterConfig(config),
             configPath: getDeepSeekConfigPath(),
         });

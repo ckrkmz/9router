@@ -4,11 +4,25 @@ import { admitKey } from "./keyAdmission.js";
 import { getAdapter } from "../driver.js";
 import { keyAccessFromColumns, keyAccessToColumns } from "@/shared/utils/keyAccess.js";
 
+import { findVerifiedKey, keyVerifier } from "../helpers/keyVerifier.js";
+import { rotateKey } from "./keyRotation.js";
+import { generateApiKeyWithMachine } from "../../../shared/utils/apiKey.js";
+
+export function keyMetadata(row) {
+  if (!row) return null;
+  return {
+    id: row.id, name: row.name, keyVersion: row.keyVersion, machineId: row.machineId,
+    isActive: row.isActive, createdAt: row.createdAt, budget: row.budget,
+    ...requestLimits(row), expiresAt: row.expiresAt, access: row.access,
+  };
+}
+
 function rowToKey(row) {
   if (!row) return null;
   return {
     id: row.id,
     key: row.key,
+    keyVersion: row.key_version,
     name: row.name,
     machineId: row.machineId,
     isActive: row.isActive === 1 || row.isActive === true,
@@ -42,20 +56,19 @@ export async function getApiKeyById(id) {
 export async function getApiKeyByKey(key) {
   if (!key) return null;
   const db = await getAdapter();
-  const row = db.get(`SELECT * FROM apiKeys WHERE key = ?`, [key]);
-  return rowToKey(row);
+  return rowToKey(findVerifiedKey(db, key));
 }
 
 export async function createApiKey(name, machineId, policy = {}) {
   if (!machineId) throw new Error("machineId is required");
   const db = await getAdapter();
-  const { generateApiKeyWithMachine } = await import("@/shared/utils/apiKey");
   const result = generateApiKeyWithMachine(machineId);
   const cols = keyAccessToColumns(policy.access);
   const apiKey = {
     id: uuidv4(),
     name,
     key: result.key,
+    keyVersion: 1,
     machineId,
     budget: policy.budget ?? null,
     ...requestLimits(policy),
@@ -65,8 +78,8 @@ export async function createApiKey(name, machineId, policy = {}) {
     access: keyAccessFromColumns(cols.accessRestricted, cols.accessAllow),
   };
   db.run(
-    `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, budget) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [apiKey.id, apiKey.key, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.hourlyRequestLimit, apiKey.dailyRequestLimit, apiKey.monthlyRequestLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null]
+    `INSERT INTO apiKeys(id, key, key_verifier, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, budget) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [apiKey.id, apiKey.key, keyVerifier(apiKey.key), apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.hourlyRequestLimit, apiKey.dailyRequestLimit, apiKey.monthlyRequestLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null]
   );
   return apiKey;
 }
@@ -80,8 +93,8 @@ export async function updateApiKey(id, data) {
     const merged = { ...rowToKey(row), ...data };
     const cols = keyAccessToColumns(merged.access);
     db.run(
-      `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, accessRestricted = ?, accessAllow = ?, rpmLimit = ?, hourlyRequestLimit = ?, dailyRequestLimit = ?, monthlyRequestLimit = ?, expiresAt = ?, budget = ? WHERE id = ?`,
-      [merged.key, merged.name, merged.machineId, merged.isActive ? 1 : 0, cols.accessRestricted, cols.accessAllow, merged.rpmLimit, merged.hourlyRequestLimit, merged.dailyRequestLimit, merged.monthlyRequestLimit, merged.expiresAt, merged.budget ? JSON.stringify(merged.budget) : null, id]
+      `UPDATE apiKeys SET name = ?, machineId = ?, isActive = ?, accessRestricted = ?, accessAllow = ?, rpmLimit = ?, hourlyRequestLimit = ?, dailyRequestLimit = ?, monthlyRequestLimit = ?, expiresAt = ?, budget = ? WHERE id = ?`,
+      [merged.name, merged.machineId, merged.isActive ? 1 : 0, cols.accessRestricted, cols.accessAllow, merged.rpmLimit, merged.hourlyRequestLimit, merged.dailyRequestLimit, merged.monthlyRequestLimit, merged.expiresAt, merged.budget ? JSON.stringify(merged.budget) : null, id]
     );
     result = rowToKey(db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]));
   });
@@ -96,11 +109,14 @@ export async function deleteApiKey(id) {
 
 export async function validateApiKey(key) {
   const db = await getAdapter();
-  const row = db.get(`SELECT isActive FROM apiKeys WHERE key = ? AND (expiresAt IS NULL OR expiresAt > ?)`, [key, new Date().toISOString()]);
-  if (!row) return false;
-  return row.isActive === 1 || row.isActive === true;
+  const row = findVerifiedKey(db, key);
+  return row?.isActive === 1 && (row.expiresAt == null || row.expiresAt > new Date().toISOString());
 }
 
 export async function admitApiKey(key, pathname) {
   return admitKey(await getAdapter(), key, Date.now(), pathname);
+}
+
+export async function rotateApiKey(id, expectedVersion) {
+  return rotateKey(await getAdapter(), id, expectedVersion);
 }

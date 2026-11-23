@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto";
+import { fingerprint } from "../helpers/usageFingerprint.js";
 import { EventEmitter } from "events";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { getMeta, setMeta } from "../helpers/metaStore.js";
 
 // Fingerprints are attribution identifiers, never accepted as credentials.
-const fingerprint = (raw) => "usage:" + createHash("sha256").update(raw).digest("hex");
 const storedIdentity = (value) => !value ? "local-no-key" :
   /^usage:[0-9a-f]{64}$/.test(value) ? value : fingerprint(value);
 
@@ -322,6 +321,17 @@ export async function saveRequestUsage(entry) {
   }
 }
 
+function loadKeyIdentities(db) {
+  const identities = new Map();
+  for (const row of db.all(`SELECT k.id, k.name, k.key, h.fingerprint FROM apiKeys k
+      LEFT JOIN retiredKeyFingerprints h ON h.keyId=k.id`)) {
+    const info = { name: row.name, id: row.id, masked: maskApiKey(row.key) };
+    identities.set(fingerprint(row.key), info);
+    if (row.fingerprint) identities.set(row.fingerprint, info);
+  }
+  return identities;
+}
+
 export async function getUsageHistory(filter = {}) {
   const db = await getAdapter();
   const conds = [];
@@ -335,7 +345,9 @@ export async function getUsageHistory(filter = {}) {
   const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
   const rows = db.all(`SELECT timestamp, provider, model, connectionId, apiKey, endpoint, cost, status, tokens FROM usageHistory ${where} ORDER BY id ASC`, params);
 
+  const identities = loadKeyIdentities(db);
   return rows.map((r) => ({
+    keyId: identities.get(storedIdentity(r.apiKey))?.id ?? null,
     timestamp: r.timestamp, provider: r.provider, model: r.model,
     connectionId: r.connectionId, apiKeyMasked: maskApiKey(r.apiKey), endpoint: r.endpoint,
     cost: r.cost, status: r.status, tokens: parseJson(r.tokens, {}),
@@ -355,9 +367,8 @@ function loadDaysInRange(adapter, maxDays) {
 export async function getUsageStats(period = "all") {
   const db = await getAdapter();
 
-  const [{ getProviderConnections }, { getApiKeys }, { getProviderNodes }] = await Promise.all([
+  const [{ getProviderConnections }, { getProviderNodes }] = await Promise.all([
     import("./connectionsRepo.js"),
-    import("./apiKeysRepo.js"),
     import("./nodesRepo.js"),
   ]);
 
@@ -372,12 +383,7 @@ export async function getUsageStats(period = "all") {
     for (const n of nodes) if (n.id && n.name) providerNodeNameMap[n.id] = n.name;
   } catch {}
 
-  let allApiKeys = [];
-  try { allApiKeys = await getApiKeys(); } catch {}
-  const apiKeyMap = {};
-  for (const k of allApiKeys) {
-    if (k.key) apiKeyMap[fingerprint(k.key)] = { name: k.name, id: k.id, masked: maskApiKey(k.key) };
-  }
+  const apiKeyMap = loadKeyIdentities(db);
 
   // recentRequests from live history (last 100 entries enough for 20 deduped)
   const recentRows = db.all(`SELECT timestamp, provider, model, tokens, status FROM usageHistory ORDER BY id DESC LIMIT 100`);
@@ -516,13 +522,13 @@ export async function getUsageStats(period = "all") {
         const provider = ak.provider || "";
         const providerDisplayName = providerNodeNameMap[provider] || provider;
         const apiKeyVal = ak.apiKey ? ak.apiKey.trim() : null;
-        const keyInfo = apiKeyVal ? apiKeyMap[storedIdentity(apiKeyVal)] : null;
+        const keyInfo = apiKeyVal ? apiKeyMap.get(storedIdentity(apiKeyVal)) : null;
         const apiKeyMasked = keyInfo?.masked || maskApiKey(apiKeyVal);
         const keyName = keyInfo?.name || (apiKeyVal ? (apiKeyMasked || apiKeyVal.slice(0, 8) + "...") : "Local (No API Key)");
-        const apiKeyKey = storedIdentity(apiKeyVal);
+        const apiKeyKey = keyInfo?.id ?? storedIdentity(apiKeyVal);
         const akKey = `${apiKeyKey}|${rawModel}|${provider || "unknown"}`;
         if (!stats.byApiKey[akKey]) {
-          stats.byApiKey[akKey] = { requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cost: 0, rawModel, provider: providerDisplayName, apiKeyMasked, keyName, apiKeyKey, lastUsed: dateKey };
+          stats.byApiKey[akKey] = { requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cost: 0, rawModel, provider: providerDisplayName, apiKeyMasked, keyName, apiKeyKey, keyId: keyInfo?.id ?? null, lastUsed: dateKey };
         }
         stats.byApiKey[akKey].requests += ak.requests || 0;
         stats.byApiKey[akKey].promptTokens += ak.promptTokens || 0;
@@ -574,7 +580,7 @@ export async function getUsageStats(period = "all") {
       }
 
       const apiKeyKey = (e.apiKey && typeof e.apiKey === "string")
-        ? `${storedIdentity(e.apiKey)}|${e.model}|${e.provider || "unknown"}`
+        ? `${apiKeyMap.get(storedIdentity(e.apiKey))?.id ?? storedIdentity(e.apiKey)}|${e.model}|${e.provider || "unknown"}`
         : "local-no-key";
       if (stats.byApiKey[apiKeyKey] && new Date(ts) > new Date(stats.byApiKey[apiKeyKey].lastUsed)) stats.byApiKey[apiKeyKey].lastUsed = ts;
 
@@ -644,13 +650,13 @@ export async function getUsageStats(period = "all") {
 
       if (r.apiKey && typeof r.apiKey === "string") {
         const apiKeyVal = r.apiKey.trim();
-        const keyInfo = apiKeyMap[storedIdentity(apiKeyVal)];
+        const keyInfo = apiKeyMap.get(storedIdentity(apiKeyVal));
         const apiKeyMasked = keyInfo?.masked || maskApiKey(apiKeyVal);
         const keyName = keyInfo?.name || apiKeyMasked || r.apiKey.slice(0, 8) + "...";
-        const apiKeyKey = storedIdentity(apiKeyVal);
+        const apiKeyKey = keyInfo?.id ?? storedIdentity(apiKeyVal);
         const akKey = `${apiKeyKey}|${r.model}|${r.provider || "unknown"}`;
         if (!stats.byApiKey[akKey]) {
-          stats.byApiKey[akKey] = { requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cost: 0, rawModel: r.model, provider: providerDisplayName, apiKeyMasked, keyName, apiKeyKey, lastUsed: r.timestamp };
+          stats.byApiKey[akKey] = { requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cost: 0, rawModel: r.model, provider: providerDisplayName, apiKeyMasked, keyName, apiKeyKey, keyId: keyInfo?.id ?? null, lastUsed: r.timestamp };
         }
         const ake = stats.byApiKey[akKey];
         ake.requests++; ake.promptTokens += promptTokens; ake.completionTokens += completionTokens; ake.cachedTokens += cachedTokens; ake.cost += entryCost;
