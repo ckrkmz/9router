@@ -27,9 +27,13 @@ Canlıya yazma ve veri taşıma izni yoktur. Aşağıdaki prosedür bakım pence
 
 ## Test kapsamı
 
-Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 12 dosyada 160 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
+Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 12 dosyada 162 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
 
 npm audit --omit=dev, bu oturumda çözümlenen npm bağımlılık ağacında 0 bilinen bulgu bildirdi. Sonuç, GitHub danışmalarının uygulama sürümüne eşlenmesi veya kapsamlı güvenlik incelemesi değildir. Upstream varsayılanı lockfile izlemiyor; dağıtım için kilitli bağımlılıklar, Node 22 doğrulaması, tam regresyon ve geri dönüş provası bekliyor.
+
+## Panelden anahtar süresi
+
+Endpoint → API Keys altında **Anahtarın son kullanma zamanı** alanı, kayıtlı bitişi tarayıcının yerel saatinde gösterir. Formda kullanılan saat dilimi yazılıdır. Örneğin İstanbul’da 1 Ocak 2030 01:30, API’de `2029-12-31T22:30:00.000Z` olarak saklanır. Son kullanma anından itibaren anahtarlı istek 401 alır. Saat geçişlerinde atlanan veya iki kez yaşanan yeni bir saat reddedilir. Belirli bir tekrar anını seçmek gerekiyorsa yönetim API’sine UTC gönderin. **Süre sınırını kaldır** yalnızca `expiresAt` alanını temizler; duraklatma, erişim ve kota ayarları korunur.
 
 ## Anahtar başına istek kotaları
 

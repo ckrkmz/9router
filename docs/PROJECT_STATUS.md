@@ -1,6 +1,6 @@
 # 9Router Enterprise Gateway — 23 Kasım 2026
 
-Yalnız yerel geliştirme. Üretim servisi, paketleri ve hesap ayarları değiştirilmedi. Son doğrulama: 12 dosyada 160 test, production build ve geçici sağlayıcıyla HTTP streaming testi başarılı. Bunlar tüm upstream testleri değildir.
+Yalnız yerel geliştirme. Üretim servisi, paketleri ve hesap ayarları değiştirilmedi. Son doğrulama: 12 dosyada 162 test, production build ve geçici sağlayıcıyla HTTP streaming testi başarılı. Bunlar tüm upstream testleri değildir.
 
 | Görev | Öncelik | Durum | Issue/PR | Bağımlılık | Kabul kriteri | Test/kanıt | Commit |
 |---|---|---|---|---|---|---|---|
@@ -16,6 +16,7 @@ Yalnız yerel geliştirme. Üretim servisi, paketleri ve hesap ayarları değiş
 | Saat/gün/ay istek kotaları | P0 | DONE | #1677 | Native SQLite, migration #4 | Dönemler birlikte sayılır; red diğer sayaçları değiştirmez | Dört bağlantıdan 40 deneme, 7 kabul; UTC sınırları, JSON geri yükleme ve gerçek HTTP doğrulandı | 7a13888 |
 | Diğer inference yollarında bütçe | P0 | TODO | #1677, #4073 | Rezervasyon ve tarife | Kabul/iptal/stream sonu mutabakatı; limitler yük altında korunur | Bekliyor | — |
 | Panelden istek kotası yönetimi | P0 | DONE | #1677 | Kota API | Dört limiti düzenleme, kalan kapasite, boş değerle kaldırma | Chrome ile geçici DB üzerinde İngilizce masaüstü ve Türkçe mobil görünüm; 0 reddi, kaydetme ve diğer dönemi koruma | e73fe2f |
+| Panelden son kullanma zamanı | P0 | DONE | #2351, #2352 | Anahtar politika API | Yerel saatten UTC kaydı; bitişi kaldırırken diğer alanları koru | İstanbul/TR mobil, New York/EN saat geçişleri, Temporal olmayan tarayıcı; süre dolduğunda HTTP 401 | dddb47c |
 | Anahtar yönetimi ve roller | P0 | TODO | #2351, #4567 | CLI/UI uyumluluğu, migration | Tek seferlik ham gösterim, veritabanında hash, rotation, proje sahipliği, Viewer yazamaz | Mevcut izinler var; tam RBAC yok | — |
 | Request ID ve sağlayıcı sağlığı | P1 | TODO | #5778, #5336 | İstek yaşam döngüsü | İstek, maliyet ve hata ilişkilendirilir; kalıcı OAuth hatası ve bilinmeyen kota ayırt edilir | Bekliyor | — |
 | Yönlendirme ve fallback | P1 | IN PROGRESS | #2597, #2429 | Mevcut auth/combos | Retry-After, ortak kota, izinler ve ilk stream baytı sonrası güvenli davranış | Mevcut combo erişim regresyonları geçti; yeni yük stratejileri doğrulanmadı | upstream 5ae63d2 |
@@ -24,4 +25,4 @@ Yalnız yerel geliştirme. Üretim servisi, paketleri ve hesap ayarları değiş
 | Headroom ve katalog uyumu | P2 | TODO | #5788, #5789, #5779 | Sentetik katalog ve sağlık API | Dış servis tanınır; kaynak kodu koruyan profil; context limitleri uyumlu | Bekliyor | — |
 | Dağıtım, rollback ve performans | P0 | BLOCKED | #5821 | Tam yedek, Node 22, onaylı fork paket kaynağı | Üretim benzeri restore ve yükseltme doğrulanır, bakım penceresi onaylanır | Canlıda denenmedi | — |
 
-**Bir sonraki kod işi:** Anahtarın son kullanma zamanını yönetim ekranında gösterme, düzenleme ve kaldırma; yerel saat ile UTC dönüşümünü doğrulama. Üretim yedeği ve dağıtım ayrıca onay gerektirir.
+**Bir sonraki kod işi:** Yeni anahtar oluştururken istek kotaları ile son kullanma zamanını aynı POST içinde tanımlama; ilk istekten itibaren uygulandığını doğrulama. Üretim yedeği ve dağıtım ayrıca onay gerektirir.
