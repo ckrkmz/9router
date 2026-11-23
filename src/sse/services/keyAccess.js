@@ -78,6 +78,10 @@ export async function getKeyAccessContext(request, settings) {
     // A required key may have been rotated since proxy admission.
     return { keyId: null, keyName: "unknown", allow: [], _sets: null };
   }
+  return keyAccessForRecord(record);
+}
+
+export function keyAccessForRecord(record) {
   if (!record.access?.restricted) return null;
   return {
     keyId: record.id,

@@ -1,3 +1,6 @@
+import { BUDGET_ENDPOINT } from "@/shared/utils/keyBudget.js";
+import { budgetRequest, budgetJson, budgetStreamRenderer } from "../services/budgetFormats.js";
+import { handleChat } from "./chat.js";
 import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
 import { currentInference, bindInference, noteAttempt } from "@/lib/observability/requestContext.js";
 import { observeConnection } from "@/lib/observability/providerHealth.js";
@@ -10,7 +13,7 @@ import { getSettings } from "@/lib/localDb";
 import { getExecutor } from "open-sse/executors/index.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { getProviderCredentials, markAccountUnavailable, clearAccountError } from "../services/auth.js";
-import { extractClientApiKey, getKeyAccessContext, enforceKeyAccessResolved } from "../services/keyAccess.js";
+import { extractClientApiKey, keyAccessForRecord, enforceKeyAccessResolved } from "../services/keyAccess.js";
 import { getModelInfo } from "../services/model.js";
 import { meteredStream } from "../services/budgetResponse.js";
 
@@ -26,18 +29,19 @@ async function errorPreview(body) {
 }
 
 const budgetErrorMessages = {
+  key_request_limit: "API key request limit exceeded",
   quota_storage_unavailable: "Quota storage unavailable", invalid_reservation: "Invalid budget reservation",
   request_exceeds_tpm_limit: "This request exceeds the key's entire token allowance for one minute",
   duplicate_reservation: "Duplicate reservation", key_policy_changed: "Key policy changed",
   model_budget_overrun: "Provider exceeded the configured model budget", insufficient_key_budget: "Insufficient remaining key budget",
   key_tpm_limit: "Token limit for this minute reached", key_concurrency_limit: "Concurrent request limit reached",
 };
-const allowed = new Set(["model", "messages", "max_tokens", "stream", "stream_options", "temperature", "top_p"]);
+// Outermost route owns correlation and the ordinary, unmetered fallback.
+export function chatInferenceRoute(endpoint) {
+  return inferenceRoute(async request => (await dispatchBudget(request, endpoint)) ?? handleChat(request));
+}
 
-// Return null without consuming the body when the standard router owns it.
-export const handleBudgetChat = inferenceRoute(dispatchBudgetChat);
-
-async function dispatchBudgetChat(request) {
+async function dispatchBudget(request, endpoint) {
   const key = extractClientApiKey(request);
   if (!key) return null;
   const record = await getApiKeyByKey(key);
@@ -46,17 +50,15 @@ async function dispatchBudgetChat(request) {
   if (!policy) return null;
   let body;
   try { body = await request.json(); } catch { return fail(400, "Invalid JSON"); }
-  if (!body || typeof body.model !== "string" || !body.model.includes("/") || Object.keys(body).some(k => !allowed.has(k)) ||
-      !Number.isSafeInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > 1e8 ||
-      (body.stream !== undefined && typeof body.stream !== "boolean") ||
-      !Array.isArray(body.messages) || !body.messages.length || body.messages.some(m =>
-        !m || !["user","assistant","system"].includes(m.role) || typeof m.content !== "string" ||
-        Object.keys(m).some(k => k !== "content" && k !== "role"))) {
-    return fail(400, "Budgeted chat requires text messages and an explicit positive max_tokens");
+  const outbound = budgetRequest(endpoint, body);
+  if (!outbound) {
+    const cap = endpoint === BUDGET_ENDPOINT.RESPONSES ? "max_output_tokens" : "max_tokens";
+    return fail(400, `Budgeted inference requires text messages and an explicit positive ${cap}`);
   }
+  if (!body.model.includes("/")) return fail(403, "Budget requires a single provider/model");
   const { model, provider } = await getModelInfo(body.model);
   if (model !== policy.model || provider !== policy.provider) return fail(403, "Model outside key budget");
-  const denied = await enforceKeyAccessResolved(await getKeyAccessContext(request), body.model, provider, model);
+  const denied = await enforceKeyAccessResolved(keyAccessForRecord(record), body.model, provider, model);
   if (denied) return denied;
   const excluded = new Set();
   const select = () => getProviderCredentials(provider, excluded, model, { reserveSelection: true });
@@ -68,20 +70,18 @@ async function dispatchBudgetChat(request) {
     if (!supported(creds)) return fail(422, "Unsupported budgeted transport");
     const exec = getExecutor(provider);
     const settings = await getSettings();
-    const outbound = { ...body, model };
-    if (body.stream) outbound.stream_options = { include_usage: true };
-    else delete outbound.stream_options;
+    outbound.model = model;
     const db = await getAdapter();
     const trace = currentInference();
     const { requestId } = trace;
     trace.apiKey = key;
     if (request.signal.aborted) return fail(499, "Client disconnected");
     const admittedAt = Date.now();
-    const admission = reserveBudget(db, requestId, record.id, policy, body.max_tokens, admittedAt);
+    const admission = reserveBudget(db, requestId, record.id, policy, outbound.max_tokens, admittedAt, record);
     if (admission.status !== 200) {
       const headers = { "cache-control": "no-store" };
       if (admission.retryAfter) headers["retry-after"] = String(admission.retryAfter);
-      return Response.json({ error: budgetErrorMessages[admission.code], code: admission.code }, { status: admission.status, headers });
+      return Response.json({ error: budgetErrorMessages[admission.code], code: admission.code, windows: admission.windows }, { status: admission.status, headers });
     }
     const remainingMs = Math.max(0, admittedAt + BUDGET_REQUEST_TIMEOUT_MS - Date.now());
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(remainingMs)]);
@@ -95,10 +95,10 @@ async function dispatchBudgetChat(request) {
       if (validBudgetUsage(usage)) {
         const { actualMicros } = db.get("SELECT actualMicros FROM budgetReservations WHERE requestId=?", [requestId]);
         void saveRequestUsage({ settledCost: actualMicros / 1e6, provider, model, connectionId: creds.connectionId, apiKey: key,
-          tokens: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens }, endpoint: "/v1/chat/completions", status: "ok" });
+          tokens: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens }, endpoint, status: "ok" });
       } else if (trace.deferredUsage) {
         trace.failure ??= classifyInferenceError({ error: signal.reason });
-        void saveRequestUsage({ provider, model, connectionId: creds.connectionId, apiKey: key, endpoint: "/v1/chat/completions", status: "error" });
+        void saveRequestUsage({ provider, model, connectionId: creds.connectionId, apiKey: key, endpoint, status: "error" });
       }
     }
     const onAbort = bindInference(() => finish(null));
@@ -110,7 +110,7 @@ async function dispatchBudgetChat(request) {
         signal.throwIfAborted();
         const opts = creds.providerSpecificData;
         const url = exec.buildUrl(model, !!body.stream, 0, creds);
-        const headers = { ...exec.buildHeaders(creds, !!body.stream, url, model, body), ...settings.providerOverrides?.[provider]?.headers };
+        const headers = { ...exec.buildHeaders(creds, !!body.stream, url, model, outbound), ...settings.providerOverrides?.[provider]?.headers };
         noteAttempt(provider, model, creds.connectionId);
         upstream = await proxyAwareFetch(url, { method: "POST", body: JSON.stringify(outbound),
           headers, signal, singleAttempt: true, redirect: "error", cache: "no-store" },
@@ -146,12 +146,12 @@ async function dispatchBudgetChat(request) {
       if (body.stream && upstream.body && type.startsWith("text/event-stream")) {
         trace.deferredUsage = true;
         streaming = true;
-        return new Response(meteredStream(upstream.body, bindInference(finish)), { headers: { ...responseHeaders, "content-type": "text/event-stream" } });
+        return new Response(meteredStream(upstream.body, bindInference(finish), budgetStreamRenderer(endpoint)), { headers: { ...responseHeaders, "content-type": "text/event-stream" } });
       }
       if (!body.stream && type.startsWith("application/json")) {
         const json = await upstream.json();
         finish(json.usage);
-        return Response.json(json, { headers: responseHeaders });
+        return Response.json(budgetJson(endpoint, json), { headers: responseHeaders });
       }
       await upstream.body?.cancel();
       finish(null);

@@ -222,9 +222,12 @@ export async function proxy(request) {
   if (publicLlm || keyedSystemone) {
     const key = extractApiKey(request);
     if (key) {
-      if (request.method === "POST") {
-        const { status, retryAfter, windows } = await admitApiKey(key, pathname);
-        if (status === 403) return admissionError({ error: "Budgeted keys require the chat completions endpoint" }, status);
+      const post = request.method === "POST";
+      // Voice lookup and video polling can contact a provider on GET (or HEAD).
+      const mediaRead = ["GET", "HEAD"].includes(request.method) && /^\/(?:api\/)?v1\/(?:audio|videos)(?:\/|$)/.test(pathname);
+      if (post || mediaRead) {
+        const { status, retryAfter, windows } = await admitApiKey(key, pathname, post);
+        if (status === 403) return admissionError({ error: "Budgeted keys support chat completions, messages and responses endpoints" }, status);
         if (status === 200) return NextResponse.next();
         if (status === 429) return admissionError({ error: "API key request limit exceeded", windows },
           status, { "Retry-After": String(retryAfter), "Cache-Control": "no-store" });

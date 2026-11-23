@@ -119,8 +119,8 @@ export async function validateApiKey(key) {
   return row?.isActive === 1 && (row.expiresAt == null || row.expiresAt > new Date().toISOString());
 }
 
-export async function admitApiKey(key, pathname) {
-  return admitKey(await getAdapter(), key, Date.now(), pathname);
+export async function admitApiKey(key, pathname, consume = true) {
+  return admitKey(await getAdapter(), key, Date.now(), pathname, consume);
 }
 
 export async function rotateApiKey(id, expectedVersion) {

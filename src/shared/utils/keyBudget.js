@@ -1,3 +1,13 @@
+export const BUDGET_ENDPOINT = Object.freeze({
+  CHAT: "/v1/chat/completions", MESSAGES: "/v1/messages", RESPONSES: "/v1/responses",
+});
+const endpoints = new Set(Object.values(BUDGET_ENDPOINT));
+
+export function budgetEndpoint(pathname) {
+  const path = pathname?.replace(/^\/api\//, "/");
+  return endpoints.has(path) ? path : null;
+}
+
 // Rates are integer micro-USD per million tokens; money in the ledger is micro-USD.
 const positive = (n, max) => Number.isSafeInteger(n) && n > 0 && n <= max;
 const fields = ["provider", "model", "tokenLimit", "costLimitMicros", "inputTokenCeiling",
