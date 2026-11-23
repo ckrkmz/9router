@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
+import { requestLimits } from "../../../shared/utils/requestWindows.js";
 import { admitKey } from "./keyAdmission.js";
 import { getAdapter } from "../driver.js";
 import { keyAccessFromColumns, keyAccessToColumns } from "@/shared/utils/keyAccess.js";
@@ -14,7 +15,7 @@ function rowToKey(row) {
     isActive: row.isActive === 1 || row.isActive === true,
     createdAt: row.createdAt,
     budget: row.budget ? JSON.parse(row.budget) : null,
-    rpmLimit: row.rpmLimit ?? null,
+    ...requestLimits(row),
     expiresAt: row.expiresAt ?? null,
     access: keyAccessFromColumns(row.accessRestricted, row.accessAllow),
   };
@@ -51,7 +52,7 @@ export async function createApiKey(name, machineId, policy = {}) {
     key: result.key,
     machineId,
     budget: policy.budget ?? null,
-    rpmLimit: policy.rpmLimit ?? null,
+    ...requestLimits(policy),
     expiresAt: policy.expiresAt ?? null,
     isActive: true,
     createdAt: new Date().toISOString(),
@@ -59,8 +60,8 @@ export async function createApiKey(name, machineId, policy = {}) {
   };
   const cols = keyAccessToColumns(KEY_ACCESS_UNRESTRICTED);
   db.run(
-    `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, expiresAt, budget) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [apiKey.id, apiKey.key, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null]
+    `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, budget) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [apiKey.id, apiKey.key, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.hourlyRequestLimit, apiKey.dailyRequestLimit, apiKey.monthlyRequestLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null]
   );
   return apiKey;
 }
@@ -74,8 +75,8 @@ export async function updateApiKey(id, data) {
     const merged = { ...rowToKey(row), ...data };
     const cols = keyAccessToColumns(merged.access);
     db.run(
-      `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, accessRestricted = ?, accessAllow = ?, rpmLimit = ?, expiresAt = ?, budget = ? WHERE id = ?`,
-      [merged.key, merged.name, merged.machineId, merged.isActive ? 1 : 0, cols.accessRestricted, cols.accessAllow, merged.rpmLimit, merged.expiresAt, merged.budget ? JSON.stringify(merged.budget) : null, id]
+      `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, accessRestricted = ?, accessAllow = ?, rpmLimit = ?, hourlyRequestLimit = ?, dailyRequestLimit = ?, monthlyRequestLimit = ?, expiresAt = ?, budget = ? WHERE id = ?`,
+      [merged.key, merged.name, merged.machineId, merged.isActive ? 1 : 0, cols.accessRestricted, cols.accessAllow, merged.rpmLimit, merged.hourlyRequestLimit, merged.dailyRequestLimit, merged.monthlyRequestLimit, merged.expiresAt, merged.budget ? JSON.stringify(merged.budget) : null, id]
     );
     result = rowToKey(db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]));
   });

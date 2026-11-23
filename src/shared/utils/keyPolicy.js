@@ -1,3 +1,4 @@
+import { REQUEST_WINDOWS } from "./requestWindows.js";
 import { isKeyBudget } from "./keyBudget.js";
 
 // Missing fields preserve the current policy on update; null clears it.
@@ -10,12 +11,13 @@ export function validateKeyPolicy(body) {
     if (body.budget !== null && !isKeyBudget(body.budget)) return { error: "Invalid token/cost budget or model tariff" };
     value.budget = body.budget;
   }
-  if (body.rpmLimit !== undefined) {
-    const n = body.rpmLimit;
+  for (const { limit } of REQUEST_WINDOWS) {
+    if (body[limit] === undefined) continue;
+    const n = body[limit];
     if (n !== null && (!Number.isSafeInteger(n) || n < 1)) {
-      return { error: "rpmLimit must be a positive integer or null" };
+      return { error: `${limit} must be a positive integer or null` };
     }
-    value.rpmLimit = n;
+    value[limit] = n;
   }
   if (body.expiresAt !== undefined) {
     const s = body.expiresAt;

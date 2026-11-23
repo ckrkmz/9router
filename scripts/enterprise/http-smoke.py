@@ -182,6 +182,24 @@ def smoke():
             assert json.loads(b)["code"] == "key_tpm_limit" and 1 <= int(hd["Retry-After"]) <= 60
             _, b = call("POST", "/v1/chat/completions", 422, {**msg, "max_tokens": 10}, minute_auth)
             assert json.loads(b)["code"] == "request_exceeds_tpm_limit" and Provider.calls == 7
+            _, b = call("POST", "/api/keys", 201, {
+                "name": "calendar", "hourlyRequestLimit": 2, "dailyRequestLimit": 3, "monthlyRequestLimit": 1,
+            }, cookie)
+            calendar = json.loads(b)
+            quota_auth = {"Authorization": "Bearer " + calendar["key"]}
+            quota_path = "/api/keys/" + calendar["id"] + "/request-quotas"
+            call("GET", quota_path, 401)
+            call("GET", "/v1/models", 200, headers=quota_auth)
+            call("POST", "/v1/chat/completions", 200, payload, quota_auth)
+            for path in ["/api/v1/chat/completions", "/responses", "/systemone"]:
+                hd, b = call("POST", path, 429, payload, quota_auth)
+                assert json.loads(b)["windows"] == ["month"] and int(hd["Retry-After"]) > 0
+            _, b = call("GET", quota_path, 200, headers=cookie)
+            windows = json.loads(b)["windows"]
+            assert calendar["key"].encode() not in b and Provider.calls == 8
+            assert [windows[w]["used"] for w in ("hour", "day", "month")] == [1, 1, 1]
+            assert [windows[w]["remaining"] for w in ("hour", "day", "month")] == [1, 2, 0]
+            print("PASS: calendar limits enforced across rewrites; rejected calls leave all counters unchanged")
             print("PASS: open SSE consumes a single slot; EOF/truncation frees it; TPM rejects before dispatch")
             print("PASS: truncated upstream keeps funds on hold, without reporting them as actual usage")
             print("PASS: one reservation per metered HTTP call; SSE/JSON settlement, unsupported route and exhausted budget")

@@ -1,4 +1,5 @@
 // Public API barrel — all DB functions
+import { requestLimits, REQUEST_WINDOWS } from "@/shared/utils/requestWindows.js";
 import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
 import { getAdapter } from "./driver.js";
 import { stringifyJson, parseJson } from "./helpers/jsonCol.js";
@@ -80,7 +81,7 @@ export async function exportDb() {
     providerConnections: db.all(`SELECT * FROM providerConnections`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, provider: r.provider, authType: r.authType, name: r.name, email: r.email, priority: r.priority, isActive: r.isActive === 1, createdAt: r.createdAt, updatedAt: r.updatedAt })),
     providerNodes: db.all(`SELECT * FROM providerNodes`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, type: r.type, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt })),
     proxyPools: db.all(`SELECT * FROM proxyPools`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, isActive: r.isActive === 1, testStatus: r.testStatus, createdAt: r.createdAt, updatedAt: r.updatedAt })),
-    apiKeys: db.all(`SELECT * FROM apiKeys`).map((r) => ({ id: r.id, key: r.key, name: r.name, machineId: r.machineId, isActive: r.isActive === 1, createdAt: r.createdAt, budget: r.budget ? JSON.parse(r.budget) : null, rpmLimit: r.rpmLimit, expiresAt: r.expiresAt, access: keyAccessFromColumns(r.accessRestricted, r.accessAllow) })),
+    apiKeys: db.all(`SELECT * FROM apiKeys`).map((r) => ({ id: r.id, key: r.key, name: r.name, machineId: r.machineId, isActive: r.isActive === 1, createdAt: r.createdAt, budget: r.budget ? JSON.parse(r.budget) : null, ...requestLimits(r), requestCounters: Object.fromEntries(REQUEST_WINDOWS.map(w => [w.name, { bucket: r[w.bucket], used: r[w.used] }])), expiresAt: r.expiresAt, access: keyAccessFromColumns(r.accessRestricted, r.accessAllow) })),
     combos: db.all(`SELECT * FROM combos`).map((r) => ({ id: r.id, name: r.name, kind: r.kind, models: parseJson(r.models, []), createdAt: r.createdAt, updatedAt: r.updatedAt })),
     modelAliases: {},
     customModels: [],
@@ -158,9 +159,18 @@ export async function importDb(payload) {
       if (policy.error) throw new Error(policy.error);
       const cols = keyAccessToColumns(access);
       db.run(
-        `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, expiresAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, policy.value.rpmLimit ?? null, policy.value.expiresAt ?? null]
+        `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, policy.value.rpmLimit ?? null, policy.value.hourlyRequestLimit ?? null, policy.value.dailyRequestLimit ?? null, policy.value.monthlyRequestLimit ?? null, policy.value.expiresAt ?? null]
       );
+      if (k.requestCounters !== undefined) {
+        for (const w of REQUEST_WINDOWS) {
+          const counter = k.requestCounters?.[w.name];
+          if (!counter || !Number.isSafeInteger(counter.bucket) || counter.bucket < -1 ||
+              counter.bucket > w.at(253402300799999) || !Number.isSafeInteger(counter.used) || counter.used < 0 ||
+              (counter.bucket === -1 && counter.used !== 0)) throw new Error("Invalid request counter: " + w.name);
+          db.run(`UPDATE apiKeys SET ${w.bucket}=?, ${w.used}=? WHERE id=?`, [counter.bucket, counter.used, k.id]);
+        }
+      }
     }
     for (const c of payload.combos || []) {
       db.run(

@@ -5,6 +5,7 @@ import os from "node:os";
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
 import { admitKey } from "../../src/lib/db/repos/keyAdmission.js";
+import { requestQuotaSummary } from "../../src/shared/utils/requestWindows.js";
 import { validateKeyPolicy } from "../../src/shared/utils/keyPolicy.js";
 
 let repo, db, guard, create, update, dir;
@@ -59,8 +60,12 @@ it("enforces API-created policy before forwarding on different public routes, wi
   expect((await update(body({ expiresAt: null, rpmLimit: null }), { params: { id } })).status).toBe(200);
   expect((await guard(request(key))).status).toBe(200);
 });
-it("admits exactly seven of forty calls on four independent WAL connections; resets at next UTC minute", async () => {
-  const { key } = await repo.createApiKey("workers", "fixture", { rpmLimit: 7 });
+it.each([
+  ["minute","rpmLimit"], ["hour","hourlyRequestLimit"], ["day","dailyRequestLimit"], ["month","monthlyRequestLimit"],
+])("admits seven of forty parallel calls with the %s window binding", async (window, field) => {
+  const { key } = await repo.createApiKey("workers", "fixture", {
+    rpmLimit: 20, hourlyRequestLimit: 20, dailyRequestLimit: 20, monthlyRequestLimit: 20, [field]: 7,
+  });
   const workers = Array.from({ length: 4 }, () => new Worker(new URL("../fixtures/key-admission-worker.mjs", import.meta.url), {
     workerData: { file: path.join(dir, "db/data.sqlite"), key, now },
   }));
@@ -71,7 +76,48 @@ it("admits exactly seven of forty calls on four independent WAL connections; res
     const statuses = (await results).flat(2);
     expect(statuses.filter(s => s === 200)).toHaveLength(7);
     expect(statuses.filter(s => s === 429)).toHaveLength(33);
-    expect(admitKey(db, key, now + 59999)).toEqual({ status: 429, retryAfter: 1 });
-    expect(admitKey(db, key, now + 60000).status).toBe(200);
+    const summary = requestQuotaSummary(db.get("SELECT * FROM apiKeys WHERE key=?", [key]), now);
+    expect(Object.values(summary).map(w => w.used)).toEqual([7,7,7,7]);
+    const reset = Date.parse(summary[window].resetsAt);
+    expect(admitKey(db, key, reset-1)).toEqual({ status:429, windows:[window], retryAfter:1 });
+    expect(admitKey(db, key, reset).status).toBe(200);
   } finally { await Promise.all(workers.map(w => w.terminate())); }
+});
+
+it("uses the last reset when multiple limits bind; honors leap day and year rollover", async () => {
+  const { key } = await repo.createApiKey("calendar","fixture",{ hourlyRequestLimit:1, dailyRequestLimit:1, monthlyRequestLimit:1 });
+  const feb = Date.parse("2028-02-28T23:59:59.500Z");
+  expect(admitKey(db,key,feb).status).toBe(200);
+  expect(admitKey(db,key,feb)).toEqual({status:429, windows:["hour","day","month"], retryAfter:86401});
+  expect(admitKey(db,key,feb+500)).toEqual({status:429, windows:["month"], retryAfter:86400});
+  expect(admitKey(db,key,Date.parse("2028-03-01T00:00:00Z")).status).toBe(200);
+  const dec = Date.parse("2028-12-31T23:59:59Z");
+  expect(admitKey(db,key,dec).status).toBe(200);
+  expect(admitKey(db,key,dec).retryAfter).toBe(1);
+  expect(admitKey(db,key,dec+1000).status).toBe(200);
+  expect(admitKey(db,key,dec).status).toBe(429);
+});
+it("preserves counters on policy edits and backup round-trip; rejects malformed imports atomically", async () => {
+  const res = await create(body({name:"durable", monthlyRequestLimit:1}));
+  const {key,id} = await res.json();
+  expect(admitKey(db,key,now).status).toBe(200);
+  for (const patch of [{monthlyRequestLimit:2}, {dailyRequestLimit:5}]) {
+    expect((await update(body(patch),{params:{id}})).status).toBe(200);
+  }
+  expect(admitKey(db,key,now).status).toBe(200);
+  const dump = await repo.exportDb();
+  await repo.importDb(dump);
+  expect(admitKey(db,key,now).windows).toEqual(["month"]);
+  const bad = structuredClone(dump);
+  bad.apiKeys.find(k=>k.id===id).requestCounters.month.used = -1;
+  await expect(repo.importDb(bad)).rejects.toThrow("Invalid request counter");
+  expect(admitKey(db,key,now).windows).toEqual(["month"]);
+  expect((await update(body({monthlyRequestLimit:null}),{params:{id}})).status).toBe(200);
+  expect(admitKey(db,key,now).status).toBe(200);
+  expect(db.get("SELECT monthlyRequests FROM apiKeys WHERE id=?", [id]).monthlyRequests).toBe(2);
+});
+it("rejects invalid request limits at the management API", async () => {
+  for (const patch of [{hourlyRequestLimit:0}, {dailyRequestLimit:1.1}, {monthlyRequestLimit:"8"}]) {
+    expect((await create(body({name:"invalid", ...patch}))).status).toBe(400);
+  }
 });
