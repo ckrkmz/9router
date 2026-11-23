@@ -27,7 +27,7 @@ Canlıya yazma ve veri taşıma izni yoktur. Aşağıdaki prosedür bakım pence
 
 ## Test kapsamı
 
-Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 13 dosyada 175 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
+Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 13 dosyada 177 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
 
 npm audit --omit=dev, bu oturumda çözümlenen npm bağımlılık ağacında 0 bilinen bulgu bildirdi. Sonuç, GitHub danışmalarının uygulama sürümüne eşlenmesi veya kapsamlı güvenlik incelemesi değildir. Upstream varsayılanı lockfile izlemiyor; dağıtım için kilitli bağımlılıklar, Node 22 doğrulaması, tam regresyon ve geri dönüş provası bekliyor.
 
@@ -97,6 +97,6 @@ Bütçeli sohbet anahtarının tam `budget` nesnesine isteğe bağlı `tpmLimit`
 
 ## Panelde araç anahtarını koruma
 
-Claude Code, Codex, OpenCode, Copilot, DeepSeek TUI, Grok Build, Pi, Oh My Pi, Crush, Forge, Smelt ve CodeWhale için varsayılan seçim **Bu adres için kayıtlı anahtarı koru** olur. İlk kurulumda anahtar seçin. Model ayarını değiştirirken aynı hedef adresi ve boş seçimi kullanabilirsiniz. Hedef adresi değiştirirken yeni hedef için açıkça anahtar seçilmezse kayıt reddedilir. Bu davranış diğer özel araç kartlarına henüz taşınmadı.
+Cline, Kilo, Claude Code, Codex, OpenCode, Copilot, DeepSeek TUI, Grok Build, Pi, Oh My Pi, Crush, Forge, Smelt ve CodeWhale için varsayılan seçim **Bu adres için kayıtlı anahtarı koru** olur. İlk kurulumda anahtar seçin. Model ayarını değiştirirken aynı hedef adresi ve boş seçimi kullanabilirsiniz. Hedef adresi değiştirirken yeni hedef için açıkça anahtar seçilmezse kayıt reddedilir. Bu davranış diğer özel araç kartlarına henüz taşınmadı.
 
 Codex panel sıfırlaması yalnızca yönetilen TOML ayarlarını kaldırır; ayrı oturum dosyasına dokunmaz. Claude yapılandırmasında başka API anahtarı, özel kimlik başlıkları veya bir kimlik bilgisi sağlayıcısı varsa adresi değiştirmeden önce bu ayarları gözden geçirin.
