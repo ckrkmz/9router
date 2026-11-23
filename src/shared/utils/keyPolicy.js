@@ -1,9 +1,15 @@
+import { isKeyBudget } from "./keyBudget.js";
+
 // Missing fields preserve the current policy on update; null clears it.
 export function validateKeyPolicy(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { error: "Expected a JSON object" };
   }
   const value = {};
+  if (body.budget !== undefined) {
+    if (body.budget !== null && !isKeyBudget(body.budget)) return { error: "Invalid token/cost budget or model tariff" };
+    value.budget = body.budget;
+  }
   if (body.rpmLimit !== undefined) {
     const n = body.rpmLimit;
     if (n !== null && (!Number.isSafeInteger(n) || n < 1)) {

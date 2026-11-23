@@ -13,6 +13,7 @@ function rowToKey(row) {
     machineId: row.machineId,
     isActive: row.isActive === 1 || row.isActive === true,
     createdAt: row.createdAt,
+    budget: row.budget ? JSON.parse(row.budget) : null,
     rpmLimit: row.rpmLimit ?? null,
     expiresAt: row.expiresAt ?? null,
     access: keyAccessFromColumns(row.accessRestricted, row.accessAllow),
@@ -49,6 +50,7 @@ export async function createApiKey(name, machineId, policy = {}) {
     name,
     key: result.key,
     machineId,
+    budget: policy.budget ?? null,
     rpmLimit: policy.rpmLimit ?? null,
     expiresAt: policy.expiresAt ?? null,
     isActive: true,
@@ -57,8 +59,8 @@ export async function createApiKey(name, machineId, policy = {}) {
   };
   const cols = keyAccessToColumns(KEY_ACCESS_UNRESTRICTED);
   db.run(
-    `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, expiresAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [apiKey.id, apiKey.key, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.expiresAt]
+    `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, expiresAt, budget) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [apiKey.id, apiKey.key, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null]
   );
   return apiKey;
 }
@@ -72,8 +74,8 @@ export async function updateApiKey(id, data) {
     const merged = { ...rowToKey(row), ...data };
     const cols = keyAccessToColumns(merged.access);
     db.run(
-      `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, accessRestricted = ?, accessAllow = ?, rpmLimit = ?, expiresAt = ? WHERE id = ?`,
-      [merged.key, merged.name, merged.machineId, merged.isActive ? 1 : 0, cols.accessRestricted, cols.accessAllow, merged.rpmLimit, merged.expiresAt, id]
+      `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, accessRestricted = ?, accessAllow = ?, rpmLimit = ?, expiresAt = ?, budget = ? WHERE id = ?`,
+      [merged.key, merged.name, merged.machineId, merged.isActive ? 1 : 0, cols.accessRestricted, cols.accessAllow, merged.rpmLimit, merged.expiresAt, merged.budget ? JSON.stringify(merged.budget) : null, id]
     );
     result = rowToKey(db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]));
   });
@@ -93,6 +95,6 @@ export async function validateApiKey(key) {
   return row.isActive === 1 || row.isActive === true;
 }
 
-export async function admitApiKey(key) {
-  return admitKey(await getAdapter(), key);
+export async function admitApiKey(key, pathname) {
+  return admitKey(await getAdapter(), key, Date.now(), pathname);
 }

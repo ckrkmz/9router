@@ -3,7 +3,7 @@
 // pre-change safety backup in migrate.js: when the stored version is lower,
 // one lightweight DB backup is taken before applying schema changes. Forgetting
 // to bump only skips that backup — it does NOT break the additive auto-sync.
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const PRAGMA_SQL = `
 PRAGMA journal_mode = WAL;
@@ -87,12 +87,21 @@ export const TABLES = {
       // syncSchemaFromTables() on boot; existing rows read as unrestricted (0).
       accessRestricted: "INTEGER DEFAULT 0",
       accessAllow: "TEXT",
+      budget: "TEXT",
       rpmLimit: "INTEGER",
       rpmMinute: "INTEGER NOT NULL DEFAULT -1",
       rpmUsed: "INTEGER NOT NULL DEFAULT 0",
       expiresAt: "TEXT",
     },
     indexes: ["CREATE INDEX IF NOT EXISTS idx_ak_key ON apiKeys(key)"],
+  },
+  budgetReservations: {
+    columns: {
+      requestId: "TEXT PRIMARY KEY", keyId: "TEXT NOT NULL", createdAt: "TEXT NOT NULL",
+      state: "TEXT NOT NULL", policy: "TEXT NOT NULL", reservedTokens: "INTEGER NOT NULL",
+      reservedMicros: "INTEGER NOT NULL", inputTokens: "INTEGER", outputTokens: "INTEGER", actualMicros: "INTEGER",
+    },
+    indexes: ["CREATE INDEX IF NOT EXISTS idx_budget_key ON budgetReservations(keyId)"],
   },
   combos: {
     columns: {

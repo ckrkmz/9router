@@ -225,12 +225,21 @@ export async function proxy(request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  // This legacy rewrite has its own access rules. Do not promote it to a
+  // public path just to reject metered keys.
+  if (pathname === "/systemone" && request.method === "POST" && extractApiKey(request)) {
+    const { getApiKeyByKey } = await import("@/lib/db/repos/apiKeysRepo.js");
+    if ((await getApiKeyByKey(extractApiKey(request)))?.budget) {
+      return NextResponse.json({ error: "Budgeted keys require the chat completions endpoint" }, { status: 403 });
+    }
+  }
   if (isPublicLlmApi(pathname)) {
     const key = extractApiKey(request);
     if (key) {
       // One admission per inbound POST, before routing, retries or streaming.
       if (request.method === "POST") {
-        const { status, retryAfter } = await admitApiKey(key);
+        const { status, retryAfter } = await admitApiKey(key, pathname);
+        if (status === 403) return NextResponse.json({ error: "Budgeted keys require the chat completions endpoint" }, { status });
         if (status === 200) return NextResponse.next();
         if (status === 429) return NextResponse.json({ error: "API key request limit exceeded" },
           { status, headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" } });

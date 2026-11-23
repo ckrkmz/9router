@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import sqlite3
 import socket
 import subprocess
 import tempfile
@@ -24,7 +25,15 @@ class Provider(BaseHTTPRequestHandler):
 
     def do_POST(self):
         Provider.calls += 1
-        self.rfile.read(int(self.headers["Content-Length"]))
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if not body.get("stream"):
+            result = {"model": "fixture", "choices": [{"message": {"role": "assistant", "content": "ok"}}],
+                      "usage": {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(result).encode())
+            return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -32,6 +41,11 @@ class Provider(BaseHTTPRequestHandler):
             event = {"id": "fixture", "object": "chat.completion.chunk", "model": "fixture",
                      "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
             self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
+        if body["messages"][0]["content"] == "truncate-stream":
+            return
+        if body.get("stream_options", {}).get("include_usage"):
+            final = {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}}
+            self.wfile.write(("data: " + json.dumps(final) + "\n\n").encode())
         self.wfile.write(b"data: [DONE]\n\n")
 
 
@@ -90,6 +104,43 @@ def smoke():
             assert int(hd["Retry-After"]) > 0 and Provider.calls == 1
             call("PUT", "/api/keys/" + key["id"], 200, {"expiresAt": "2000-01-01T00:00:00Z"}, cookie)
             call("GET", "/v1/models", 401, headers=auth)
+            # Reserve 10 input + 5 output at 1 / 2 micro-USD per token. Two
+            # settled calls cost 7 each; only one upfront hold of 20 fits at a time.
+            budget = {"provider": node, "model": "fixture", "tokenLimit": 20, "costLimitMicros": 27,
+                      "inputTokenCeiling": 10, "inputRate": 1000000, "outputRate": 2000000,
+                      "tariffDate": "2026-11-23"}
+            _, b = call("POST", "/api/keys", 201, {"name": "metered", "budget": budget}, cookie)
+            metered = json.loads(b)
+            auth = {"Authorization": "Bearer " + metered["key"]}
+            call("POST", "/responses", 403, payload, auth)
+            msg = {**payload, "max_tokens": 5}
+            hd, stream = call("POST", "/v1/chat/completions", 200, msg, auth)
+            assert b"fixture-ok" in stream and hd.get("X-Request-Id")
+            _, answer = call("POST", "/v1/chat/completions", 200, {**msg, "stream": False}, auth)
+            assert json.loads(answer)["usage"]["total_tokens"] == 5
+            call("POST", "/v1/chat/completions", 429, msg, auth)
+            assert Provider.calls == 3
+            _, b = call("GET", "/api/keys/" + metered["id"] + "/budget", 200, headers=cookie)
+            balance = json.loads(b)
+            assert (balance["requests"], balance["holds"], balance["usedTokens"], balance["usedMicros"],
+                    balance["remainingTokens"], balance["remainingMicros"]) == (2, 0, 10, 14, 10, 13)
+            assert metered["key"].encode() not in b
+            with sqlite3.connect(f"file:{tmp}/data/db/data.sqlite?mode=ro", uri=True) as db:
+                assert db.execute("SELECT state, actualMicros FROM budgetReservations ORDER BY createdAt").fetchall() == [
+                    ("settled", 7), ("settled", 7)]
+            _, b = call("POST", "/api/keys", 201, {"name": "cut-stream", "budget": budget}, cookie)
+            cut_key = json.loads(b)
+            cut_auth = {"Authorization": "Bearer " + cut_key["key"]}
+            cut_msg = {**msg, "messages": [{"role": "user", "content": "truncate-stream"}]}
+            _, incomplete = call("POST", "/v1/chat/completions", 200, cut_msg, cut_auth)
+            assert b"[DONE]" not in incomplete
+            call("POST", "/v1/chat/completions", 429, msg, cut_auth)
+            _, b = call("GET", "/api/keys/" + cut_key["id"] + "/budget", 200, headers=cookie)
+            cut = json.loads(b)
+            assert (cut["usedTokens"], cut["holds"], cut["heldTokens"], cut["heldMicros"]) == (0, 1, 15, 20)
+            assert Provider.calls == 4
+            print("PASS: truncated upstream keeps funds on hold, without reporting them as actual usage")
+            print("PASS: one reservation per metered HTTP call; SSE/JSON settlement, unsupported route and exhausted budget")
             print("PASS: managed update/shutdown 409, streamed response, one provider call, RPM 429, expiry 401")
         finally:
             proc.terminate()

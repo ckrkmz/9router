@@ -1,0 +1,97 @@
+import { randomUUID } from "node:crypto";
+import { getAdapter } from "@/lib/db/driver.js";
+import { getApiKeyByKey } from "@/lib/db/repos/apiKeysRepo.js";
+import { reserveBudget, settleBudget, validBudgetUsage } from "@/lib/db/repos/budgetLedger.js";
+import { saveRequestUsage } from "@/lib/db/repos/usageRepo.js";
+import { getSettings } from "@/lib/localDb";
+import { getExecutor } from "open-sse/executors/index.js";
+import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
+import { getProviderCredentials, markAccountUnavailable, clearAccountError } from "../services/auth.js";
+import { extractClientApiKey, getKeyAccessContext, enforceKeyAccessResolved } from "../services/keyAccess.js";
+import { getModelInfo } from "../services/model.js";
+import { meteredStream } from "../services/budgetResponse.js";
+
+const fail = (status, error, headers = {}) => Response.json({ error }, { status, headers });
+const allowed = new Set(["model", "messages", "max_tokens", "stream", "stream_options", "temperature", "top_p"]);
+
+// Return null without consuming the body when the standard router owns it.
+export async function handleBudgetChat(request) {
+  const key = extractClientApiKey(request);
+  if (!key) return null;
+  const record = await getApiKeyByKey(key);
+  const policy = record?.budget;
+  if (!policy) return null;
+  let body;
+  try { body = await request.json(); } catch { return fail(400, "Invalid JSON"); }
+  if (!body || typeof body.model !== "string" || !body.model.includes("/") || Object.keys(body).some(k => !allowed.has(k)) ||
+      !Number.isSafeInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > 1e8 ||
+      (body.stream !== undefined && typeof body.stream !== "boolean") ||
+      !Array.isArray(body.messages) || !body.messages.length || body.messages.some(m =>
+        !m || !["user","assistant","system"].includes(m.role) || typeof m.content !== "string" ||
+        Object.keys(m).some(k => k !== "content" && k !== "role"))) {
+    return fail(400, "Budgeted chat requires text messages and an explicit positive max_tokens");
+  }
+  const { model, provider } = await getModelInfo(body.model);
+  if (model !== policy.model || provider !== policy.provider) return fail(403, "Model outside key budget");
+  const denied = await enforceKeyAccessResolved(await getKeyAccessContext(request), body.model, provider, model);
+  if (denied) return denied;
+  const creds = await getProviderCredentials(provider, new Set(), model);
+  if (!creds || creds.allRateLimited) return fail(503, "No available provider connection");
+  const opts = creds.providerSpecificData || {};
+  if (opts.apiType !== "chat" || !opts.baseUrl || !creds.apiKey || opts.vercelRelayUrl) return fail(422, "Unsupported budgeted transport");
+  const exec = getExecutor(provider);
+  const url = exec.buildUrl(model, !!body.stream, 0, creds);
+  const settings = await getSettings();
+  const headers = { ...exec.buildHeaders(creds, !!body.stream, url, model, body), ...settings.providerOverrides?.[provider]?.headers };
+  const outbound = { ...body, model };
+  if (body.stream) outbound.stream_options = { include_usage: true };
+  else delete outbound.stream_options;
+  const db = await getAdapter();
+  const requestId = randomUUID();
+  const status = reserveBudget(db, requestId, record.id, policy, body.max_tokens);
+  if (status !== 200) return fail(status, status === 429 ? "Insufficient remaining key budget" : "Cannot reserve key budget");
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(300000)]);
+  let finished = false;
+  function finish(usage) {
+    if (finished) return;
+    finished = true;
+    signal.removeEventListener("abort", onAbort);
+    if (settleBudget(db, requestId, usage) && validBudgetUsage(usage)) {
+      void saveRequestUsage({ provider, model, connectionId: creds.connectionId, apiKey: key,
+        tokens: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens }, endpoint: "/v1/chat/completions", status: "ok" });
+    }
+  }
+  const onAbort = () => finish(null);
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    const upstream = await proxyAwareFetch(url, { method: "POST", body: JSON.stringify(outbound),
+      headers, signal, singleAttempt: true, redirect: "error", cache: "no-store" },
+      { ...opts, proxyPoolId: opts.connectionProxyPoolId });
+    const responseHeaders = { "x-request-id": requestId, "cache-control": "no-store" };
+    if (!upstream.ok) {
+      finish(null);
+      const retry = upstream.headers.get("retry-after");
+      if (retry) responseHeaders["retry-after"] = retry;
+      await upstream.body?.cancel();
+      const resetAt = retry && (/^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry));
+      await markAccountUnavailable(creds.connectionId, upstream.status, "Metered provider request failed", provider, model, resetAt);
+      return fail(upstream.status, "Provider request failed", responseHeaders);
+    }
+    await clearAccountError(creds.connectionId, creds, model);
+    const type = upstream.headers.get("content-type") || "";
+    if (body.stream && upstream.body && type.startsWith("text/event-stream")) {
+      return new Response(meteredStream(upstream.body, finish), { headers: { ...responseHeaders, "content-type": "text/event-stream" } });
+    }
+    if (!body.stream && type.startsWith("application/json")) {
+      const json = await upstream.json();
+      finish(json.usage);
+      return Response.json(json, { headers: responseHeaders });
+    }
+    await upstream.body?.cancel();
+    finish(null);
+    return fail(502, "Unexpected provider response format", responseHeaders);
+  } catch {
+    finish(null);
+    return fail(502, "Provider request did not complete", { "x-request-id": requestId });
+  }
+}
