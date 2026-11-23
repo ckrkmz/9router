@@ -4,7 +4,9 @@ export async function register() {
     initConsoleLogCapture();
     if (!["phase-production-build", "phase-export", "phase-static"].includes(process.env.NEXT_PHASE)) {
       const { getAdapter } = await import("@/lib/db/driver");
+      const { startNotifications } = await import("@/lib/notifications/scheduler");
       await getAdapter(); // Run retention before serving, even when the gateway is idle.
+      startNotifications();
     }
 
     // Server-only: lets capabilities.js read the synced catalog without pulling

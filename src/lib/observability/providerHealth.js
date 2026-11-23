@@ -29,7 +29,7 @@ export function deriveConnectionState({ isActive, lastErrorCategory, lastSuccess
   rateLimitResetAt, locked, unavailable, tested }, now) {
   if (!isActive) return "disabled";
   const current = lastErrorCategory && (!lastSuccessAt || Date.parse(lastErrorAt) > Date.parse(lastSuccessAt));
-  if (current && lastErrorCategory === C.INVALID) return "needs_reauth";
+  if (tested === "needs_reauth" || (current && lastErrorCategory === C.INVALID)) return "needs_reauth";
   if (current && [C.RATE, C.QUOTA].includes(lastErrorCategory) &&
       (Date.parse(rateLimitResetAt) > now || locked || (!rateLimitResetAt && !lastSuccessAt))) return "rate_limited";
   if (unavailable) return "unavailable";
@@ -69,6 +69,19 @@ export async function providerHealth(now = Date.now()) {
     coalesce(sum(tokens),0) AS totalTokens FROM ranked GROUP BY connectionId`,
     [new Date(now - 86400000).toISOString(), new Date(now).toISOString()]);
   const byId = new Map(stats.map(({ connectionId, ...s }) => [connectionId, s]));
+  return connectionStates(db, now).map(({ data, ...item }) => {
+    const { state, lastErrorCategory } = item;
+    const percent = data.reportedQuotaPercent;
+    const quota = Number.isFinite(percent) && percent >= 0 && percent <= 100 &&
+      Date.parse(data.reportedQuotaUntil) > now ? { known: true, remainingPercentage: percent } :
+      state === "rate_limited" && lastErrorCategory === C.QUOTA ? { known: true, remaining: 0 } : { known: false };
+    // User-editable names may themselves be bearer credentials or email addresses.
+    return { ...item, name: `${item.provider} · ${item.id.slice(0, 8)}`, quota,
+      stats24h: byId.get(item.id) ?? { requests: 0, successRate: null, avgLatencyMs: null, p95LatencyMs: null, totalTokens: 0 } };
+  });
+}
+
+export function connectionStates(db, now) {
   return db.all("SELECT id,provider,isActive,data FROM providerConnections ORDER BY provider,priority,id").map(row => {
     const data = JSON.parse(row.data || "{}");
     const { lastErrorAt, lastErrorCategory, lastSuccessAt, rateLimitResetAt } = connectionObservation(data);
@@ -77,14 +90,6 @@ export async function providerHealth(now = Date.now()) {
       || Date.parse(data.rateLimitedUntil) > now;
     const state = deriveConnectionState({ isActive, lastSuccessAt, lastErrorAt, lastErrorCategory, rateLimitResetAt,
       locked, unavailable: Date.parse(data.unavailableUntil) > now, tested: data.testStatus }, now);
-    const percent = data.reportedQuotaPercent;
-    const quota = Number.isFinite(percent) && percent >= 0 && percent <= 100 &&
-      Date.parse(data.reportedQuotaUntil) > now ? { known: true, remainingPercentage: percent } :
-      state === "rate_limited" && lastErrorCategory === C.QUOTA ? { known: true, remaining: 0 } : { known: false };
-    // User-editable names may themselves be bearer credentials or email addresses.
-    return { id: row.id, provider: row.provider, name: `${row.provider} · ${row.id.slice(0, 8)}`,
-      isActive, state, lastSuccessAt, lastErrorAt, lastErrorCategory, rateLimitResetAt,
-      quota,
-      stats24h: byId.get(row.id) ?? { requests: 0, successRate: null, avgLatencyMs: null, p95LatencyMs: null, totalTokens: 0 } };
+    return { id: row.id, provider: row.provider, data, isActive, state, lastErrorAt, lastErrorCategory, lastSuccessAt, rateLimitResetAt };
   });
 }

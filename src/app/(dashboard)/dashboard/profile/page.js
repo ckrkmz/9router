@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Button, Toggle, Input } from "@/shared/components";
+import NotificationSettings from "./NotificationSettings";
 import LogSettings from "./LogSettings";
 import SessionSettings from "./SessionSettings";
 import Modal, { ConfirmModal } from "@/shared/components/Modal";
@@ -31,6 +32,7 @@ export default function ProfilePage() {
   const [langOpen, setLangOpen] = useState(false);
   const [shutdownOpen, setShutdownOpen] = useState(false);
   const [isShuttingDown, setIsShuttingDown] = useState(false);
+  const [adminSettingsLoaded, setAdminSettingsLoaded] = useState(false);
   const [settings, setSettings] = useState({ fallbackStrategy: "fill-first" });
   const [loading, setLoading] = useState(true);
   const [passwords, setPasswords] = useState({ current: "", new: "", confirm: "" });
@@ -91,7 +93,10 @@ export default function ProfilePage() {
 
   useEffect(() => {
     fetch("/api/settings")
-      .then((res) => res.json())
+      .then((res) => {
+        setAdminSettingsLoaded(res.ok);
+        return res.json();
+      })
       .then((data) => {
         setSettings(data);
         setOidcForm({
@@ -1628,6 +1633,7 @@ export default function ProfilePage() {
           </div>
         </Card>
 
+        {adminSettingsLoaded && <NotificationSettings />}
         {settings.canManageLogs === true && <LogSettings settings={settings} />}
 
         {/* Account actions */}

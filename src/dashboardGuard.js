@@ -60,7 +60,7 @@ const ALWAYS_PROTECTED = [
 
 // Exact normalized paths only. Keep in sync with docs/architecture/rbac.md.
 const VIEWER_READ_PATHS = new Set([
-  "/api/usage/chart", "/api/usage/stats", "/api/usage/providers", "/api/providers/summary",
+  "/api/notifications", "/api/usage/chart", "/api/usage/stats", "/api/usage/providers", "/api/providers/summary",
   "/api/models", "/api/combos",
 ]);
 

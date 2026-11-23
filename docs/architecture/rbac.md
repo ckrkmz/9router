@@ -13,6 +13,7 @@ Panel parolası ve geçerli makine CLI belirteci `admin` yetkisi verir. OIDC/SAM
 
 | Yol | İncelenen yanıt/sınır |
 | --- | --- |
+| `/api/notifications` | Sistem olayının türü, güvenli hedef etiketi, düzeyi, durumu, sayaç ve zamanlar görünür; kanal bilgisi veya serbest hata metni verilmez. Okundu durumu tüm panel için ortak olduğu için yalnız admin değiştirebilir. Kanal, eşik, test ve susturma uçları viewer’a kapalıdır. |
 | `/api/usage/chart` | `usageRepo.getChartData`: zaman etiketi, token sayısı, maliyet, istek sayısı. İstek gövdesi, endpoint URL'si veya anahtar yok. |
 | `/api/usage/stats` | Viewer'a yalnız istek, giriş/çıkış/önbellek token ve maliyet toplamları; alanlar sayı olarak seçilir. Admin ayrıntıları, serbest endpoint URL'leri ve hesap etiketleri verilmez. Rol bazlı yanıt önbelleğe alınmaz. |
 | `/api/usage/providers` | Kullanımda görülen sağlayıcıların kimlik ve görünen adları; istek ayrıntısı okunup iletilmez. |

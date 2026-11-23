@@ -3,7 +3,7 @@
 // pre-change safety backup in migrate.js: when the stored version is lower,
 // one lightweight DB backup is taken before applying schema changes. Forgetting
 // to bump only skips that backup — it does NOT break the additive auto-sync.
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export const PRAGMA_SQL = `
 PRAGMA journal_mode = WAL;
@@ -160,6 +160,32 @@ export const TABLES = {
       dateKey: "TEXT PRIMARY KEY",
       data: "TEXT NOT NULL",
     },
+  },
+  notifications: {
+    columns: {
+      id: "INTEGER PRIMARY KEY AUTOINCREMENT", type: "TEXT NOT NULL", target: "TEXT NOT NULL",
+      subject: "TEXT NOT NULL", label: "TEXT", severity: "TEXT NOT NULL", state: "TEXT NOT NULL", firstAt: "INTEGER NOT NULL",
+      lastAt: "INTEGER NOT NULL", count: "INTEGER NOT NULL DEFAULT 1", readAt: "INTEGER",
+    },
+    indexes: [
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_open ON notifications(type,subject) WHERE state='open'",
+      "CREATE INDEX IF NOT EXISTS idx_notification_recent ON notifications(lastAt DESC,id DESC)",
+    ],
+  },
+  notificationChannels: {
+    columns: { id: "TEXT PRIMARY KEY", kind: "TEXT NOT NULL", config: "TEXT NOT NULL", perMinute: "INTEGER NOT NULL" },
+  },
+  notificationMutes: {
+    columns: { id: "INTEGER PRIMARY KEY", type: "TEXT", target: "TEXT", untilAt: "INTEGER NOT NULL" },
+  },
+  notificationDeliveries: {
+    columns: { id: "INTEGER PRIMARY KEY", channel: "TEXT NOT NULL REFERENCES notificationChannels(id) ON DELETE CASCADE",
+      event: "TEXT NOT NULL", severity: "TEXT NOT NULL", state: "TEXT NOT NULL", target: "TEXT NOT NULL",
+      at: "INTEGER NOT NULL", attemptedAt: "INTEGER" },
+    indexes: ["CREATE INDEX IF NOT EXISTS idx_delivery_channel ON notificationDeliveries(channel,attemptedAt,id)"],
+  },
+  notificationOutages: {
+    columns: { target: "TEXT PRIMARY KEY", since: "INTEGER NOT NULL" },
   },
   auditLog: {
     columns: {

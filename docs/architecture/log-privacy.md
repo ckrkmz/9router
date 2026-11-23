@@ -8,6 +8,8 @@
 - `GET /api/audit-log?startDate=2026-11-01T00:00:00Z&endDate=2026-12-01T00:00:00Z&action=key.rotate&page=1&pageSize=25`: doğrulanmış admin, iki sınır dahil, yeniden eskiye, aynı zamanda id azalan. Sayfa boyu 1–100. `auditRetentionDays` varsayılan 180; Profil veya ayar PATCH'i üzerinden 1–3650 gün. JSON DB dışa aktarımı denetim geçmişini taşımaz; içe aktarım yerel geçmişi korur.
 - IP yalnız custom-server tarafından doğrulama damgasıyla aktarılan TCP eş adresidir. Yerel proxy arkasında proxy'nin adresi, damgasız Next.js çalıştırmasında NULL kaydedilir. X-Forwarded-For denetim IP'si olarak kullanılmaz.
 
+Konsol araması, düzey ve requestId filtresi mevcut maskeli akış üzerinde çalışır. Görünümü temizlemek sunucu tamponunu değiştirmez. Bildirimlerin kanal sırları denetim girişine veya konsola yazılmaz; [kapsam ve teslimat davranışı](notifications.md).
+
 ## Yerel doğrulama
 
 Geçici HOME/DATA_DIR, Node 24 ve sentetik kimliklerle 10 dosyada 174 hedefli test geçti. Ham SQLite satırlarında sır taraması; 24 saat sınırı, açılış ve boşta temizlik, kuyrukta kapatma/yenileme, admin/viewer JWT, CLI ve SSO aktörü, sahte forwarding başlığı, filtreleme, retention ve yazmayı reddeden audit trigger'ı kapsandı. Native SQLite ve sql.js eski şema testleri geçti.

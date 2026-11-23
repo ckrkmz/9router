@@ -108,6 +108,40 @@ describe("dashboard policy", () => {
     expect((await GET(req(path, "GET", admin))).status).toBe(400);
   });
 
+  it("serves only incident summaries to viewers and guards notification writes at the handler", async () => {
+    const path = "/api/notifications";
+    const api = await import("@/app/api/notifications/route");
+    const channels = await import("@/app/api/notifications/channels/route");
+    const mutes = await import("@/app/api/notifications/mutes/route");
+    const config = await import("@/app/api/notifications/settings/route");
+    const test = await import("@/app/api/notifications/channels/test/route");
+    for (const handler of [api.PATCH, channels.POST, channels.DELETE, mutes.POST, config.GET, test.POST])
+      expect((await handler(req(path))).status).toBe(403);
+    const write = (body, method = "POST") => new NextRequest("http://localhost" + path, {
+      method, headers: { cookie: "auth_token=" + admin, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const token = "101:telegram-test-credential-fixture";
+    const created = await channels.POST(write({ kind: "telegram", token, chatId: "12345", perMinute: 1 }));
+    expect(created.status).toBe(201);
+    const { id } = await created.json();
+    const listed = await config.GET(req(path, "GET", admin));
+    expect((await listed.json()).channels).toEqual([{ id, kind: "telegram", perMinute: 1 }]);
+    const fixture = await import("@/lib/notifications/store");
+    fixture.reconcile(driver, { keys: [], providers: [], healthy: false }, Date.now());
+    const res = await api.GET(req(path));
+    expect(res.status).toBe(200);
+    const inbox = await res.json();
+    expect(Object.keys(inbox).sort()).toEqual(["notifications", "unread"]);
+    expect(Object.keys(inbox.notifications[0]).sort()).toEqual(["id","type","target","label","severity","state","firstAt","lastAt","count","readAt"].sort());
+    expect(inbox.notifications[0].target).toBe("gateway");
+    expect((await api.PATCH(write({ id: inbox.notifications[0].id }, "PATCH"))).status).toBe(200);
+    expect((await (await api.GET(req(path))).json()).unread).toBe(0);
+    expect((await test.POST(write({ id: "missing" }))).status).toBe(404);
+    expect((await channels.DELETE(write({ id }, "DELETE"))).status).toBe(200);
+    const audit = driver.all("SELECT * FROM auditLog WHERE action LIKE 'notification.channel.%'");
+    expect(audit.map(e => e.action)).toEqual(["notification.channel.add","notification.channel.test","notification.channel.delete"]);
+    expect(JSON.stringify([audit,inbox])).not.toContain(token);
+  });
   it("rejects viewer at the health handler too", async () => {
     const { GET } = await import("@/app/api/providers/health/route");
     expect((await GET(req("/api/providers/health"))).status).toBe(403);
@@ -124,7 +158,7 @@ describe("dashboard policy", () => {
   });
 
   it.each(["/api/models", "/api/combos", "/api/usage/chart?period=24h", "/api/usage/providers",
-    "/api/usage/stats", "/api/providers/summary", "/api/keys?view=summary"])("allows viewer GET and HEAD only: %s", async path => {
+    "/api/notifications", "/api/usage/stats", "/api/providers/summary", "/api/keys?view=summary"])("allows viewer GET and HEAD only: %s", async path => {
     for (const method of ["GET", "HEAD"]) {
       const response = await gate(path, method);
       expect(response.status).toBe(200);
@@ -142,6 +176,7 @@ describe("dashboard policy", () => {
     "/api/cloud", "/api/cli-tools/cowork-settings", "/api/usage/request-details", "/api/usage/stream",
     "/api/usage/history", "/api/providers", "/api/providers/client", "/api/oauth/cursor/auto-import",
     "/api/auth/oidc/test", "/api/auth/saml/test", "/api/version/update", "/api/auth/sessions/revoke",
+    "/api/notifications/settings", "/api/notifications/channels", "/api/notifications/channels/test", "/api/notifications/mutes",
     "/api/providers/health", "/api/new-route"])("denies viewer for every method: %s", async path => {
     for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
       const response = await gate(path, method, viewer, { "x-9r-real-ip": "127.0.0.1", "x-9r-peer-token": "rbac-peer" });

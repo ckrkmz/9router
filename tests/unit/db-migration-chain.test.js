@@ -35,7 +35,7 @@ describe("Schema migrations", () => {
     const tables = db.all(`SELECT name FROM sqlite_master WHERE type='table'`).map(t => t.name);
     expect(tables).toEqual(expect.arrayContaining([
       "_meta", "settings", "providerConnections", "providerNodes",
-      "proxyPools", "apiKeys", "combos", "kv", "usageHistory", "usageDaily", "requestDetails", "auditLog",
+      "proxyPools", "apiKeys", "combos", "kv", "usageHistory", "usageDaily", "requestDetails", "auditLog", "notifications", "notificationChannels", "notificationMutes",
     ]));
   });
 
@@ -51,7 +51,7 @@ describe("Schema migrations", () => {
     (await import("@/lib/db/migrations/007-request-id.js")).default.up(upgraded);
     expect(upgraded.get("SELECT requestId,cost FROM usageHistory")).toMatchObject({ requestId: null, cost: 1.5 });
     expect(upgraded.all("PRAGMA index_info(idx_uh_request)").map(c => c.name)).toEqual(["requestId"]);
-    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("8");
+    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("9");
   });
 
   it("existing DB at older schemaVersion → re-applies pending migrations on restart", async () => {

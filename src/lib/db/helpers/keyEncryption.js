@@ -17,7 +17,9 @@ function readKey(file) {
 // Called inside the boot/migration transaction, before serving any requests.
 export function initializeEncryption(db) {
   const file = keyFile();
-  const encrypted = db.all("PRAGMA table_info(apiKeys)").some(c => c.name === "key_ciphertext")
+  const hasChannels = db.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='notificationChannels'")
+    && db.get("SELECT 1 FROM notificationChannels LIMIT 1");
+  const encrypted = hasChannels || db.all("PRAGMA table_info(apiKeys)").some(c => c.name === "key_ciphertext")
     && db.get("SELECT 1 FROM apiKeys WHERE key_ciphertext IS NOT NULL LIMIT 1");
   if (!encrypted && !fs.existsSync(file)) {
     const temp = file + "." + randomUUID();
@@ -47,24 +49,36 @@ const aad = (id, version) => Buffer.from(`9router:gateway-key:v1|${id}|${version
 export function encryptKey(db, id, version, key) {
   if (typeof key !== "string" || !key || key.includes("\0") || typeof id !== "string" || !id || id.includes("\0"))
     throw new Error("Invalid gateway key record");
+  return seal(db, aad(id, version), key);
+}
+
+function seal(db, context, key) {
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", existingKey(db), nonce);
-  cipher.setAAD(aad(id, version));
+  cipher.setAAD(context);
   const sealed = Buffer.concat([cipher.update(key, "utf8"), cipher.final(), cipher.getAuthTag()]);
   return `v1:${nonce.toString("base64")}:${sealed.toString("base64")}`;
 }
 
 export function decryptKey(db, row) {
+  return unseal(db, aad(row.id, row.key_version), row.key_ciphertext);
+}
+
+function unseal(db, context, ciphertext) {
   const kek = existingKey(db);
   try {
-    const parts = row.key_ciphertext.split(":");
+    const parts = ciphertext.split(":");
     if (parts.length !== 3 || parts[0] !== "v1") return null;
     const nonce = Buffer.from(parts[1], "base64"), sealed = Buffer.from(parts[2], "base64");
     if (nonce.length !== 12 || sealed.length <= 16 || nonce.toString("base64") !== parts[1] ||
         sealed.toString("base64") !== parts[2]) return null;
     const cipher = createDecipheriv("aes-256-gcm", kek, nonce);
-    cipher.setAAD(aad(row.id, row.key_version));
+    cipher.setAAD(context);
     cipher.setAuthTag(sealed.subarray(-16));
     return Buffer.concat([cipher.update(sealed.subarray(0, -16)), cipher.final()]).toString("utf8");
   } catch { return null; }
 }
+
+const channelAAD = (id, kind) => Buffer.from(`9router:notification-channel:v1|${id}|${kind}`);
+export const encryptChannel = (db, id, kind, config) => seal(db, channelAAD(id, kind), JSON.stringify(config));
+export const decryptChannel = (db, row) => JSON.parse(unseal(db, channelAAD(row.id, row.kind), row.config));

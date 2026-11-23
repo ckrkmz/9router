@@ -14,6 +14,23 @@ from contextlib import closing
 
 
 def backup(data, unit, package, parent):
+    try:
+        dest = _backup(data, unit, package, parent)
+    except Exception:
+        record_status(data, "failed")
+        raise
+    record_status(data, "ok")
+    return dest
+
+
+def record_status(data, status):
+    # Atomic replacement: readers never mistake a partial write for recovery.
+    with tempfile.NamedTemporaryFile(mode="w", dir=data, delete=False) as stream:
+        json.dump({"status": status}, stream)
+    os.replace(stream.name, data / "backup-status.json")
+
+
+def _backup(data, unit, package, parent):
     # mkdtemp is exclusive; partial backups never receive a completion marker.
     dest = Path(tempfile.mkdtemp(prefix="9router-", dir=parent))
     with closing(sqlite3.connect((data / "db/data.sqlite").resolve().as_uri() + "?mode=ro", uri=True)) as source:
@@ -24,6 +41,8 @@ def backup(data, unit, package, parent):
             columns = {r[1] for r in target.execute("PRAGMA table_info(apiKeys)")}
             needs_kek = "key_ciphertext" in columns and target.execute(
                 "SELECT 1 FROM apiKeys WHERE key_ciphertext IS NOT NULL LIMIT 1").fetchone()
+            if target.execute("SELECT 1 FROM sqlite_master WHERE name='notificationChannels'").fetchone():
+                needs_kek = needs_kek or target.execute("SELECT 1 FROM notificationChannels LIMIT 1").fetchone()
             expected = target.execute("SELECT value FROM _meta WHERE key='gatewayKekCheck'").fetchone() if needs_kek else None
     kek = data / "key-encryption-key"
     if needs_kek or kek.exists():

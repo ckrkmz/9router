@@ -86,7 +86,7 @@ function UsageContent() {
       )}
       {activeTab === "analytics" && (role === "admin" ? <Analytics /> : <CardSkeleton />)}
       {activeTab === "logs" && <RequestLogger />}
-      {activeTab === "details" && <RequestDetailsTab />}
+      {activeTab === "details" && <RequestDetailsTab key={searchParams.get("requestId")} requestId={searchParams.get("requestId")} />}
     </div>
   );
 }

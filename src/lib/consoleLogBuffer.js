@@ -80,7 +80,7 @@ export function initConsoleLogCapture() {
     state.originals[level] = console[level];
     console[level] = (...args) => {
       const safe = safeLine(args);
-      appendLine(safe);
+      appendLine(`[${level.toUpperCase()}] ${safe}`);
       state.originals[level](safe);
     };
   }
