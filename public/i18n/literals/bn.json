@@ -1,4 +1,13 @@
 {
+  "Account selection": "অ্যাকাউন্ট নির্বাচন",
+  "Use global strategy": "সাধারণ কৌশল ব্যবহার করুন",
+  "Fill first": "প্রথম অ্যাকাউন্ট আগে",
+  "Round robin": "পালাক্রমে",
+  "Fewest active requests": "সবচেয়ে কম সক্রিয় অনুরোধ",
+  "Weighted round robin": "ওজন অনুযায়ী পালাক্রমে",
+  "Connection weight": "সংযোগের ওজন",
+  "Requests per account": "অ্যাকাউন্ট প্রতি অনুরোধ",
+  "Could not save routing settings.": "রাউটিং সেটিংস সংরক্ষণ করা যায়নি।",
   "Cancel": "বাতিল করুন",
   "Delete": "মুছুন",
   "Edit": "সম্পাদনা করুন",

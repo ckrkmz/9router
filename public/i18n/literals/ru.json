@@ -1,4 +1,13 @@
 {
+  "Account selection": "Выбор аккаунта",
+  "Use global strategy": "Использовать общую стратегию",
+  "Fill first": "Сначала первый аккаунт",
+  "Round robin": "По очереди",
+  "Fewest active requests": "Меньше всего активных запросов",
+  "Weighted round robin": "Взвешенное чередование",
+  "Connection weight": "Вес подключения",
+  "Requests per account": "Запросов на аккаунт",
+  "Could not save routing settings.": "Не удалось сохранить настройки маршрутизации.",
   "Cancel": "Отменить",
   "Delete": "Удалить",
   "Edit": "Редактировать",

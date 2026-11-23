@@ -1,3 +1,4 @@
+import { ACCOUNT_STRATEGIES } from "@/shared/constants/accountRouting";
 import { normalizeRoleList } from "@/lib/auth/dashboardRoles";
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
@@ -84,7 +85,15 @@ export async function PATCH(request) {
       }
     }
 
-    const settings = await updateSettings(body);
+    const { providerRouting, ...updates } = body;
+    if (providerRouting !== undefined && (!providerRouting || typeof providerRouting.provider !== "string" ||
+        !/^[a-z0-9][a-z0-9._-]*$/i.test(providerRouting.provider) ||
+        Object.hasOwn(Object.prototype, providerRouting.provider) ||
+        !(providerRouting.strategy === "" || Object.hasOwn(ACCOUNT_STRATEGIES, providerRouting.strategy)) ||
+        (providerRouting.strategy === "round-robin" && !(Number.isSafeInteger(providerRouting.stickyLimit) && providerRouting.stickyLimit > 0)))) {
+      return NextResponse.json({ error: "Invalid provider routing settings" }, { status: 400 });
+    }
+    const settings = await updateSettings(updates, { providerRouting });
 
     // Apply outbound proxy settings immediately (no restart required)
     if (

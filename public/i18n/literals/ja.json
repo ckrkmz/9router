@@ -1,4 +1,13 @@
 {
+  "Account selection": "アカウントの選択",
+  "Use global strategy": "全体の設定を使用",
+  "Fill first": "先頭のアカウントを優先",
+  "Round robin": "ラウンドロビン",
+  "Fewest active requests": "処理中のリクエストが最少",
+  "Weighted round robin": "重み付きラウンドロビン",
+  "Connection weight": "接続の重み",
+  "Requests per account": "アカウントごとのリクエスト数",
+  "Could not save routing settings.": "ルーティング設定を保存できませんでした。",
   "Cancel": "キャンセル",
   "Delete": "削除",
   "Edit": "編集",

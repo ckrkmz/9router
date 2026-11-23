@@ -37,6 +37,23 @@ export function deriveConnectionState({ isActive, lastErrorCategory, lastSuccess
   return lastSuccessAt || tested === "active" ? "healthy" : "unknown";
 }
 
+function connectionObservation(data) {
+  const legacyAt = iso(data.lastErrorAt), observedAt = iso(data.observedErrorAt);
+  const legacy = legacyAt && (!observedAt || legacyAt > observedAt) && data.lastError;
+  const lastErrorAt = legacy ? legacyAt : observedAt ?? legacyAt;
+  const lastErrorCategory = legacy ? classifyInferenceError({ status: Number(data.errorCode), body: data.lastError }).category :
+    categories.has(data.lastErrorCategory) ? data.lastErrorCategory : null;
+  const lastSuccessAt = iso(data.lastSuccessAt);
+  const rateLimitResetAt = legacy ? null : iso(data.reportedResetAt);
+  return { lastErrorAt, lastErrorCategory, lastSuccessAt, rateLimitResetAt };
+}
+
+export function needsReauth(connection) {
+  return connection.testStatus === "needs_reauth" || deriveConnectionState({
+    ...connectionObservation(connection), isActive: true,
+  }, Date.now()) === "needs_reauth";
+}
+
 export async function providerHealth(now = Date.now()) {
   const db = await getAdapter();
   // Rank only measured latencies. Legacy NULL samples count as requests, never as 0 ms.
@@ -54,13 +71,7 @@ export async function providerHealth(now = Date.now()) {
   const byId = new Map(stats.map(({ connectionId, ...s }) => [connectionId, s]));
   return db.all("SELECT id,provider,isActive,data FROM providerConnections ORDER BY provider,priority,id").map(row => {
     const data = JSON.parse(row.data || "{}");
-    const legacyAt = iso(data.lastErrorAt), observedAt = iso(data.observedErrorAt);
-    const legacy = legacyAt && (!observedAt || legacyAt > observedAt) && data.lastError;
-    const lastErrorAt = legacy ? legacyAt : observedAt ?? legacyAt;
-    const lastErrorCategory = legacy ? classifyInferenceError({ status: Number(data.errorCode), body: data.lastError }).category :
-      categories.has(data.lastErrorCategory) ? data.lastErrorCategory : null;
-    const lastSuccessAt = iso(data.lastSuccessAt);
-    const rateLimitResetAt = legacy ? null : iso(data.reportedResetAt);
+    const { lastErrorAt, lastErrorCategory, lastSuccessAt, rateLimitResetAt } = connectionObservation(data);
     const isActive = !!row.isActive;
     const locked = Object.keys(data).some(k => k.startsWith("modelLock_") && Date.parse(data[k]) > now)
       || Date.parse(data.rateLimitedUntil) > now;

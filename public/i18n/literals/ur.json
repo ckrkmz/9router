@@ -1,4 +1,13 @@
 {
+  "Account selection": "اکاؤنٹ کا انتخاب",
+  "Use global strategy": "عمومی حکمت عملی استعمال کریں",
+  "Fill first": "پہلے اکاؤنٹ کو ترجیح دیں",
+  "Round robin": "باری باری",
+  "Fewest active requests": "سب سے کم فعال درخواستیں",
+  "Weighted round robin": "وزن کے مطابق باری باری",
+  "Connection weight": "کنکشن کا وزن",
+  "Requests per account": "فی اکاؤنٹ درخواستیں",
+  "Could not save routing settings.": "روٹنگ کی ترتیبات محفوظ نہیں ہو سکیں۔",
   "Cancel": "منسوخ کریں",
   "Delete": "حذف کریں",
   "Edit": "ترمیم کریں",

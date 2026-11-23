@@ -1,4 +1,13 @@
 {
+  "Account selection": "Sélection du compte",
+  "Use global strategy": "Utiliser la stratégie globale",
+  "Fill first": "Privilégier le premier compte",
+  "Round robin": "À tour de rôle",
+  "Fewest active requests": "Le moins de requêtes actives",
+  "Weighted round robin": "Rotation pondérée",
+  "Connection weight": "Poids de la connexion",
+  "Requests per account": "Requêtes par compte",
+  "Could not save routing settings.": "Impossible d’enregistrer les paramètres de routage.",
   "Cancel": "Annuler",
   "Delete": "Supprimer",
   "Edit": "Modifier",

@@ -1,4 +1,13 @@
 {
+  "Account selection": "Fiókválasztás",
+  "Use global strategy": "Globális stratégia használata",
+  "Fill first": "Első fiók előnyben",
+  "Round robin": "Körkörös",
+  "Fewest active requests": "Legkevesebb aktív kérés",
+  "Weighted round robin": "Súlyozott körkörös",
+  "Connection weight": "Kapcsolat súlya",
+  "Requests per account": "Kérések fiókonként",
+  "Could not save routing settings.": "Az útválasztási beállítások mentése sikertelen.",
   "Cancel": "Mégse",
   "Delete": "Törlés",
   "Edit": "Szerkesztés",

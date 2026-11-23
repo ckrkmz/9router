@@ -74,7 +74,27 @@ export function stripContinuityFields(body) {
   return body;
 }
 
-export async function handleChatCore({ onAttempt, bindCallback, onStreamError, body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, reaAllowEnabled, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides }) {
+export async function handleChatCore(options) {
+  const { modelInfo: { provider, model }, connectionId } = options;
+  let pending = false;
+  const start = () => {
+    pending = true;
+    trackPendingRequest(model, provider, connectionId, true);
+  };
+  const finish = (error = false) => {
+    if (!pending) return;
+    pending = false;
+    trackPendingRequest(model, provider, connectionId, false, error);
+  };
+  try {
+    return await dispatchChatCore(start, finish, options);
+  } catch (error) {
+    finish(true);
+    throw error;
+  }
+}
+
+async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCallback, onStreamError, body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, reaAllowEnabled, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides }) {
   const { provider, model } = modelInfo;
   const requestStartTime = Date.now();
   // Stable per-session color so all lines of one CLI conversation share a tag
@@ -229,7 +249,6 @@ export async function handleChatCore({ onAttempt, bindCallback, onStreamError, b
   } else {
     translatedBody = translateRequest(sourceFormat, targetFormat, upstreamModel, body, stream, credentials, provider, reqLogger, stripList, connectionId, clientTool);
     if (!translatedBody) {
-      trackPendingRequest(model, provider, connectionId, false, true);
       return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Failed to translate request for ${sourceFormat} → ${targetFormat}`);
     }
     toolNameMap = translatedBody._toolNameMap;
@@ -353,19 +372,18 @@ export async function handleChatCore({ onAttempt, bindCallback, onStreamError, b
   if (passthrough && clientTool === "claude") anchorClaudeCache(translatedBody);
 
   const executor = getExecutor(provider);
-  trackPendingRequest(model, provider, connectionId, true);
+  startPending();
   appendRequestLog({ model, provider, connectionId, status: "PENDING" }).catch(() => { });
 
   const msgCount = translatedBody.messages?.length || translatedBody.input?.length || translatedBody.contents?.length || translatedBody.request?.contents?.length || 0;
   log?.debug?.("REQUEST", `${provider.toUpperCase()} | ${model} | ${msgCount} msgs`);
 
   const streamController = createStreamController({
+    onSettled: finishPending,
     onDisconnect: (reason) => {
-      trackPendingRequest(model, provider, connectionId, false);
       if (onDisconnect) onDisconnect(reason);
     },
     onError: error => {
-      trackPendingRequest(model, provider, connectionId, false);
       onStreamError?.(error);
     },
     log, provider, model, reqTag
@@ -439,7 +457,7 @@ export async function handleChatCore({ onAttempt, bindCallback, onStreamError, b
     }
     reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
   } catch (error) {
-    trackPendingRequest(model, provider, connectionId, false, true);
+    finishPending(true);
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
       provider, model, connectionId,
@@ -521,9 +539,9 @@ export async function handleChatCore({ onAttempt, bindCallback, onStreamError, b
 
   // Provider returned error
   if (!providerResponse.ok) {
-    trackPendingRequest(model, provider, connectionId, false, true);
+    finishPending(true);
     let failure;
-    const { statusCode, message, resetsAtMs } = await parseUpstreamError(providerResponse, executor, label => { failure = label; });
+    const { statusCode, message, resetsAtMs, accountWide, headerReset } = await parseUpstreamError(providerResponse, executor, label => { failure = label; });
     if (refreshFailure && failure?.category !== ERROR_CATEGORY.INVALID) failure = refreshFailure;
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
@@ -543,12 +561,12 @@ export async function handleChatCore({ onAttempt, bindCallback, onStreamError, b
       log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${model} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
     }
     reqLogger.logError(new Error(message), finalBody || translatedBody);
-    return { ...createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers)), failure };
+    return { ...createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers)), accountWide, headerReset, failure };
   }
 
   const sharedCtx = { provider, model, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log };
   const appendLog = (extra) => appendRequestLog({ model, provider, connectionId, ...extra }).catch(() => { });
-  const trackDone = () => trackPendingRequest(model, provider, connectionId, false);
+  const trackDone = finishPending;
 
   // Provider forced streaming but client wants JSON. The Responses wire always
   // streams upstream (openaiToOpenAIResponsesRequest pins stream:true), so a

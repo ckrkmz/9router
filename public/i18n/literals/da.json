@@ -1,4 +1,13 @@
 {
+  "Account selection": "Kontovalg",
+  "Use global strategy": "Brug global strategi",
+  "Fill first": "Brug første konto først",
+  "Round robin": "På skift",
+  "Fewest active requests": "Færrest aktive anmodninger",
+  "Weighted round robin": "Vægtet skift",
+  "Connection weight": "Forbindelsens vægt",
+  "Requests per account": "Anmodninger pr. konto",
+  "Could not save routing settings.": "Kunne ikke gemme routingindstillinger.",
   "Cancel": "Annuller",
   "Delete": "Slet",
   "Edit": "Rediger",

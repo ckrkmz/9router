@@ -1,3 +1,4 @@
+import { validWeight } from "@/shared/constants/accountRouting";
 import { NextResponse } from "next/server";
 import {
   getProviderConnectionById,
@@ -82,6 +83,9 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
+    if (body.weight !== undefined && !validWeight(body.weight)) {
+      return NextResponse.json({ error: "Weight must be an integer from 1 to 100" }, { status: 400 });
+    }
     const {
       name,
       priority,
@@ -112,6 +116,7 @@ export async function PUT(request, { params }) {
 
     const updateData = {};
     if (name !== undefined) updateData.name = name;
+    if (body.weight !== undefined) updateData.weight = body.weight;
     if (priority !== undefined) updateData.priority = priority;
     if (globalPriority !== undefined) updateData.globalPriority = globalPriority;
     if (defaultModel !== undefined) updateData.defaultModel = defaultModel;

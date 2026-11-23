@@ -1,4 +1,13 @@
 {
+  "Account selection": "Hesap seçimi",
+  "Use global strategy": "Genel stratejiyi kullan",
+  "Fill first": "Öncelikli hesabı kullan",
+  "Round robin": "Sırayla kullan",
+  "Fewest active requests": "En az etkin isteği olan hesap",
+  "Weighted round robin": "Ağırlıklı sırayla kullan",
+  "Connection weight": "Bağlantı ağırlığı",
+  "Requests per account": "Hesap başına istek",
+  "Could not save routing settings.": "Yönlendirme ayarları kaydedilemedi.",
   "Read-only access": "Salt okunur erişim",
   "Dashboard access": "Panel erişimi",
   "Other SSO users have read-only access. Separate entries with commas.": "Diğer SSO kullanıcıları yalnızca okuyabilir. Değerleri virgülle ayırın.",

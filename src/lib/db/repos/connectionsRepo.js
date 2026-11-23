@@ -3,7 +3,7 @@ import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 
 const OPTIONAL_FIELDS = [
-  "displayName", "email", "globalPriority", "defaultModel",
+  "weight", "displayName", "email", "globalPriority", "defaultModel",
   "accessToken", "refreshToken", "expiresAt", "tokenType",
   "scope", "projectId", "apiKey", "testStatus",
   "lastTested", "lastError", "lastErrorAt", "rateLimitedUntil", "expiresIn", "errorCode",
@@ -18,6 +18,7 @@ function resetHealthStateOnActivation(existing, patch) {
   const normalized = {
     ...patch,
     testStatus: "active",
+    ...(existing.lastErrorCategory === "auth_invalid" && { lastErrorCategory: null, observedErrorAt: null }),
     lastError: Object.hasOwn(patch, "lastError") ? patch.lastError : null,
     lastErrorAt: Object.hasOwn(patch, "lastErrorAt") ? patch.lastErrorAt : null,
     errorCode: null,
@@ -260,15 +261,23 @@ export async function createProviderConnection(data) {
 }
 
 // Critical: OAuth refresh token race — atomic merge inside transaction
-export async function updateProviderConnection(id, data) {
+export async function updateProviderConnection(id, data, { ifUnchangedSince } = {}) {
   const db = await getAdapter();
   let result;
   db.transaction(() => {
     const row = db.get(`SELECT * FROM providerConnections WHERE id = ?`, [id]);
     if (!row) { result = null; return; }
     const existing = rowToConn(row);
+    if (ifUnchangedSince && (existing.lastErrorAt !== ifUnchangedSince.lastErrorAt ||
+        existing.observedErrorAt !== ifUnchangedSince.observedErrorAt ||
+        Object.keys(existing).some(k => k.startsWith(MODEL_LOCK_PREFIX) && existing[k] !== ifUnchangedSince[k]))) return;
     const normalized = resetHealthStateOnActivation(existing, data);
     const merged = { ...existing, ...normalized, updatedAt: new Date().toISOString() };
+    if (data.testStatus === "unavailable") {
+      for (const key of Object.keys(data)) {
+        if (key.startsWith(MODEL_LOCK_PREFIX) && Date.parse(existing[key]) > Date.parse(data[key])) merged[key] = existing[key];
+      }
+    }
     upsert(db, merged);
     if (data.priority !== undefined) reorderInTx(db, existing.provider);
     result = merged;
@@ -304,7 +313,7 @@ export async function reorderProviderConnections(providerId) {
 export async function cleanupProviderConnections() {
   const db = await getAdapter();
   const fieldsToCheck = [
-    "displayName", "email", "globalPriority", "defaultModel",
+    "weight", "displayName", "email", "globalPriority", "defaultModel",
     "accessToken", "refreshToken", "expiresAt", "tokenType",
     "scope", "projectId", "apiKey", "testStatus",
     "lastTested", "lastError", "lastErrorAt", "rateLimitedUntil", "expiresIn",

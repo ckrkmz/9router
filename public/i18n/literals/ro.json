@@ -1,4 +1,13 @@
 {
+  "Account selection": "Selectarea contului",
+  "Use global strategy": "Folosește strategia globală",
+  "Fill first": "Preferă primul cont",
+  "Round robin": "Prin rotație",
+  "Fewest active requests": "Cele mai puține cereri active",
+  "Weighted round robin": "Rotație ponderată",
+  "Connection weight": "Ponderea conexiunii",
+  "Requests per account": "Cereri pe cont",
+  "Could not save routing settings.": "Setările de rutare nu au putut fi salvate.",
   "Cancel": "Anulare",
   "Delete": "Ștergere",
   "Edit": "Editare",

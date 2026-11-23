@@ -1,4 +1,13 @@
 {
+  "Account selection": "खाता चयन",
+  "Use global strategy": "वैश्विक रणनीति का उपयोग करें",
+  "Fill first": "पहले खाते को प्राथमिकता",
+  "Round robin": "बारी-बारी से",
+  "Fewest active requests": "सबसे कम सक्रिय अनुरोध",
+  "Weighted round robin": "भार के अनुसार बारी-बारी से",
+  "Connection weight": "कनेक्शन का भार",
+  "Requests per account": "प्रति खाता अनुरोध",
+  "Could not save routing settings.": "रूटिंग सेटिंग सहेजी नहीं जा सकीं।",
   "Cancel": "रद्द करें",
   "Delete": "हटाएं",
   "Edit": "संपादित करें",

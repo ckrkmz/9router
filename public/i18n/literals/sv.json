@@ -1,4 +1,13 @@
 {
+  "Account selection": "Kontoval",
+  "Use global strategy": "Använd global strategi",
+  "Fill first": "Prioritera första kontot",
+  "Round robin": "I turordning",
+  "Fewest active requests": "Minst antal aktiva förfrågningar",
+  "Weighted round robin": "Viktad turordning",
+  "Connection weight": "Anslutningens vikt",
+  "Requests per account": "Förfrågningar per konto",
+  "Could not save routing settings.": "Det gick inte att spara routningsinställningarna.",
   "Cancel": "Avbryt",
   "Delete": "Ta bort",
   "Edit": "Redigera",

@@ -1,4 +1,13 @@
 {
+  "Account selection": "اختيار الحساب",
+  "Use global strategy": "استخدام الاستراتيجية العامة",
+  "Fill first": "استخدام الأول أولاً",
+  "Round robin": "بالتناوب",
+  "Fewest active requests": "أقل عدد من الطلبات النشطة",
+  "Weighted round robin": "تناوب موزون",
+  "Connection weight": "وزن الاتصال",
+  "Requests per account": "الطلبات لكل حساب",
+  "Could not save routing settings.": "تعذر حفظ إعدادات التوجيه.",
   "Cancel": "إلغاء",
   "Delete": "حذف",
   "Edit": "تحرير",

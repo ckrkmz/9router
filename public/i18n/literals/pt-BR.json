@@ -1,4 +1,13 @@
 {
+  "Account selection": "Seleção de conta",
+  "Use global strategy": "Usar estratégia global",
+  "Fill first": "Priorizar a primeira conta",
+  "Round robin": "Alternância",
+  "Fewest active requests": "Menos solicitações ativas",
+  "Weighted round robin": "Alternância ponderada",
+  "Connection weight": "Peso da conexão",
+  "Requests per account": "Solicitações por conta",
+  "Could not save routing settings.": "Não foi possível salvar as configurações de roteamento.",
   "(Caveman)": "(Caveman)",
   "(Headroom)": "(Headroom)",
   "(PXPIPE)": "(PXPIPE)",

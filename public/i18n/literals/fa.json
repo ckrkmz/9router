@@ -1,4 +1,13 @@
 {
+  "Account selection": "انتخاب حساب",
+  "Use global strategy": "استفاده از راهبرد سراسری",
+  "Fill first": "اولویت با حساب اول",
+  "Round robin": "نوبتی",
+  "Fewest active requests": "کمترین درخواست فعال",
+  "Weighted round robin": "نوبتی وزن‌دار",
+  "Connection weight": "وزن اتصال",
+  "Requests per account": "درخواست به ازای هر حساب",
+  "Could not save routing settings.": "تنظیمات مسیریابی ذخیره نشد.",
   "($/1M tokens). Example: An input rate of 2.50 means $2.50 per 1,000,000 input tokens.": "($/۱ میلیون توکن). مثال: نرخ ورودی ۲.۵۰ به معنای ۲.۵۰ دلار به ازای هر ۱٬۰۰۰٬۰۰۰ توکن ورودی است.",
   "($/1M tokens). Example: Input rate of 2.50 means $2.50 per 1,000,000 input tokens.": "($/۱ میلیون توکن). مثال: نرخ ورودی ۲.۵۰ به معنای ۲.۵۰ دلار به ازای هر ۱٬۰۰۰٬۰۰۰ توکن ورودی است.",
   "(Caveman)": "(Caveman)",

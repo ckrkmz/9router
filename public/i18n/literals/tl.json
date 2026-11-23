@@ -1,4 +1,13 @@
 {
+  "Account selection": "Pagpili ng account",
+  "Use global strategy": "Gamitin ang pangkalahatang diskarte",
+  "Fill first": "Unahin ang unang account",
+  "Round robin": "Salitan",
+  "Fewest active requests": "Pinakakaunting aktibong kahilingan",
+  "Weighted round robin": "Salitan ayon sa timbang",
+  "Connection weight": "Timbang ng koneksyon",
+  "Requests per account": "Mga kahilingan bawat account",
+  "Could not save routing settings.": "Hindi na-save ang mga setting ng pagruruta.",
   "Cancel": "Kanselahin",
   "Delete": "Tanggalin",
   "Edit": "Baguhin",

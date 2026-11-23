@@ -1,4 +1,13 @@
 {
+  "Account selection": "계정 선택",
+  "Use global strategy": "전역 전략 사용",
+  "Fill first": "첫 계정 우선",
+  "Round robin": "순환 방식",
+  "Fewest active requests": "진행 중인 요청이 가장 적은 계정",
+  "Weighted round robin": "가중 순환 방식",
+  "Connection weight": "연결 가중치",
+  "Requests per account": "계정당 요청 수",
+  "Could not save routing settings.": "라우팅 설정을 저장하지 못했습니다.",
   "Cancel": "취소",
   "Delete": "삭제",
   "Edit": "편집",

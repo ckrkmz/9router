@@ -1,4 +1,13 @@
 {
+  "Account selection": "Tilin valinta",
+  "Use global strategy": "Käytä yleistä strategiaa",
+  "Fill first": "Suosi ensimmäistä tiliä",
+  "Round robin": "Vuorotellen",
+  "Fewest active requests": "Vähiten aktiivisia pyyntöjä",
+  "Weighted round robin": "Painotettu vuorottelu",
+  "Connection weight": "Yhteyden paino",
+  "Requests per account": "Pyyntöjä tiliä kohden",
+  "Could not save routing settings.": "Reititysasetusten tallennus epäonnistui.",
   "Cancel": "Peruuta",
   "Delete": "Poista",
   "Edit": "Muokkaa",

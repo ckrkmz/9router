@@ -117,13 +117,25 @@ export async function getSettings() {
 }
 
 // Atomic read-merge-write inside transaction (prevents losing concurrent updates)
-export async function updateSettings(updates, { revokeSessions = false } = {}) {
+export async function updateSettings(updates, { revokeSessions = false, providerRouting } = {}) {
   const db = await getAdapter();
   let next;
   db.transaction(function () {
     const row = db.get(`SELECT data FROM settings WHERE id = 1`);
     const current = row ? parseJson(row.data, {}) : {};
     next = { ...current, ...updates, sessionEpoch: current.sessionEpoch ?? 0 };
+    if (providerRouting) {
+      const { provider, strategy, stickyLimit } = providerRouting;
+      const strategies = { ...current.providerStrategies };
+      const override = { ...strategies[provider] };
+      delete override.fallbackStrategy;
+      delete override.stickyRoundRobinLimit;
+      if (strategy) override.fallbackStrategy = strategy;
+      if (strategy === "round-robin") override.stickyRoundRobinLimit = stickyLimit;
+      if (Object.keys(override).length) strategies[provider] = override;
+      else delete strategies[provider];
+      next.providerStrategies = strategies;
+    }
     if (revokeSessions || Object.hasOwn(updates, "password")) next.sessionEpoch = nextSessionEpoch(current);
     db.run(
       `INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,

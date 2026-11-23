@@ -1,4 +1,13 @@
 {
+  "Account selection": "Вибір облікового запису",
+  "Use global strategy": "Використовувати загальну стратегію",
+  "Fill first": "Спочатку перший запис",
+  "Round robin": "По черзі",
+  "Fewest active requests": "Найменше активних запитів",
+  "Weighted round robin": "Зважене чергування",
+  "Connection weight": "Вага з’єднання",
+  "Requests per account": "Запитів на обліковий запис",
+  "Could not save routing settings.": "Не вдалося зберегти налаштування маршрутизації.",
   "Cancel": "Скасувати",
   "Delete": "Видалити",
   "Edit": "Редагувати",

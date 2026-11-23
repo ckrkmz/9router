@@ -1,4 +1,13 @@
 {
+  "Account selection": "Accountselectie",
+  "Use global strategy": "Algemene strategie gebruiken",
+  "Fill first": "Eerste account eerst",
+  "Round robin": "Om beurten",
+  "Fewest active requests": "Minste actieve verzoeken",
+  "Weighted round robin": "Gewogen beurtverdeling",
+  "Connection weight": "Verbindingsgewicht",
+  "Requests per account": "Verzoeken per account",
+  "Could not save routing settings.": "Routeringsinstellingen konden niet worden opgeslagen.",
   "Cancel": "Annuleren",
   "Delete": "Verwijderen",
   "Edit": "Bewerken",

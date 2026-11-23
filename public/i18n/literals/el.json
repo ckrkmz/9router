@@ -1,4 +1,13 @@
 {
+  "Account selection": "Επιλογή λογαριασμού",
+  "Use global strategy": "Χρήση καθολικής στρατηγικής",
+  "Fill first": "Προτεραιότητα στον πρώτο",
+  "Round robin": "Εκ περιτροπής",
+  "Fewest active requests": "Λιγότερα ενεργά αιτήματα",
+  "Weighted round robin": "Σταθμισμένη εναλλαγή",
+  "Connection weight": "Βάρος σύνδεσης",
+  "Requests per account": "Αιτήματα ανά λογαριασμό",
+  "Could not save routing settings.": "Αποτυχία αποθήκευσης ρυθμίσεων δρομολόγησης.",
   "Cancel": "Ακύρωση",
   "Delete": "Διαγραφή",
   "Edit": "Επεξεργασία",

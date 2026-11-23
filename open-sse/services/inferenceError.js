@@ -1,7 +1,7 @@
 import { ERROR_CATEGORY as C, OAUTH_PERMANENT_MARKERS, REVOKED, EXHAUSTED, TIMED_OUT, NETWORK_FAILURE, RESET_HEADERS } from "../config/inferenceErrors.js";
 import { HTTP_STATUS as S } from "../config/runtimeConfig.js";
 
-function reportedReset(headers, resetsAtMs, now) {
+export function reportedReset(headers, resetsAtMs, now = Date.now()) {
   const get = key => headers?.get?.(key) ?? headers?.[key];
   const retry = get("retry-after");
   const candidates = [resetsAtMs];
@@ -9,7 +9,8 @@ function reportedReset(headers, resetsAtMs, now) {
   for (const key of RESET_HEADERS) {
     const value = get(key);
     if (!value) continue;
-    if (/^\d{10,13}$/.test(value)) candidates.push(Number(value) * (value.length === 10 ? 1000 : 1));
+    if (/^(?:\d{10}|\d{13})$/.test(value)) candidates.push(Number(value) * (value.length === 10 ? 1000 : 1));
+    else if (/^\d{1,9}$/.test(value)) candidates.push(now + Number(value) * 1000);
     else if (/^\d{4}-/.test(value)) candidates.push(Date.parse(value));
     else if (/^(?:\d+(?:\.\d+)?(?:ms|s|m|h))+$/.test(value)) {
       const units = { ms: 1, s: 1000, m: 60000, h: 3600000 };

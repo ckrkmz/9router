@@ -1,4 +1,13 @@
 {
+  "Account selection": "帳戶選擇",
+  "Use global strategy": "使用全域策略",
+  "Fill first": "優先使用第一個帳戶",
+  "Round robin": "輪詢",
+  "Fewest active requests": "進行中的請求最少",
+  "Weighted round robin": "加權輪詢",
+  "Connection weight": "連線權重",
+  "Requests per account": "每個帳戶的請求數",
+  "Could not save routing settings.": "無法儲存路由設定。",
   "Cancel": "取消",
   "Delete": "刪除",
   "Edit": "編輯",

@@ -1,4 +1,13 @@
 {
+  "Account selection": "Wybór konta",
+  "Use global strategy": "Użyj strategii globalnej",
+  "Fill first": "Preferuj pierwsze konto",
+  "Round robin": "Rotacja",
+  "Fewest active requests": "Najmniej aktywnych żądań",
+  "Weighted round robin": "Rotacja ważona",
+  "Connection weight": "Waga połączenia",
+  "Requests per account": "Żądania na konto",
+  "Could not save routing settings.": "Nie udało się zapisać ustawień routingu.",
   "Cancel": "Anuluj",
   "Delete": "Usuń",
   "Edit": "Edytuj",

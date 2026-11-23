@@ -1,3 +1,4 @@
+import { validWeight } from "@/shared/constants/accountRouting";
 import { NextResponse } from "next/server";
 import {
   getProviderConnections,
@@ -84,6 +85,9 @@ export async function GET() {
 export async function POST(request) {
   try {
     const body = await request.json();
+    if (body.weight !== undefined && !validWeight(body.weight)) {
+      return NextResponse.json({ error: "Weight must be an integer from 1 to 100" }, { status: 400 });
+    }
     const provider = normalizeProviderId(body.provider);
     const { apiKey, name, displayName, priority, globalPriority, defaultModel, testStatus } = body;
     const proxyConfig = normalizeProxyConfig(body);
@@ -179,6 +183,7 @@ export async function POST(request) {
       authType: isWebCookieProvider ? "cookie" : "apikey",
       name: connectionName,
       apiKey: apiKey || "",
+      weight: body.weight,
       priority: priority || 1,
       globalPriority: globalPriority || null,
       defaultModel: defaultModel || null,

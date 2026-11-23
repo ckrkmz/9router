@@ -1,4 +1,13 @@
 {
+  "Account selection": "Seleção de conta",
+  "Use global strategy": "Usar estratégia global",
+  "Fill first": "Dar prioridade à primeira conta",
+  "Round robin": "Alternância",
+  "Fewest active requests": "Menos pedidos ativos",
+  "Weighted round robin": "Alternância ponderada",
+  "Connection weight": "Peso da ligação",
+  "Requests per account": "Pedidos por conta",
+  "Could not save routing settings.": "Não foi possível guardar as definições de encaminhamento.",
   "Cancel": "Cancelar",
   "Delete": "Eliminar",
   "Edit": "Editar",

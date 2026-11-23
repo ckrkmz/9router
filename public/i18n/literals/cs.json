@@ -1,4 +1,13 @@
 {
+  "Account selection": "Výběr účtu",
+  "Use global strategy": "Použít globální strategii",
+  "Fill first": "Nejdříve první účet",
+  "Round robin": "Střídání účtů",
+  "Fewest active requests": "Nejméně aktivních požadavků",
+  "Weighted round robin": "Vážené střídání účtů",
+  "Connection weight": "Váha připojení",
+  "Requests per account": "Požadavky na účet",
+  "Could not save routing settings.": "Nastavení směrování se nepodařilo uložit.",
   "Cancel": "Zrušit",
   "Delete": "Smazat",
   "Edit": "Upravit",

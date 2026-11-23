@@ -1,4 +1,5 @@
-import { classifyInferenceError } from "../services/inferenceError.js";
+import { HTTP_STATUS } from "../config/runtimeConfig.js";
+import { reportedReset, classifyInferenceError } from "../services/inferenceError.js";
 import { ERROR_TYPES, DEFAULT_ERROR_MESSAGES } from "../config/errorConfig.js";
 
 /**
@@ -65,6 +66,18 @@ export async function parseUpstreamError(response, executor = null, observe = nu
     bodyText = "";
   }
 
+  function cooldown(status, specificReset) {
+    const specific = Number.isFinite(specificReset) && specificReset > Date.now();
+    if (status === HTTP_STATUS.RATE_LIMITED || status === HTTP_STATUS.SERVICE_UNAVAILABLE) {
+      const reset = reportedReset(response.headers);
+      if (reset) return {
+        resetsAtMs: Math.max(Date.parse(reset), specific ? specificReset : 0),
+        headerReset: true, accountWide: !specific && status === HTTP_STATUS.RATE_LIMITED,
+      };
+    }
+    return specific ? { resetsAtMs: specificReset } : {};
+  }
+
   // Let executor-specific parser extract provider-specific fields (e.g. codex resetsAtMs)
   if (executor && typeof executor.parseError === "function") {
     try {
@@ -73,7 +86,7 @@ export async function parseUpstreamError(response, executor = null, observe = nu
         const msg = parsed.message || DEFAULT_ERROR_MESSAGES[response.status] || `Upstream error: ${response.status}`;
         observe?.(classifyInferenceError({ status: parsed.status || response.status, body: parsed.status && parsed.status !== response.status ? msg : bodyText,
           headers: response.headers, resetsAtMs: parsed.resetsAtMs }));
-        return { statusCode: parsed.status || response.status, message: msg, resetsAtMs: parsed.resetsAtMs };
+        return { statusCode: parsed.status || response.status, message: msg, ...cooldown(parsed.status || response.status, parsed.resetsAtMs) };
       }
     } catch { /* fall through to default parsing */ }
   }
@@ -90,7 +103,7 @@ export async function parseUpstreamError(response, executor = null, observe = nu
   const finalMessage = messageStr || DEFAULT_ERROR_MESSAGES[response.status] || `Upstream error: ${response.status}`;
 
   observe?.(classifyInferenceError({ status: response.status, body: bodyText, headers: response.headers }));
-  return { statusCode: response.status, message: finalMessage };
+  return { statusCode: response.status, message: finalMessage, ...cooldown(response.status) };
 }
 
 /**

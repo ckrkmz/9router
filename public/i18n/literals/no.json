@@ -1,4 +1,13 @@
 {
+  "Account selection": "Kontovalg",
+  "Use global strategy": "Bruk global strategi",
+  "Fill first": "Prioriter første konto",
+  "Round robin": "Etter tur",
+  "Fewest active requests": "Færrest aktive forespørsler",
+  "Weighted round robin": "Vektet turfordeling",
+  "Connection weight": "Tilkoblingsvekt",
+  "Requests per account": "Forespørsler per konto",
+  "Could not save routing settings.": "Kunne ikke lagre rutinginnstillingene.",
   "Cancel": "Avbryt",
   "Delete": "Slett",
   "Edit": "Rediger",

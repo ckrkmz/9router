@@ -11,5 +11,5 @@ export const REVOKED = /(?:token|grant|credential)[\w -]{0,24}revoked|unrecovera
 export const EXHAUSTED = /insufficient_quota|quota[_ ]exhausted|exceeded your current quota|usage_limit_reached|premium request allowance.*exceeded/i;
 export const TIMED_OUT = /timeout|timed out|ETIMEDOUT/i;
 export const NETWORK_FAILURE = /fetch failed|network error|socket hang up|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EPIPE|UND_ERR_SOCKET/i;
-export const RESET_HEADERS = ["x-ratelimit-reset", "x-ratelimit-reset-requests", "x-ratelimit-reset-tokens",
+export const RESET_HEADERS = ["ratelimit-reset", "x-ratelimit-reset", "x-ratelimit-reset-requests", "x-ratelimit-reset-tokens",
   "anthropic-ratelimit-unified-reset", "anthropic-ratelimit-requests-reset", "anthropic-ratelimit-tokens-reset"];

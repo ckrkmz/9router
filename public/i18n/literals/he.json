@@ -1,4 +1,13 @@
 {
+  "Account selection": "בחירת חשבון",
+  "Use global strategy": "שימוש באסטרטגיה הכללית",
+  "Fill first": "העדפת החשבון הראשון",
+  "Round robin": "בסבב",
+  "Fewest active requests": "הכי מעט בקשות פעילות",
+  "Weighted round robin": "סבב משוקלל",
+  "Connection weight": "משקל החיבור",
+  "Requests per account": "בקשות לכל חשבון",
+  "Could not save routing settings.": "לא ניתן לשמור את הגדרות הניתוב.",
   "Cancel": "ביטול",
   "Delete": "מחק",
   "Edit": "עריכה",

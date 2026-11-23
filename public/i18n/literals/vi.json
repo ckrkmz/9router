@@ -1,4 +1,13 @@
 {
+  "Account selection": "Chọn tài khoản",
+  "Use global strategy": "Dùng chiến lược chung",
+  "Fill first": "Ưu tiên tài khoản đầu tiên",
+  "Round robin": "Luân phiên",
+  "Fewest active requests": "Ít yêu cầu đang xử lý nhất",
+  "Weighted round robin": "Luân phiên theo trọng số",
+  "Connection weight": "Trọng số kết nối",
+  "Requests per account": "Số yêu cầu mỗi tài khoản",
+  "Could not save routing settings.": "Không thể lưu cài đặt định tuyến.",
   "Cancel": "Hủy",
   "Delete": "Xóa",
   "Edit": "Sửa",
