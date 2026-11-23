@@ -15,7 +15,7 @@ Adres http://127.0.0.1:21128/dashboard. Dashboard başlangıç parolası yalnız
 
 ## Migration ve geri dönüş
 
-Yeni migration #2 ve backupSchemaVersion 3, apiKeys tablosuna rpmLimit, rpmMinute, rpmUsed ve expiresAt ekler. Eski anahtar maddeleri sınırsız ve süresizdir. SQL.js çok süreçli atomiklik sağlamadığından sınırlı POST için 503 verir; gerçek SQLite kullanılmalıdır. JSON ayar export/import politikayı korur, dakika sayacını sıfırlar; canlı muhasebe kurtarması için SQLite tam görüntüsü gerekir. Önceki binary yeni politikaları uygulamaz; eski binary'ye tek başına dönüş güvenli bir politika geri alımı değildir.
+Migration #2 (backupSchemaVersion 3) apiKeys tablosuna rpmLimit, rpmMinute, rpmUsed ve expiresAt ekler. Eski anahtar maddeleri sınırsız ve süresizdir. SQL.js çok süreçli atomiklik sağlamadığından sınırlı POST için 503 verir; gerçek SQLite kullanılmalıdır. Migration #4 (backupSchemaVersion 5) saat, gün ve ay sayaçlarını ekler; mevcut dakika sayacını korur. Yeni JSON çıktısı limitleri ve dört dönem sayacını taşır. Sayaçsız eski JSON içe aktarılırsa sayaçlar sıfırdan başlar. JSON, bütçe defterini içermez; canlı muhasebe kurtarması için tam SQLite görüntüsü gerekir. Önceki binary yeni politikaları uygulamaz; eski binary'ye tek başına dönüş güvenli bir politika geri alımı değildir.
 
 Canlıya yazma ve veri taşıma izni yoktur. Aşağıdaki prosedür bakım penceresi ve ayrı onay içindir:
 
@@ -27,9 +27,23 @@ Canlıya yazma ve veri taşıma izni yoktur. Aşağıdaki prosedür bakım pence
 
 ## Test kapsamı
 
-Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 11 dosyada 138 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
+Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 12 dosyada 160 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
 
 npm audit --omit=dev, bu oturumda çözümlenen npm bağımlılık ağacında 0 bilinen bulgu bildirdi. Sonuç, GitHub danışmalarının uygulama sürümüne eşlenmesi veya kapsamlı güvenlik incelemesi değildir. Upstream varsayılanı lockfile izlemiyor; dağıtım için kilitli bağımlılıklar, Node 22 doğrulaması, tam regresyon ve geri dönüş provası bekliyor.
+
+## Anahtar başına istek kotaları
+
+`POST /api/keys` veya `PUT /api/keys/:id` ile her dönem için bağımsız limit verilebilir:
+
+```json
+{"rpmLimit": 10, "hourlyRequestLimit": 100, "dailyRequestLimit": 500, "monthlyRequestLimit": 5000}
+```
+
+Her değer pozitif güvenli tamsayı veya `null` olmalıdır. PUT isteğinde eksik alan korunur; `null` o limiti kapatır. Politika değişikliği mevcut sayacı sıfırlamaz. Kapalı olduğu sürede o dönem için istek sayılmaz.
+
+Dönemler sabit UTC dakikası, saati, günü ve takvim ayıdır. Anahtarlı inference POST isteği kabul edildiğinde etkin sayaçlar birlikte artar. Sonraki gövde doğrulaması veya sağlayıcı çağrısı başarısız olsa da bu deneme sayılır. Sağlayıcı tarafına yapılan dahili tekrarlar aynı kabul noktasına dönmez; istemcinin gönderdiği yeni POST ayrı sayılır. GET ve OPTIONS istek sayacını tüketmez.
+
+Bir dönem dolduğunda hiçbir sayaç artmaz. HTTP 429 gövdesindeki `windows` dolu dönemleri, `Retry-After` tüm engellerin kalkması için gereken saniyeyi bildirir. Yönetim ucu `GET /api/keys/:id/request-quotas`, her dönem için `limit`, `used`, `remaining` ve UTC `resetsAt` döndürür. Sınırsız dönemde `remaining` değeri `null` olur.
 
 ## Toplam token ve maliyet bütçesi (yerel, isteğe bağlı)
 
