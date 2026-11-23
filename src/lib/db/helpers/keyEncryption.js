@@ -2,10 +2,11 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID }
 import fs from "node:fs";
 import path from "node:path";
 import { getDataDir } from "../../dataDir.js";
+import { FatalStartupError } from "../fatalStartupError.js";
 
 const keys = new WeakMap();
 const keyFile = () => path.join(getDataDir(), "key-encryption-key");
-const unavailable = file => new Error("Invalid or missing gateway encryption key: " + file + "; restore it from backup");
+const unavailable = file => new FatalStartupError("Invalid or missing gateway encryption key: " + file + "; restore it from backup");
 
 function readKey(file) {
   let key;

@@ -2,6 +2,7 @@ import { redactDailyKeys, usageIdentity } from "../helpers/usageFingerprint.js";
 import { TABLES, buildCreateTableSql } from "../schema.js";
 import { initializeEncryption, encryptKey } from "../helpers/keyEncryption.js";
 import { keyVerifier, stampVerifierSecret } from "../helpers/keyVerifier.js";
+import { FatalStartupError } from "../fatalStartupError.js";
 
 // Kept across crashes between the schema commit and physical page cleanup.
 export function finishKeyCleanup(db) {
@@ -47,14 +48,14 @@ const migration = {
       db.transaction(() => {
         const columns = db.all("PRAGMA table_info(apiKeys)").map(c => c.name);
         if (!columns.includes("key")) {
-          if (!columns.includes("key_ciphertext")) throw new Error("Unsupported apiKeys schema");
+          if (!columns.includes("key_ciphertext")) throw new FatalStartupError("Unsupported apiKeys schema");
           stamp();
           return;
         }
         initializeEncryption(db);
         const retained = columns.filter(c => c !== "key");
         if (!retained.every(c => Object.hasOwn(TABLES.apiKeys.columns, c) && c !== "key_ciphertext"))
-          throw new Error("Unexpected apiKeys columns; refusing destructive migration");
+          throw new FatalStartupError("Unexpected apiKeys columns; refusing destructive migration");
         const objects = db.all(`SELECT sql FROM sqlite_schema WHERE tbl_name='apiKeys'
           AND type IN ('index','trigger') AND sql IS NOT NULL AND name NOT IN ('idx_ak_key','idx_key_verifier')`);
         db.exec(buildCreateTableSql("apiKeys_new", TABLES.apiKeys).replace(" IF NOT EXISTS", ""));

@@ -8,7 +8,7 @@
 // - Only the newest KEEP_BACKUPS are kept; older ones are pruned automatically.
 import fs from "node:fs";
 import path from "node:path";
-import { BACKUPS_DIR, ensureDirs } from "./paths.js";
+import { BACKUPS_DIR } from "./paths.js";
 import { timestampSlug, getAppVersion } from "./version.js";
 
 const KEEP_BACKUPS = 3;
@@ -17,8 +17,10 @@ const KEEP_BACKUPS = 3;
 const BACKUP_EXCLUDE_TABLES = ["requestDetails"];
 
 export function makeBackupDir(label) {
-  ensureDirs();
-  const ver = getAppVersion();
+  // Create the backup root inside the migration's required-backup guard.
+  fs.mkdirSync(BACKUPS_DIR, { recursive: true, mode: 0o700 });
+  // A dotted version inside the slug looks like a JWT to the log redactor.
+  const ver = getAppVersion().replaceAll(".", "-");
   const slug = `${label}-${ver}-${timestampSlug()}`;
   return fs.mkdtempSync(path.join(BACKUPS_DIR, slug + "-"));
 }

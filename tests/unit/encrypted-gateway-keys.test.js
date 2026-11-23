@@ -107,7 +107,11 @@ describe.each([["native", createNodeSqliteAdapter], ["sql.js", createSqlJsAdapte
     v5();
     db.exec("UPDATE _meta SET value='8' WHERE key='backupSchemaVersion'");
     const spy = vi.spyOn(fs, "mkdtempSync").mockImplementationOnce(() => { throw new Error("injected backup error"); });
-    try { await expect(migrate(db)).rejects.toThrow("Required pre-schema backup failed"); }
+    try {
+      await expect(migrate(db)).rejects.toMatchObject({
+        code: "ERR_GATEWAY_DB_STARTUP", message: expect.stringContaining("Required pre-schema backup failed"),
+      });
+    }
     finally { spy.mockRestore(); }
     expect(columns()).toContain("key");
     expect(rows("apiKeys")[0].key).toBe(secret);
@@ -143,6 +147,7 @@ describe.each([["native", createNodeSqliteAdapter], ["sql.js", createSqlJsAdapte
     const contents = fault !== "missing" && fs.readFileSync(kek);
     await expect(migrate(db)).rejects.toThrow(kek);
     await expect(migrate(db)).rejects.toThrow(/restore.*backup/i);
+    await expect(migrate(db)).rejects.toMatchObject({ code: "ERR_GATEWAY_DB_STARTUP" });
     if (contents) expect(fs.readFileSync(kek)).toEqual(contents);
     else expect(fs.existsSync(kek)).toBe(false);
   });

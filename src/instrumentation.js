@@ -5,7 +5,19 @@ export async function register() {
     if (!["phase-production-build", "phase-export", "phase-static"].includes(process.env.NEXT_PHASE)) {
       const { getAdapter } = await import("@/lib/db/driver");
       const { startNotifications } = await import("@/lib/notifications/scheduler");
-      await getAdapter(); // Run retention before serving, even when the gateway is idle.
+      try {
+        await getAdapter(); // Run retention before serving, even when the gateway is idle.
+      } catch (error) {
+        const { FATAL_DB_STARTUP } = await import("@/lib/db/fatalStartupError.js");
+        if (process.env.NODE_ENV === "production" && error?.code === FATAL_DB_STARTUP) {
+          // Flush the redacted diagnostic to the service journal before exiting.
+          const { writeSync } = await import("node:fs");
+          const { redactLogValue } = await import("@/lib/observability/logPrivacy.js");
+          try { writeSync(2, `[startup] Fatal database error: ${redactLogValue(error.message)}; exiting (1)\n`); }
+          finally { process.exit(1); }
+        }
+        throw error;
+      }
       startNotifications();
     }
 

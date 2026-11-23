@@ -6,7 +6,7 @@ Yalnız yerel geliştirme. Anahtar sahipliği ve Viewer arayüzü: [kabul kapsam
 |---|---|---|---|---|---|---|---|
 | Üretim keşfi ve mimari envanter | P0 | DONE | #5789, #5821 | SSH | Gerçek unit, PID, sürüm, DB şeması, update betiği ve sağlık kaydedildi | current-state.md | Bu belgeyle aynı commit |
 | Yerel çalışma alanı, izolasyon ve CI | P0 | DONE | — | Kaynak 5ae63d2 | Loopback, ayrı SQLite/HOME; tekrarlanabilir test komutu | 56 baseline; build; CI yerelde çalıştırıldı, uzak CI tetiklenmedi | 4c55015, 4034cc7 |
-| Üretim yedeği ve restore provası | P0 | BLOCKED | — | Kullanıcı yalnız yerel geliştirme seçti | Doğrulanmış güvenli yedek, bağımsız bir kurtarma provası | Yerel fixture ile WAL ve izin testi; canlı yedek yok | 4c55015 |
+| Üretim yedeği ve restore provası | P0 | BLOCKED | — | Kullanıcı yalnız yerel geliştirme seçti | Doğrulanmış güvenli yedek, bağımsız bir kurtarma provası | Yerel fixture ile WAL ve izin testi; [yerel production build provası geçti](enterprise-operations.md#yedekten-geri-yükleme) (24 Kasım 2026); canlı yedek yok | 4c55015 |
 | Dakikalık istek kotası | P0 | DONE | #1677, #1681 | Yerel SQLite | API'den ayarlanır; önce sayar; paralel aşım engellenir | 4 bağlantıda 7/40 kabul; 429, Retry-After, SSE | 38a9f58, a34c654 |
 | API key son kullanma zamanı | P0 | DONE | #2351, #2352 | Migration #2 | POST/PUT ile UTC zaman; limitte 401; null ile süreyi kaldır | Gerçek HTTP, migration, export/import | 38a9f58 |
 | Kullanımda ham anahtarı kaldırma | P0 | DONE | #1677 | usageHistory, usageDaily | Yeni satırlar parmak izi; tarihsel satırlar raporda ham anahtarı sızdırmaz | 24h/all ve aynı maskeli öneke sahip iki anahtar | acd0ff8 |

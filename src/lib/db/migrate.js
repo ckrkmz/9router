@@ -12,6 +12,7 @@ import { getMetaSync, setMetaSync } from "./helpers/metaStore.js";
 import { makeBackupDir, backupFile, backupDbLite, pruneOldBackups } from "./backup.js";
 import { getAppVersion } from "./version.js";
 import { stringifyJson } from "./helpers/jsonCol.js";
+import { FatalStartupError } from "./fatalStartupError.js";
 
 // Marker file: prevents re-importing legacy JSON when user wipes data.sqlite.
 const MIGRATED_MARKER = path.join(DB_DIR, ".migrated-from-json");
@@ -59,14 +60,15 @@ function isFreshDb(adapter) {
 }
 
 // ─── Versioned migrations runner (skip-version safe) ─────────────────────
-function runVersionedMigrations(adapter) {
-  // Bootstrap _meta first so we can read schemaVersion
-  adapter.exec(buildCreateTableSql("_meta", TABLES._meta));
+function supportedVersion(adapter, name, target) {
+  const raw = getMetaSync(adapter, name, "0");
+  if (!/^\d+$/.test(raw) || Number(raw) > target)
+    throw new FatalStartupError(`Unsupported ${name}; expected a version between 0 and ${target}`);
+  return Number(raw);
+}
 
-  const current = parseInt(getMetaSync(adapter, "schemaVersion", "0"), 10) || 0;
-  const target = latestVersion();
-  if (current >= target) return;
-
+function runVersionedMigrations(adapter, current) {
+  if (current === latestVersion()) return;
   const pending = MIGRATIONS.filter((m) => m.version > current);
   const columns = adapter.all("PRAGMA table_info(apiKeys)").map(c => c.name);
   for (const m of pending) {
@@ -234,18 +236,14 @@ export async function runMigrationOnce(adapter) {
   // a brand-new DB as non-fresh once schemaVersion is written).
   const fresh = isFreshDb(adapter);
 
-  // Prune stale backups every boot so old oversized backups shrink to KEEP.
-  pruneOldBackups();
-
-  // Bootstrap _meta so we can read the stored backup schema version below
-  // (runVersionedMigrations also ensures this, but we need it earlier here).
+  // Check both version stamps before pruning backups or changing existing tables.
   adapter.exec(buildCreateTableSql("_meta", TABLES._meta));
 
   // Detect a pending schema change via the central SCHEMA_VERSION const.
   // A lightweight backup is taken BEFORE any schema mutation below.
-  const storedSchemaVer = parseInt(getMetaSync(adapter, "backupSchemaVersion", "0"), 10) || 0;
+  const storedSchemaVer = supportedVersion(adapter, "backupSchemaVersion", SCHEMA_VERSION);
   const schemaChanging = !fresh && storedSchemaVer < SCHEMA_VERSION;
-  const current = parseInt(getMetaSync(adapter, "schemaVersion", "0"), 10) || 0;
+  const current = supportedVersion(adapter, "schemaVersion", latestVersion());
   const required = MIGRATIONS.some(m => m.requiresBackup && m.version > current)
     && adapter.all("PRAGMA table_info(apiKeys)").some(c => c.name === "key");
   if (schemaChanging || required) {
@@ -256,14 +254,17 @@ export async function runMigrationOnce(adapter) {
       pruneOldBackups();
       console.log(`[DB][migrate] pre-schema backup ${storedSchemaVer} → ${SCHEMA_VERSION}: ${backupDir}`);
     } catch (e) {
-      if (backupDir) fs.rmSync(backupDir, { recursive: true, force: true });
-      if (required) throw new Error("Required pre-schema backup failed; gateway key migration stopped", { cause: e });
+      if (backupDir) {
+        try { fs.rmSync(backupDir, { recursive: true, force: true }); }
+        catch (cleanupError) { console.warn("[DB][migrate] partial backup cleanup failed:", cleanupError.message); }
+      }
+      if (required) throw new FatalStartupError("Required pre-schema backup failed; gateway key migration stopped", { cause: e });
       console.warn(`[DB][migrate] pre-schema backup failed (continuing): ${e.message}`);
     }
-  }
+  } else pruneOldBackups();
 
   // 1. Always run versioned migrations chain (skip-version safe)
-  runVersionedMigrations(adapter);
+  runVersionedMigrations(adapter, current);
   finishKeyCleanup(adapter);
 
   // 2. Additive sync (auto add missing columns/indexes declared in TABLES)

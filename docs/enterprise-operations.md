@@ -20,10 +20,30 @@ Migration #2 (backupSchemaVersion 3) apiKeys tablosuna rpmLimit, rpmMinute, rpmU
 Canlıya yazma ve veri taşıma izni yoktur. Aşağıdaki prosedür bakım penceresi ve ayrı onay içindir:
 
 1. Paket sürümünü ve tekrar kurulabilecek **aynı paket artefaktını** doğrula; LXC snapshot/yedek durumunu Proxmox'ta ayrıca doğrula. Üretim güncelleyicisini veya dashboard kapatma uçlarını deneme amaçlı kullanma.
-2. scripts/enterprise/backup.py doğrulanan Community Scripts yerleşiminde SQLite online backup API'si ile WAL içindeki commit'ler dahil tam DB'yi kopyalar; integrity_check çalıştırır. Aynı root-only dizine .env, machine-id, varsa model katalogları ve unit kopyalanır. COMPLETE dosyasını yalnız başarıda yazar. Yerel sahte WAL verisiyle doğrulandı; canlıda çalıştırılmadı. Bu, LXC imajı veya disk kaybına dayanıklı yedek değildir; özel unit drop-in'leri ve harici proxy ayrıca envantere alınmalıdır.
-3. Geri yüklemeyi internete/sağlayıcılara bağlı olmayan ayrı kurtarma alanında prova et. COMPLETE sürümünü, bütünlüğü, izinleri, hesap ve anahtar sayımlarını **değerleri yazdırmadan** doğrula. Üretim OAuth bilgisini geliştirme ortamına aktarma.
-4. Onaylı canlı geri dönüşte önce trafiği durdur, gerçek systemd birimini durdur ve dinleyicinin kapandığını doğrula. Mevcut veri dizini ve WAL/SHM dosyalarını birlikte korunacak ayrı alana al. Yedekten yeni bir dizine data.sqlite ve konfigürasyonları doğru sahiplik ve en az izinlerle yerleştir; eski WAL/SHM ile karıştırma. Eşleşen paketi ve unit'i geri yükle. Gerekirse daemon-reload, ardından yalnız systemd üzerinden start. PID/cgroup, 20128 dinleyicisi ve /api/health doğrulanmadan trafiği açma. Snapshot zamanından sonraki kullanımların nasıl muhasebeleştirileceği önceden kararlaştırılmalı.
-5. Community Scripts'te normal upstream paketinin güncellemesi LXC içindeki update ile yapılır; dashboard'dan yapılmaz. Özel fork yayınlandığında aynı komut resmi npm paketini tekrar kurabilir: fork için güncelleme kaynağı henüz seçilmedi. Otomatik yayın veya rollback yapılandırılmadı.
+2. `scripts/enterprise/backup.py`, SQLite online backup API’siyle WAL içindeki commit’ler dahil tam DB’yi kopyalar ve `integrity_check` çalıştırır. Bu yedek LXC imajı değildir; aynı diskte tutulursa disk kaybına karşı korumaz. Özel unit drop-in’lerini ve harici proxy yapılandırmasını ayrıca envantere al.
+3. [Yedekten geri yükleme](#yedekten-geri-yükleme) adımlarını önce internetten ve sağlayıcılardan yalıtılmış kurtarma alanında prova et. Üretim OAuth bilgisini geliştirme ortamına aktarma. Yedek zamanından sonraki kullanımların nasıl muhasebeleştirileceğini önceden kararlaştır.
+4. Community Scripts'te normal upstream paketinin güncellemesi LXC içindeki update ile yapılır; dashboard'dan yapılmaz. Özel fork yayınlandığında aynı komut resmi npm paketini tekrar kurabilir: fork için güncelleme kaynağı henüz seçilmedi. Otomatik yayın veya rollback yapılandırılmadı.
+
+## Yedekten geri yükleme
+
+`backup.py` çıktısında dosyalar tek dizindedir. Yalnızca `COMPLETE` işareti bulunan yedeği kullanın; bu dosya paket sürümünü içerir. Paket artefaktını ayrı temin edin. Community Scripts yerleşiminde hedefler:
+
+| Yedekte | Geri yükleme hedefi |
+|---|---|
+| `data.sqlite` | `DATA_DIR/db/data.sqlite` |
+| `key-encryption-key` | `DATA_DIR/key-encryption-key`. Şifreli veri için aynı yedekteki KEK zorunludur. |
+| `.env`, `machine-id` | Aynı adlarla `DATA_DIR/` altına |
+| `key-verifier-pepper`, `model-catalog.json`, `model-catalog-raw.json` | Yedekte varsa aynı adlarla `DATA_DIR/` altına |
+| systemd unit dosyası | Özgün unit yoluna; varsayılan `/etc/systemd/system/9router.service` |
+
+1. Trafiği kapatın. Unit’teki gerçek `DATA_DIR`, servis hesabı ve dinleme portunu doğrulayın. Servisi durdurun (`systemctl stop 9router.service`); sürecin ve dinleyicinin kapandığını doğrulayın.
+2. Mevcut `DATA_DIR` dizinini, WAL/SHM dahil, erişimi kısıtlı ayrı bir konuma bütün olarak taşıyın. Yeni DB’yi eski WAL/SHM ile birleştirmeyin. Yedekte salt okunur `PRAGMA integrity_check` sonucu `ok`, `PRAGMA foreign_key_check` sonucu boş olmalıdır.
+3. `umask 077` ile boş `DATA_DIR` ve `DATA_DIR/db` dizinlerini servis hesabına ait ve `0700` olarak oluşturun. Tablodaki veri dosyalarını servis hesabına ait ve `0600` olarak yerleştirin. `COMPLETE` sürümüyle eşleşen paketi, root sahipli unit’i ve gereken drop-in’leri geri yükleyin. Unit veya drop-in değiştiyse `systemctl daemon-reload` çalıştırın.
+4. Trafik kapalıyken `systemctl start 9router.service` ile başlatın. Şifreli DB’nin KEK’i eksik veya yanlışsa production süreci nedenini kaydeder ve kod 1 ile çıkar. Bu bilinçli korumadır; yeni KEK üretmeyin. Servisi durdurup aynı yedekteki eşleşen dosyayı geri koyun.
+5. PID/cgroup ve dinleyiciyi doğrulayın. Yerel servis adresinde `GET /api/health` için 200; `GET /v1/models` için bilinen geçerli bir bearer ile 200, yanlış bearer ile 401 bekleyin. Sırrı komut geçmişine veya günlüğe yazmayın. Hesap ve anahtar sayılarını değerleri göstermeden karşılaştırın.
+6. **Rotasyon veya iptal öncesine dönüş, eski anahtarları yeniden geçerli kılabilir.** Trafiği açmadan önce yedek tarihinden sonraki rotasyon ve iptalleri yeniden uygulayın; iptal edilen anahtarların 401 aldığını doğrulayın. **Şifrelemeye geçişten önceki migration yedekleri ham sır içerir** (`DATA_DIR/db/backups/schema-*/data.sqlite`); erişim ve saklama süresini buna göre sınırlayın.
+
+**24 Kasım 2026 — yerel prova, üretimde yapılmadı.** Gerçek yerel geliştirme DB’sinin şema 4 kopyası `NODE_ENV=production node custom-server.js` ile açıldı; 5–10 numaralı migration’lar uygulandı. Eski anahtar 200 aldı; çalışan DB’de ham anahtar baytları bulunmadı ve FK denetimi temizdi. `backup.py` yedeği alınıp yerel veri silindikten sonra yalnız `data.sqlite` geri konduğunda uygulama eksik KEK’i bildirdi ve yenisini oluşturmadı. Prova sırasında süreç ayakta kalıp 500 döndürüyordu. KEK ve diğer dosyalar geri konduğunda health ve geçerli anahtar 200, yanlış anahtar 401 aldı.
 
 ## Test kapsamı
 

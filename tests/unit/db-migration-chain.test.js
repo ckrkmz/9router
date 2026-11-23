@@ -25,6 +25,40 @@ afterEach(() => {
 });
 
 describe("Schema migrations", () => {
+  it("classifies an unwritable backup root as fatal before migrating plaintext keys", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const dbDir = path.join(tempDir, "db");
+    fs.mkdirSync(dbDir);
+    const fixture = new DatabaseSync(path.join(dbDir, "data.sqlite"));
+    fixture.exec("CREATE TABLE _meta(key TEXT PRIMARY KEY, value TEXT); INSERT INTO _meta VALUES('schemaVersion','5'); CREATE TABLE apiKeys(key TEXT)");
+    fixture.close();
+    const mkdir = fs.mkdirSync;
+    const spy = vi.spyOn(fs, "mkdirSync").mockImplementation((dir, ...args) => {
+      if (dir === path.join(dbDir, "backups")) throw new Error("fixture: read-only backup directory");
+      return mkdir(dir, ...args);
+    });
+    try {
+      const { getAdapter } = await import("@/lib/db/driver.js");
+      await expect(getAdapter()).rejects.toMatchObject({
+        code: "ERR_GATEWAY_DB_STARTUP", cause: { message: "fixture: read-only backup directory" },
+      });
+    } finally { spy.mockRestore(); }
+    const saved = new DatabaseSync(path.join(dbDir, "data.sqlite"), { readOnly: true });
+    try { expect(saved.prepare("SELECT value FROM _meta WHERE key='schemaVersion'").get().value).toBe("5"); }
+    finally { saved.close(); }
+  });
+
+  it.each(["schemaVersion", "backupSchemaVersion"])("refuses a newer %s without overwriting it", async name => {
+    const db = await (await import("@/lib/db/driver.js")).getAdapter();
+    db.run("UPDATE _meta SET value='999' WHERE key=?", [name]);
+    vi.resetModules();
+    const { runMigrationOnce } = await import("@/lib/db/migrate.js");
+    await expect(runMigrationOnce(db)).rejects.toMatchObject({
+      code: "ERR_GATEWAY_DB_STARTUP", message: expect.stringContaining(name),
+    });
+    expect(db.get("SELECT value FROM _meta WHERE key=?", [name]).value).toBe("999");
+  });
+
   it("fresh DB → applies migrations & stamps schemaVersion", async () => {
     const { getAdapter } = await import("@/lib/db/driver.js");
     const { latestVersion } = await import("@/lib/db/migrations/index.js");
