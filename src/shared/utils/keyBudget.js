@@ -1,7 +1,7 @@
 // Rates are integer micro-USD per million tokens; money in the ledger is micro-USD.
 const positive = (n, max) => Number.isSafeInteger(n) && n > 0 && n <= max;
 const fields = ["provider", "model", "tokenLimit", "costLimitMicros", "inputTokenCeiling",
-  "inputRate", "outputRate", "tariffDate"];
+  "inputRate", "outputRate", "tariffDate", "tpmLimit", "concurrencyLimit"];
 
 export function isKeyBudget(b) {
   return b && typeof b === "object" && Object.keys(b).every(k => fields.includes(k)) &&
@@ -9,6 +9,8 @@ export function isKeyBudget(b) {
     typeof b.model === "string" && /^[\w./:-]{1,160}$/.test(b.model) &&
     positive(b.tokenLimit, 1e12) && positive(b.costLimitMicros, 1e12) &&
     positive(b.inputTokenCeiling, 1e8) &&
+    (b.tpmLimit == null || positive(b.tpmLimit, 1e12)) &&
+    (b.concurrencyLimit == null || positive(b.concurrencyLimit, 1e6)) &&
     [b.inputRate, b.outputRate].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 1e9) &&
     typeof b.tariffDate === "string" && /^\d{4}-\d\d-\d\d$/.test(b.tariffDate) &&
     Number.isFinite(Date.parse(b.tariffDate)) && new Date(b.tariffDate).toISOString().startsWith(b.tariffDate + "T");

@@ -4,29 +4,75 @@ function micros(input, output, policy) {
   return Number((BigInt(input) * BigInt(policy.inputRate) + BigInt(output) * BigInt(policy.outputRate) + 999999n) / 1000000n);
 }
 
-// The INSERT acquires SQLite's writer lock before evaluating either SUM.
-// Both outstanding reservations and already settled usage reduce remaining funds.
-export function reserveBudget(db, requestId, keyId, policy, maxOutput) {
-  if (db.driver === "sql.js") return 503;
-  if (!isKeyBudget(policy) || !Number.isSafeInteger(maxOutput) || maxOutput < 1 || maxOutput > 1e8) return 400;
+export const BUDGET_REQUEST_TIMEOUT_MS = 300_000;
+// The upstream deadline starts before admission. A crashed worker's slot
+// survives slightly longer than that deadline, without releasing its money.
+const SLOT_LEASE_MS = BUDGET_REQUEST_TIMEOUT_MS + 30_000;
+const MINUTE_MS = 60_000;
+
+function windowAt(now) {
+  const start = now - now % MINUTE_MS;
+  return {
+    minuteStart: new Date(start).toISOString(),
+    minuteEnd: new Date(start + MINUTE_MS).toISOString(),
+    leaseCutoff: new Date(now - SLOT_LEASE_MS).toISOString(),
+  };
+}
+
+// One definition for both enforcement and the management balance endpoint.
+// Settlement replaces the reserved tokens in the minute of admission, even
+// if the provider finishes in a later minute.
+const totalsSql = `SELECT COUNT(*) AS requests,
+  COUNT(CASE WHEN actualMicros IS NULL THEN 1 END) AS holds,
+  COALESCE(SUM(CASE WHEN actualMicros IS NULL THEN reservedTokens END),0) AS heldTokens,
+  COALESCE(SUM(CASE WHEN actualMicros IS NULL THEN reservedMicros END),0) AS heldMicros,
+  COALESCE(SUM(inputTokens+outputTokens),0) AS usedTokens, COALESCE(SUM(actualMicros),0) AS usedMicros,
+  COALESCE(SUM(CASE WHEN createdAt>=? AND createdAt<? THEN COALESCE(inputTokens+outputTokens,reservedTokens) END),0) AS minuteTokens,
+  COUNT(CASE WHEN state='pending' AND createdAt>? THEN 1 END) AS activeRequests
+  FROM budgetReservations WHERE keyId=?`;
+
+export function reserveBudget(db, requestId, keyId, policy, maxOutput, now = Date.now()) {
+  if (db.driver === "sql.js") return { status: 503, code: "quota_storage_unavailable" };
+  if (!isKeyBudget(policy) || !Number.isSafeInteger(maxOutput) || maxOutput < 1 || maxOutput > 1e8) {
+    return { status: 400, code: "invalid_reservation" };
+  }
   const tokens = policy.inputTokenCeiling + maxOutput;
+  if (policy.tpmLimit != null && tokens > policy.tpmLimit) return { status: 422, code: "request_exceeds_tpm_limit" };
   const cost = micros(policy.inputTokenCeiling, maxOutput, policy);
   const snapshot = JSON.stringify(policy);
-  const now = new Date().toISOString();
-  const result = db.run(`INSERT INTO budgetReservations
-    (requestId,keyId,createdAt,state,policy,reservedTokens,reservedMicros)
-    SELECT ?,id,?,'pending',?,?,? FROM apiKeys
-    WHERE id=? AND isActive=1 AND (expiresAt IS NULL OR expiresAt>?) AND budget=?
-    AND NOT EXISTS (SELECT 1 FROM budgetReservations WHERE keyId=apiKeys.id AND state='overrun' AND policy=apiKeys.budget)
-    AND (SELECT COALESCE(SUM(COALESCE(inputTokens+outputTokens,reservedTokens)),0) FROM budgetReservations WHERE keyId=apiKeys.id)<=?
-    AND (SELECT COALESCE(SUM(COALESCE(actualMicros,reservedMicros)),0) FROM budgetReservations WHERE keyId=apiKeys.id)<=?
-    ON CONFLICT(requestId) DO NOTHING`,
-    [requestId, now, snapshot, tokens, cost, keyId, now, snapshot, policy.tokenLimit - tokens, policy.costLimitMicros - cost]);
-  if (result.changes) return 200;
-  if (db.get("SELECT 1 FROM budgetReservations WHERE requestId=?", [requestId])) return 409;
-  if (db.get("SELECT 1 FROM budgetReservations WHERE keyId=? AND state='overrun' AND policy=? LIMIT 1", [keyId, snapshot])) return 503;
-  return db.get("SELECT 1 FROM apiKeys WHERE id=? AND budget=? AND isActive=1 AND (expiresAt IS NULL OR expiresAt>?)",
-    [keyId, snapshot, now]) ? 429 : 403;
+  const stamp = new Date(now).toISOString();
+  const { minuteStart, minuteEnd, leaseCutoff } = windowAt(now);
+  const args = [minuteStart, minuteEnd, leaseCutoff, keyId];
+  // Start with a write statement: SQLite takes its writer lock before
+  // evaluating the admission checks. A denied call inserts no row.
+  return db.transaction(() => {
+    const result = db.run(`INSERT INTO budgetReservations
+      (requestId,keyId,createdAt,state,policy,reservedTokens,reservedMicros)
+      SELECT ?,id,?,'pending',?,?,? FROM apiKeys CROSS JOIN (${totalsSql})
+      WHERE id=? AND isActive=1 AND (expiresAt IS NULL OR expiresAt>?) AND budget=?
+      AND NOT EXISTS (SELECT 1 FROM budgetReservations WHERE keyId=apiKeys.id AND state='overrun' AND policy=apiKeys.budget)
+      AND usedTokens+heldTokens<=? AND usedMicros+heldMicros<=?
+      AND (? IS NULL OR minuteTokens<=?) AND (? IS NULL OR activeRequests<?)
+      ON CONFLICT(requestId) DO NOTHING`,
+      [requestId, stamp, snapshot, tokens, cost, ...args, keyId, stamp, snapshot,
+        policy.tokenLimit - tokens, policy.costLimitMicros - cost,
+        policy.tpmLimit ?? null, (policy.tpmLimit ?? 0) - tokens, policy.concurrencyLimit ?? null, policy.concurrencyLimit ?? null]);
+    if (result.changes) return { status: 200 };
+    if (db.get("SELECT 1 FROM budgetReservations WHERE requestId=?", [requestId])) return { status: 409, code: "duplicate_reservation" };
+    if (!db.get("SELECT 1 FROM apiKeys WHERE id=? AND budget=? AND isActive=1 AND (expiresAt IS NULL OR expiresAt>?)",
+      [keyId, snapshot, stamp])) return { status: 403, code: "key_policy_changed" };
+    if (db.get("SELECT 1 FROM budgetReservations WHERE keyId=? AND state='overrun' AND policy=? LIMIT 1", [keyId, snapshot])) {
+      return { status: 503, code: "model_budget_overrun" };
+    }
+    const t = db.get(totalsSql, args);
+    if (t.usedTokens + t.heldTokens > policy.tokenLimit - tokens || t.usedMicros + t.heldMicros > policy.costLimitMicros - cost) {
+      return { status: 429, code: "insufficient_key_budget" };
+    }
+    if (policy.tpmLimit != null && t.minuteTokens > policy.tpmLimit - tokens) {
+      return { status: 429, code: "key_tpm_limit", retryAfter: Math.ceil((MINUTE_MS - now % MINUTE_MS) / 1000) };
+    }
+    return { status: 429, code: "key_concurrency_limit", retryAfter: 1 };
+  });
 }
 
 export function validBudgetUsage(usage) {
@@ -48,17 +94,15 @@ export function settleBudget(db, requestId, usage) {
     WHERE requestId=? AND state='pending'`, [state, i, o, micros(i, o, policy), requestId]).changes;
 }
 
-export function getBudgetBalance(db, keyId) {
+export function getBudgetBalance(db, keyId, now = Date.now()) {
   const key = db.get("SELECT budget FROM apiKeys WHERE id=?", [keyId]);
   if (!key) return null;
   const budget = key.budget && JSON.parse(key.budget);
-  const totals = db.get(`SELECT COUNT(*) AS requests,
-    COUNT(CASE WHEN actualMicros IS NULL THEN 1 END) AS holds,
-    COALESCE(SUM(CASE WHEN actualMicros IS NULL THEN reservedTokens END),0) AS heldTokens,
-    COALESCE(SUM(CASE WHEN actualMicros IS NULL THEN reservedMicros END),0) AS heldMicros,
-    COALESCE(SUM(inputTokens+outputTokens),0) AS usedTokens, COALESCE(SUM(actualMicros),0) AS usedMicros
-    FROM budgetReservations WHERE keyId=?`, [keyId]);
-  return { budget, ...totals,
+  const { minuteStart, minuteEnd, leaseCutoff } = windowAt(now);
+  const totals = db.get(totalsSql, [minuteStart, minuteEnd, leaseCutoff, keyId]);
+  return { budget, ...totals, minuteResetsAt: minuteEnd,
+    remainingMinuteTokens: budget?.tpmLimit == null ? null : Math.max(0, budget.tpmLimit - totals.minuteTokens),
+    availableSlots: budget?.concurrencyLimit == null ? null : Math.max(0, budget.concurrencyLimit - totals.activeRequests),
     remainingTokens: budget ? Math.max(0, budget.tokenLimit - totals.usedTokens - totals.heldTokens) : null,
     remainingMicros: budget ? Math.max(0, budget.costLimitMicros - totals.usedMicros - totals.heldMicros) : null };
 }

@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +20,8 @@ SERVER = ROOT / ".next/standalone/custom-server.js"
 
 class Provider(BaseHTTPRequestHandler):
     calls = 0
+    stream_open = threading.Event()
+    stream_release = threading.Event()
 
     def log_message(self, *args):
         pass
@@ -43,6 +46,11 @@ class Provider(BaseHTTPRequestHandler):
             self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
         if body["messages"][0]["content"] == "truncate-stream":
             return
+        if body["messages"][0]["content"] == "pause-stream":
+            self.wfile.flush()
+            Provider.stream_open.set()
+            if not Provider.stream_release.wait(timeout=8):
+                return
         if body.get("stream_options", {}).get("include_usage"):
             final = {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}}
             self.wfile.write(("data: " + json.dumps(final) + "\n\n").encode())
@@ -139,6 +147,42 @@ def smoke():
             cut = json.loads(b)
             assert (cut["usedTokens"], cut["holds"], cut["heldTokens"], cut["heldMicros"]) == (0, 1, 15, 20)
             assert Provider.calls == 4
+            # A pending stream consumes a slot until EOF. Rejected requests
+            # must never reach the upstream or create another financial hold.
+            _, b = call("POST", "/api/keys", 201, {"name": "one-slot", "budget": {
+                **budget, "tokenLimit": 1000, "costLimitMicros": 1000, "concurrencyLimit": 1}}, cookie)
+            slot_key = json.loads(b)
+            slot_auth = {"Authorization": "Bearer " + slot_key["key"]}
+            summary_path = "/api/keys/" + slot_key["id"] + "/budget"
+            pause_msg = {**msg, "messages": [{"role": "user", "content": "pause-stream"}]}
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                first = pool.submit(call, "POST", "/v1/chat/completions", 200, pause_msg, slot_auth)
+                try:
+                    assert Provider.stream_open.wait(timeout=6)
+                    hd, b = call("POST", "/v1/chat/completions", 429, msg, slot_auth)
+                    assert json.loads(b)["code"] == "key_concurrency_limit" and hd["Retry-After"] == "1"
+                    _, b = call("GET", summary_path, 200, headers=cookie)
+                    active = json.loads(b)
+                    assert (active["activeRequests"], active["availableSlots"], active["requests"]) == (1, 0, 1)
+                    assert Provider.calls == 5
+                finally:
+                    Provider.stream_release.set()
+                assert b"[DONE]" in first.result()[1]
+            call("POST", "/v1/chat/completions", 200, cut_msg, slot_auth)
+            _, b = call("GET", summary_path, 200, headers=cookie)
+            completed = json.loads(b)
+            assert (completed["activeRequests"], completed["availableSlots"], completed["heldTokens"]) == (0, 1, 15)
+            _, b = call("POST", "/api/keys", 201, {"name": "minute", "budget": {
+                **budget, "tokenLimit": 1000, "costLimitMicros": 1000, "tpmLimit": 19}}, cookie)
+            minute_auth = {"Authorization": "Bearer " + json.loads(b)["key"]}
+            if time.time() % 60 > 54:
+                time.sleep(60 - time.time() % 60 + 0.05)
+            call("POST", "/v1/chat/completions", 200, msg, minute_auth)
+            hd, b = call("POST", "/v1/chat/completions", 429, msg, minute_auth)
+            assert json.loads(b)["code"] == "key_tpm_limit" and 1 <= int(hd["Retry-After"]) <= 60
+            _, b = call("POST", "/v1/chat/completions", 422, {**msg, "max_tokens": 10}, minute_auth)
+            assert json.loads(b)["code"] == "request_exceeds_tpm_limit" and Provider.calls == 7
+            print("PASS: open SSE consumes a single slot; EOF/truncation frees it; TPM rejects before dispatch")
             print("PASS: truncated upstream keeps funds on hold, without reporting them as actual usage")
             print("PASS: one reservation per metered HTTP call; SSE/JSON settlement, unsupported route and exhausted budget")
             print("PASS: managed update/shutdown 409, streamed response, one provider call, RPM 429, expiry 401")

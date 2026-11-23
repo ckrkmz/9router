@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getAdapter } from "@/lib/db/driver.js";
 import { getApiKeyByKey } from "@/lib/db/repos/apiKeysRepo.js";
-import { reserveBudget, settleBudget, validBudgetUsage } from "@/lib/db/repos/budgetLedger.js";
+import { BUDGET_REQUEST_TIMEOUT_MS, reserveBudget, settleBudget, validBudgetUsage } from "@/lib/db/repos/budgetLedger.js";
 import { saveRequestUsage } from "@/lib/db/repos/usageRepo.js";
 import { getSettings } from "@/lib/localDb";
 import { getExecutor } from "open-sse/executors/index.js";
@@ -12,6 +12,13 @@ import { getModelInfo } from "../services/model.js";
 import { meteredStream } from "../services/budgetResponse.js";
 
 const fail = (status, error, headers = {}) => Response.json({ error }, { status, headers });
+const budgetErrorMessages = {
+  quota_storage_unavailable: "Quota storage unavailable", invalid_reservation: "Invalid budget reservation",
+  request_exceeds_tpm_limit: "This request exceeds the key's entire token allowance for one minute",
+  duplicate_reservation: "Duplicate reservation", key_policy_changed: "Key policy changed",
+  model_budget_overrun: "Provider exceeded the configured model budget", insufficient_key_budget: "Insufficient remaining key budget",
+  key_tpm_limit: "Token limit for this minute reached", key_concurrency_limit: "Concurrent request limit reached",
+};
 const allowed = new Set(["model", "messages", "max_tokens", "stream", "stream_options", "temperature", "top_p"]);
 
 // Return null without consuming the body when the standard router owns it.
@@ -48,9 +55,16 @@ export async function handleBudgetChat(request) {
   else delete outbound.stream_options;
   const db = await getAdapter();
   const requestId = randomUUID();
-  const status = reserveBudget(db, requestId, record.id, policy, body.max_tokens);
-  if (status !== 200) return fail(status, status === 429 ? "Insufficient remaining key budget" : "Cannot reserve key budget");
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(300000)]);
+  if (request.signal.aborted) return fail(499, "Client disconnected");
+  const admittedAt = Date.now();
+  const admission = reserveBudget(db, requestId, record.id, policy, body.max_tokens, admittedAt);
+  if (admission.status !== 200) {
+    const headers = { "cache-control": "no-store" };
+    if (admission.retryAfter) headers["retry-after"] = String(admission.retryAfter);
+    return Response.json({ error: budgetErrorMessages[admission.code], code: admission.code }, { status: admission.status, headers });
+  }
+  const remainingMs = Math.max(0, admittedAt + BUDGET_REQUEST_TIMEOUT_MS - Date.now());
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(remainingMs)]);
   let finished = false;
   function finish(usage) {
     if (finished) return;

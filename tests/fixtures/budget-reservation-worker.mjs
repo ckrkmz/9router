@@ -6,6 +6,6 @@ parentPort.postMessage("ready");
 parentPort.once("message", () => {
   try {
     parentPort.postMessage(Array.from({ length: 8 }, (_, n) =>
-      reserveBudget(db, workerData.index + ":" + n, "key-id", workerData.policy, 5)));
+      reserveBudget(db, workerData.index + ":" + n, "key-id", workerData.policy, 5, workerData.now).status));
   } finally { db.close(); }
 });
