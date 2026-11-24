@@ -1485,5 +1485,7 @@
   "Per month": "每月",
   "Unlimited": "无限制",
   "No expiry": "永不过期",
-  "All projects": "所有项目"
+  "All projects": "所有项目",
+  "account": "个账户",
+  "provider": "个提供商"
 }

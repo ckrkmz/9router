@@ -278,5 +278,7 @@
   "Delete API Key": "Ta bort API-nyckel",
   "Retry": "Försök igen",
   "Create Key": "Skapa nyckel",
-  "All projects": "Alla projekt"
+  "All projects": "Alla projekt",
+  "account": "konto",
+  "provider": "leverantör"
 }

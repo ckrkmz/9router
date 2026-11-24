@@ -278,5 +278,7 @@
   "Delete API Key": "API চাবি মুছুন",
   "Retry": "আবার চেষ্টা করুন",
   "Create Key": "চাবি তৈরি করুন",
-  "All projects": "সব প্রকল্প"
+  "All projects": "সব প্রকল্প",
+  "account": "অ্যাকাউন্ট",
+  "provider": "প্রদানকারী"
 }

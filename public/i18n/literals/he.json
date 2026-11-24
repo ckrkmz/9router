@@ -278,5 +278,7 @@
   "Delete API Key": "מחיקת מפתח API",
   "Retry": "ניסיון נוסף",
   "Create Key": "יצירת מפתח",
-  "All projects": "כל הפרויקטים"
+  "All projects": "כל הפרויקטים",
+  "account": "חשבון",
+  "provider": "ספק"
 }

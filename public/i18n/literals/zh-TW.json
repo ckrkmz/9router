@@ -278,5 +278,7 @@
   "Delete API Key": "刪除 API 金鑰",
   "Retry": "重試",
   "Create Key": "建立金鑰",
-  "All projects": "所有專案"
+  "All projects": "所有專案",
+  "account": "個帳戶",
+  "provider": "個供應商"
 }

@@ -278,5 +278,7 @@
   "Delete API Key": "API کلید حذف کریں",
   "Retry": "دوبارہ کوشش کریں",
   "Create Key": "کلید بنائیں",
-  "All projects": "تمام منصوبے"
+  "All projects": "تمام منصوبے",
+  "account": "اکاؤنٹ",
+  "provider": "فراہم کنندہ"
 }

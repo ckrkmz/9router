@@ -65,7 +65,7 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
         <Badge size="sm" variant={selection.length ? "primary" : "default"}>
           {selection.length ? (
             <span data-i18n-skip>
-              {`${selection.length} ${translate("accounts")} · ${providers.size} ${translate("providers")}`}
+              {`${selection.length} ${translate(selection.length === 1 ? "account" : "accounts")} · ${providers.size} ${translate(providers.size === 1 ? "provider" : "providers")}`}
             </span>
           ) : (
             "All accounts"

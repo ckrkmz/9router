@@ -460,5 +460,7 @@
   "Compress conversation history, including user messages.": "Kullanıcı mesajları dahil sohbet geçmişini sıkıştırır.",
   "Use RTK for tool output and Headroom for conversation history.": "Araç çıktılarında RTK, sohbet geçmişinde Headroom kullanır.",
   "Shorten plain assistant prose. Preserve code, patches, paths and tool results.": "Asistanın düz metnini kısaltır. Kodu, yamaları, yolları ve araç çıktılarını korur.",
-  "Choose compression settings manually.": "Sıkıştırma ayarlarını elle seçin."
+  "Choose compression settings manually.": "Sıkıştırma ayarlarını elle seçin.",
+  "account": "hesap",
+  "provider": "sağlayıcı"
 }

@@ -278,5 +278,7 @@
   "Delete API Key": "Удалить ключ API",
   "Retry": "Повторить",
   "Create Key": "Создать ключ",
-  "All projects": "Все проекты"
+  "All projects": "Все проекты",
+  "account": "аккаунт",
+  "provider": "провайдер"
 }

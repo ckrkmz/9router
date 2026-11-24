@@ -1203,5 +1203,7 @@
   "Resume key": "Reativar chave",
   "Pause key": "Pausar chave",
   "Delete API Key": "Eliminar chave de API",
-  "All projects": "Todos os projetos"
+  "All projects": "Todos os projetos",
+  "account": "conta",
+  "provider": "fornecedor"
 }

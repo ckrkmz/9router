@@ -278,5 +278,7 @@
   "Delete API Key": "Poista API-avain",
   "Retry": "Yritä uudelleen",
   "Create Key": "Luo avain",
-  "All projects": "Kaikki projektit"
+  "All projects": "Kaikki projektit",
+  "account": "tili",
+  "provider": "palveluntarjoaja"
 }

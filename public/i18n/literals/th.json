@@ -1459,5 +1459,7 @@
   "Per month": "ต่อเดือน",
   "Unlimited": "ไม่จำกัด",
   "No expiry": "ไม่หมดอายุ",
-  "All projects": "ทุกโปรเจกต์"
+  "All projects": "ทุกโปรเจกต์",
+  "account": "บัญชี",
+  "provider": "ผู้ให้บริการ"
 }

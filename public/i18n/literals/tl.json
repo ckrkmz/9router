@@ -278,5 +278,7 @@
   "Delete API Key": "Burahin ang API key",
   "Retry": "Subukan muli",
   "Create Key": "Gumawa ng susi",
-  "All projects": "Lahat ng proyekto"
+  "All projects": "Lahat ng proyekto",
+  "account": "account",
+  "provider": "provider"
 }

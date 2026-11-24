@@ -278,5 +278,7 @@
   "Delete API Key": "Διαγραφή κλειδιού API",
   "Retry": "Δοκιμή ξανά",
   "Create Key": "Δημιουργία κλειδιού",
-  "All projects": "Όλα τα έργα"
+  "All projects": "Όλα τα έργα",
+  "account": "λογαριασμός",
+  "provider": "πάροχος"
 }

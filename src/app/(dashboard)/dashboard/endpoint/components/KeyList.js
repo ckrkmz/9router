@@ -44,9 +44,7 @@ function ListItem({ apiKey, selected, onSelect, windows, now }) {
         <span>
           <span>Accounts</span>:{" "}
           {count ? (
-            <>
-              {count} <span>accounts</span>
-            </>
+            <span data-i18n-skip>{`${count} ${translate(count === 1 ? "account" : "accounts")}`}</span>
           ) : (
             <span>All</span>
           )}

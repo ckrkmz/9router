@@ -278,5 +278,7 @@
   "Delete API Key": "API キーを削除",
   "Retry": "再試行",
   "Create Key": "キーを作成",
-  "All projects": "すべてのプロジェクト"
+  "All projects": "すべてのプロジェクト",
+  "account": "アカウント",
+  "provider": "プロバイダー"
 }

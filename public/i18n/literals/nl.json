@@ -278,5 +278,7 @@
   "Delete API Key": "API-sleutel verwijderen",
   "Retry": "Opnieuw proberen",
   "Create Key": "Sleutel maken",
-  "All projects": "Alle projecten"
+  "All projects": "Alle projecten",
+  "account": "account",
+  "provider": "aanbieder"
 }

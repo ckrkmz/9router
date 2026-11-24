@@ -278,5 +278,7 @@
   "Delete API Key": "Видалити ключ API",
   "Retry": "Повторити",
   "Create Key": "Створити ключ",
-  "All projects": "Усі проєкти"
+  "All projects": "Усі проєкти",
+  "account": "обліковий запис",
+  "provider": "постачальник"
 }

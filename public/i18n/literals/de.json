@@ -278,5 +278,7 @@
   "Delete API Key": "API-Schlüssel löschen",
   "Retry": "Erneut versuchen",
   "Create Key": "Schlüssel erstellen",
-  "All projects": "Alle Projekte"
+  "All projects": "Alle Projekte",
+  "account": "Konto",
+  "provider": "Anbieter"
 }

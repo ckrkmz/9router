@@ -1459,5 +1459,7 @@
   "Per month": "Per bulan",
   "Unlimited": "Tanpa batas",
   "No expiry": "Tanpa kedaluwarsa",
-  "All projects": "Semua proyek"
+  "All projects": "Semua proyek",
+  "account": "akun",
+  "provider": "penyedia"
 }

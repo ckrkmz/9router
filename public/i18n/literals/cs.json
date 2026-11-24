@@ -278,5 +278,7 @@
   "Delete API Key": "Smazat klíč API",
   "Retry": "Zkusit znovu",
   "Create Key": "Vytvořit klíč",
-  "All projects": "Všechny projekty"
+  "All projects": "Všechny projekty",
+  "account": "účet",
+  "provider": "poskytovatel"
 }

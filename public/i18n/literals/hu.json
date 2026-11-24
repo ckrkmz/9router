@@ -278,5 +278,7 @@
   "Delete API Key": "API-kulcs törlése",
   "Retry": "Újra",
   "Create Key": "Kulcs létrehozása",
-  "All projects": "Minden projekt"
+  "All projects": "Minden projekt",
+  "account": "fiók",
+  "provider": "szolgáltató"
 }

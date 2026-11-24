@@ -278,5 +278,7 @@
   "Delete API Key": "Șterge cheia API",
   "Retry": "Reîncearcă",
   "Create Key": "Creează cheie",
-  "All projects": "Toate proiectele"
+  "All projects": "Toate proiectele",
+  "account": "cont",
+  "provider": "furnizor"
 }

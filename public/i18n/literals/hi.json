@@ -278,5 +278,7 @@
   "Delete API Key": "API कुंजी हटाएँ",
   "Retry": "फिर कोशिश करें",
   "Create Key": "कुंजी बनाएँ",
-  "All projects": "सभी प्रोजेक्ट"
+  "All projects": "सभी प्रोजेक्ट",
+  "account": "खाता",
+  "provider": "प्रदाता"
 }

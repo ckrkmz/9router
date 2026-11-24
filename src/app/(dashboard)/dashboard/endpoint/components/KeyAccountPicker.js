@@ -46,7 +46,7 @@ function ProviderAccounts({ accounts, selected, onChange, disabled, onOpen }) {
             </strong>
             <Badge size="sm" variant={restricted ? "primary" : "default"}>
               {restricted ? (
-                <span data-i18n-skip>{`${pinned.length}/${accounts.length} ${translate("accounts")}`}</span>
+                <span data-i18n-skip>{`${pinned.length}/${accounts.length} ${translate(accounts.length === 1 ? "account" : "accounts")}`}</span>
               ) : (
                 "All accounts"
               )}

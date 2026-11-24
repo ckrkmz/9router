@@ -278,5 +278,7 @@
   "Delete API Key": "Slett API-nøkkel",
   "Retry": "Prøv igjen",
   "Create Key": "Opprett nøkkel",
-  "All projects": "Alle prosjekter"
+  "All projects": "Alle prosjekter",
+  "account": "konto",
+  "provider": "leverandør"
 }
