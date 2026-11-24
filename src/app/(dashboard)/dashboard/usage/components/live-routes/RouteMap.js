@@ -9,8 +9,14 @@ import RouteTooltip from "./RouteTooltip";
 
 export const ROW = 34;
 export const HEADER = 28;
-const MAX_HEIGHT = 440;
-const MODEL_OFFSET = 24;
+// Model hub box: 2px border + 8px padding around a 20px title with 4px gap.
+const HUB_BORDER = 2;
+const HUB_PADDING = 8;
+const HUB_TITLE = 24;
+// Distance from the hub's top edge to the centre line of its first row, minus ROW / 2.
+const MODEL_OFFSET = HUB_BORDER + HUB_PADDING + HUB_TITLE;
+const HUB_CHROME = 2 * (HUB_BORDER + HUB_PADDING) + HUB_TITLE;
+const BOTTOM_GAP = 12;
 const COLUMN_X = {
   account: { left: 0, right: 240 },
   model: { left: 320, right: 480 },
@@ -139,7 +145,7 @@ function NodeRow({ node, kind, reveal, active, color, now, onSelect, onHover }) 
 function ModelHub({ nodes, modelIds, title, filter, onSelect, onHover }) {
   return (
     <div className="rounded-xl border-2 border-border bg-surface/90 p-2 shadow-[var(--shadow-soft)]">
-      <div className="mb-1 flex items-center justify-between px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+      <div className="mb-1 flex h-5 items-center justify-between px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
         <span>{title}</span>
         <span>{nodes.reduce((sum, node) => sum + (node.kind === "more" ? node.moreCount : 1), 0)}</span>
       </div>
@@ -182,7 +188,9 @@ export default function RouteMap({ summary, reveal, filter, onFilter }) {
     sessions: summary.sessions,
   };
   const rows = Math.max(...COLUMNS.map(([kind]) => visible[`${kind}s`].length), 1);
-  const height = Math.min(MAX_HEIGHT, HEADER + rows * ROW + 12);
+  // Tall enough for the longest column and for the hub box, so nothing overflows into a scrollbar.
+  const hubHeight = HUB_CHROME + Math.max(1, visible.models.length) * ROW;
+  const height = HEADER + Math.max(rows * ROW, hubHeight) + BOTTOM_GAP + 24;
   const recordForHover = useMemo(() => {
     if (!hover) return null;
     if (hover.edge) {
@@ -245,7 +253,7 @@ export default function RouteMap({ summary, reveal, filter, onFilter }) {
   };
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border-subtle bg-surface/70">
+    <div className="overflow-x-auto overflow-y-hidden rounded-xl border border-border-subtle bg-surface/70">
       <div className="relative min-w-[900px] p-3" style={{ height }} onMouseMove={event => hover && setPointer({ x: event.clientX, y: event.clientY })}>
         <svg aria-hidden="true" className="pointer-events-auto absolute inset-3 z-0 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)] overflow-visible" viewBox={`0 0 1000 ${height - 24}`} preserveAspectRatio="none">
           {summary.accountModel?.map(edge => renderEdge(edge, "accountModel"))}
