@@ -107,3 +107,4 @@ debug.log
 !docs/architecture/
 !docs/PROJECT_STATUS.md
 !docs/enterprise-operations.md
+!docs/production-upgrade-plan.md
