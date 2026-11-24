@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Cần quyền quản trị viên",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Nhấn phím cách để chọn hoặc bỏ chọn, nhấn Enter để lưu. Nếu không chọn, tất cả tài khoản đều được phép.",
   "Allowed accounts": "Tài khoản được phép",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Với nhà cung cấp có tài khoản được chọn, chỉ những tài khoản đó được sử dụng; mọi tài khoản của nhà cung cấp khác vẫn khả dụng.",
   "All accounts": "Tất cả tài khoản",

@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Требуются права администратора",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Пробел меняет выбор, Enter сохраняет. Если ничего не выбрано, разрешены все аккаунты.",
   "Allowed accounts": "Разрешённые аккаунты",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "У провайдеров с выбранными аккаунтами можно использовать только эти аккаунты; у остальных доступны все аккаунты.",
   "All accounts": "Все аккаунты",

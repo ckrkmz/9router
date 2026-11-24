@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Järjestelmänvalvojan oikeudet vaaditaan",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Muuta valintaa välilyönnillä ja tallenna Enterillä. Tyhjä valinta sallii kaikki tilit.",
   "Allowed accounts": "Sallitut tilit",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Jos palveluntarjoajalta on valittu tilejä, vain valittuja tilejä voi käyttää; muiden palveluntarjoajien kaikki tilit ovat käytettävissä.",
   "All accounts": "Kaikki tilit",

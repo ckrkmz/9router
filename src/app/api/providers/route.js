@@ -1,4 +1,5 @@
-import { getConnectionKeyCounts } from "@/lib/db/index.js";
+import { requireDashboardAdmin } from "@/dashboardGuard";
+import { getPinnedKeysByConnection } from "@/lib/db/index.js";
 import { withProviderAudit } from "@/lib/observability/providerAudit";
 import { validWeight } from "@/shared/constants/accountRouting";
 import { NextResponse } from "next/server";
@@ -51,9 +52,15 @@ async function normalizeProxyPoolId(proxyPoolId) {
 }
 
 // GET /api/providers - List all connections
-export async function GET() {
+export async function GET(request) {
   try {
-    const [connections, counts] = await Promise.all([getProviderConnections(), getConnectionKeyCounts()]);
+    const denied = await requireDashboardAdmin(request);
+    if (denied) return denied;
+
+    const [connections, keysByConnection] = await Promise.all([
+      getProviderConnections(),
+      getPinnedKeysByConnection(),
+    ]);
 
     // Build nodeNameMap for compatible providers (id → name)
     let nodeNameMap = {};
@@ -70,14 +77,16 @@ export async function GET() {
       const name = isCompatible
         ? (c.name || nodeNameMap[c.provider] || c.providerSpecificData?.nodeName || c.provider)
         : c.name;
+      const pinnedKeys = keysByConnection.get(c.id) || [];
       return {
         ...toProviderConnectionResponse(c),
-        pinnedKeyCount: counts.get(c.id) || 0,
+        pinnedKeyCount: pinnedKeys.length,
+        pinnedKeys,
         name,
       };
     });
 
-    return NextResponse.json({ connections: safeConnections });
+    return NextResponse.json({ connections: safeConnections }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.log("Error fetching providers:", error);
     return NextResponse.json({ error: "Failed to fetch providers" }, { status: 500 });

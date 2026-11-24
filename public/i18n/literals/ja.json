@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "管理者権限が必要です",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "スペースで選択を切り替え、Enter で保存します。何も選択しない場合はすべてのアカウントが許可されます。",
   "Allowed accounts": "許可するアカウント",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "アカウントを選択したプロバイダーでは選択したアカウントのみ使用でき、それ以外のプロバイダーではすべてのアカウントを使用できます。",
   "All accounts": "すべてのアカウント",

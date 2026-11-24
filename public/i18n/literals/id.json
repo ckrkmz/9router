@@ -1,4 +1,7 @@
 {
+  "Updated": "Diperbarui",
+  "Administrator access required": "Akses administrator diperlukan",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Tekan Spasi untuk mengubah pilihan dan Enter untuk menyimpan. Jika tidak ada pilihan, semua akun diizinkan.",
   "Allowed accounts": "Akun yang diizinkan",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Untuk penyedia yang akunnya dipilih, hanya akun terpilih yang dapat digunakan; semua akun penyedia lain tetap tersedia.",
   "All accounts": "Semua akun",

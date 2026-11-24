@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "منتظم کی اجازت درکار ہے",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "انتخاب بدلنے کے لیے اسپیس اور محفوظ کرنے کے لیے انٹر دبائیں۔ کوئی اکاؤنٹ منتخب نہ ہونے پر تمام اکاؤنٹس کی اجازت ہوگی۔",
   "Allowed accounts": "اجازت یافتہ اکاؤنٹس",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "جس فراہم کنندہ کے اکاؤنٹس منتخب کیے گئے ہیں اس کے صرف منتخب اکاؤنٹس استعمال کیے جا سکتے ہیں؛ دیگر فراہم کنندگان کے تمام اکاؤنٹس دستیاب رہتے ہیں۔",
   "All accounts": "تمام اکاؤنٹس",

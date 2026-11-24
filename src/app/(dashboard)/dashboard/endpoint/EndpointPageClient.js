@@ -1180,11 +1180,17 @@ export default function APIPageClient({ machineId }) {
         )}
       </Card>
 
-      {showAddModal && <CreateKeyModal onClose={() => setShowAddModal(false)} onCreated={key => {
-        setShowAddModal(false);
-        setCreatedKey(key);
-        fetchData();
-      }} />}
+      {showAddModal && (
+        <CreateKeyModal
+          connections={connections}
+          onClose={() => setShowAddModal(false)}
+          onCreated={key => {
+            setShowAddModal(false);
+            setCreatedKey(key);
+            fetchData();
+          }}
+        />
+      )}
 
       {/* Created Key Modal */}
       <Modal

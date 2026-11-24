@@ -1,4 +1,7 @@
 {
+  "Updated": "បានធ្វើបច្ចុប្បន្នភាព",
+  "Administrator access required": "ត្រូវការសិទ្ធិអ្នកគ្រប់គ្រង",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "ចុច Space ដើម្បីប្ដូរការជ្រើសរើស និង Enter ដើម្បីរក្សាទុក។ បើមិនជ្រើសរើសទេ គណនីទាំងអស់ត្រូវបានអនុញ្ញាត។",
   "Allowed accounts": "គណនីដែលបានអនុញ្ញាត",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "សម្រាប់អ្នកផ្តល់សេវាដែលបានជ្រើសគណនី អាចប្រើបានតែគណនីដែលបានជ្រើសប៉ុណ្ណោះ ចំណែកអ្នកផ្តល់សេវាផ្សេងទៀតអាចប្រើបានគ្រប់គណនី។",
   "All accounts": "គណនីទាំងអស់",

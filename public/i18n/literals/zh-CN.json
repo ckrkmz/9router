@@ -1,4 +1,7 @@
 {
+  "Updated": "已更新",
+  "Administrator access required": "需要管理员权限",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "按空格键切换选择，按 Enter 保存。留空表示允许所有账户。",
   "Allowed accounts": "允许的账户",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "对于已选择账户的提供商，仅可使用选中的账户；其他提供商的所有账户仍可使用。",
   "All accounts": "所有账户",

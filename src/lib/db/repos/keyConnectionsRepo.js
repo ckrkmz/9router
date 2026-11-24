@@ -1,3 +1,4 @@
+import { publicText } from "../../../shared/utils/keyOwnership.js";
 import { getAdapter } from "../driver.js";
 import { validateKeyConnections } from "../../../shared/utils/keyConnections.js";
 
@@ -39,14 +40,22 @@ export function writeKeyConnections(db, keyId, input, backupProviders = null) {
   ]);
 }
 
-// Only counts leave the repository; no need to load or decrypt API keys.
-export async function getConnectionKeyCounts() {
+// Project metadata only; credentials never enter the result or need decryption.
+export async function getPinnedKeysByConnection() {
   const db = await getAdapter();
-  const counts = new Map();
-  for (const row of db.all("SELECT allowedConnections FROM apiKeys WHERE allowedConnections IS NOT NULL")) {
-    for (const id of JSON.parse(row.allowedConnections)) {
-      counts.set(id, (counts.get(id) || 0) + 1);
+  const byConnection = new Map();
+  const rows = db.all(`
+    SELECT id, name, allowedConnections
+    FROM apiKeys
+    WHERE allowedConnections IS NOT NULL
+    ORDER BY name, id
+  `);
+  for (const row of rows) {
+    const key = { id: row.id, name: publicText(row.name) ?? row.id };
+    for (const connectionId of JSON.parse(row.allowedConnections)) {
+      if (!byConnection.has(connectionId)) byConnection.set(connectionId, []);
+      byConnection.get(connectionId).push(key);
     }
   }
-  return counts;
+  return byConnection;
 }

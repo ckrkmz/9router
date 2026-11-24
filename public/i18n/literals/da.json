@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Administratoradgang kræves",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Skift valg med mellemrum, og gem med Enter. Et tomt valg tillader alle konti.",
   "Allowed accounts": "Tilladte konti",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Hos udbydere med et udvalg kan kun de valgte konti bruges; hos andre udbydere er alle konti tilgængelige.",
   "All accounts": "Alle konti",

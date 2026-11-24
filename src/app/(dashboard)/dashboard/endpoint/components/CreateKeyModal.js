@@ -1,18 +1,21 @@
 "use client";
 
+import KeyAccountPicker, { AccountSelectionHint } from "./KeyAccountPicker";
+import { createKeyRequest } from "./createKeyRequest";
 import { OwnershipFields, ownershipValues } from "./KeyOwnership";
 import { useId, useRef, useState } from "react";
-import { Button, Input, Modal, ModelSelectModal } from "@/shared/components";
+import { Badge, Button, Input, Modal, ModelSelectModal } from "@/shared/components";
 import { normalizeAllowList, validateKeyAccessInput } from "@/shared/utils/keyAccess";
 import { expiryInstant } from "@/shared/utils/keyExpiryTime";
 import { REQUEST_WINDOWS } from "@/shared/utils/requestWindows";
 
-export default function CreateKeyModal({ onClose, onCreated }) {
+export default function CreateKeyModal({ connections, onClose, onCreated }) {
   const id = useId();
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [restricted, setRestricted] = useState(false);
+  const [allowedConnections, setAllowedConnections] = useState([]);
   const [allow, setAllow] = useState([]);
   const [picker, setPicker] = useState(false);
   const [aliases, setAliases] = useState({});
@@ -58,8 +61,11 @@ export default function CreateKeyModal({ onClose, onCreated }) {
           return;
         }
       }
-      const res = await fetch("/api/keys", { method: "POST",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const res = await createKeyRequest(payload, allowedConnections);
+      if (allowedConnections.length && (res.status === 401 || res.status === 403)) {
+        setError("Sign in as administrator to change allowed accounts");
+        return;
+      }
       if (!res.ok) throw new Error();
       const data = await res.json();
       onCreated(data.key);
@@ -91,6 +97,17 @@ export default function CreateKeyModal({ onClose, onCreated }) {
           </li>)}</ul>
           <button type="button" ref={pickerButton} onClick={openPicker} className="min-h-11 text-sm font-medium text-primary">Add combo or model</button>
         </>}
+      </fieldset>
+      <fieldset disabled={busy} className="space-y-2">
+        <legend className="text-sm font-medium text-text-main">Allowed accounts</legend>
+        <AccountSelectionHint />
+        {!allowedConnections.length && <Badge size="sm">All accounts</Badge>}
+        <KeyAccountPicker
+          connections={connections}
+          selected={allowedConnections}
+          onChange={setAllowedConnections}
+          disabled={busy}
+        />
       </fieldset>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Request quotas</legend>

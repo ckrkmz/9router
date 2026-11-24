@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "প্রশাসকের অনুমতি প্রয়োজন",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "নির্বাচন বদলাতে স্পেস চাপুন, সংরক্ষণ করতে এন্টার চাপুন। কোনো অ্যাকাউন্ট না বাছলে সব অ্যাকাউন্ট ব্যবহার করা যাবে।",
   "Allowed accounts": "অনুমোদিত অ্যাকাউন্ট",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "যে প্রদানকারীর অ্যাকাউন্ট বাছাই করা হয়েছে তার শুধু নির্বাচিত অ্যাকাউন্ট ব্যবহার করা যাবে; অন্য প্রদানকারীদের সব অ্যাকাউন্ট ব্যবহার করা যাবে।",
   "All accounts": "সব অ্যাকাউন্ট",

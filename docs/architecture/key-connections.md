@@ -1,8 +1,14 @@
 # API anahtarı için sağlayıcı hesabı seçimi
 
-Uç Nokta → anahtar → **İzin verilen hesaplar** bölümünden hesap seçilir. Seçim yapılan sağlayıcılarda yalnızca seçilen hesaplar kullanılabilir; diğer sağlayıcıların tüm hesapları kullanılabilir. Örneğin yalnızca Codex 1 seçilmişse Codex 2 kullanılamaz, Gemini hesapları etkilenmez. Model/combo erişimini ayrı `access` alanı yönetir.
+Uç Nokta sayfasında anahtar oluştururken veya mevcut anahtarı düzenlerken **İzin verilen hesaplar** bölümünden hesap seçilir. Ortak seçici hesapları sağlayıcıya göre gruplar. Seçim yapılan sağlayıcılarda yalnızca seçilen hesaplar kullanılabilir; diğer sağlayıcıların tüm hesapları kullanılabilir. Örneğin yalnızca Codex 1 seçilmişse Codex 2 kullanılamaz, Gemini hesapları etkilenmez. Model/combo erişimini ayrı `access` alanı yönetir.
 
-`PUT /api/keys/[id]` için örnek gövde: `{"allowedConnections":["connection-id"]}`. Alan gönderilmezse seçim korunur; `null` ve `[]` tüm sağlayıcılardaki kısıtı kaldırır. En fazla 200 benzersiz, mevcut hesap kimliği kabul edilir. Bu alanı yazmak için giriş yapmış yönetici veya CLI kimliği gerekir. Yönetici listesinde kimlikler, sağlayıcı detayında bağlı anahtar sayısı görünür; Viewer özetine ikisi de girmez. `key.connections` denetim kaydında hedef anahtar, alan adı ve seçim sayısı bulunur; hesap kimlikleri kaydedilmez.
+**Oluşturma.** Seçilen hesap kimlikleri ilk `POST /api/keys` isteğinde `allowedConnections` olarak gönderilir. Anahtar ve seçim aynı işlemde kaydedilir. Boş seçimde alan gönderilmez; anahtar kısıtsız oluşturulur.
+
+**Düzenleme.** `PUT /api/keys/[id]` için örnek gövde: `{"allowedConnections":["connection-id"]}`. Alan gönderilmezse seçim korunur; `null` ve `[]` tüm sağlayıcılardaki kısıtı kaldırır. En fazla 200 benzersiz, mevcut hesap kimliği kabul edilir. Bu alanı yazmak için giriş yapmış yönetici veya CLI kimliği gerekir. `key.connections` denetim kaydında hedef anahtar, alan adı ve seçim sayısı bulunur; hesap kimlikleri kaydedilmez.
+
+**CLI.** API Keys Management → anahtar → Allowed accounts mevcut seçimi “sağlayıcı · hesap” olarak gösterir. Boşluk ile seçimi değiştirin, Enter ile kaydedin. Boş seçimi kaydetmek `[]` gönderir; Esc kayıt yapmadan çıkar. İstemci `GET /api/providers` ve `PUT /api/keys/[id]` isteklerine mevcut `x-9r-cli-token` başlığını ekler. 401/403 durumunda yönetici erişimi gerektiği gösterilir.
+
+**Bağlı anahtarlar.** Yönetici sağlayıcı sayfasında “Bağlı anahtarlar” rozetinin üzerine geldiğinde adları görür. `GET /api/providers` yönetici rolünü denetler. Repository tek sorguda anahtar kimliğini, adı ve seçili bağlantıları okur; anahtar değeri veya şifreli sütunlar okunmaz. Her bağlantıya `pinnedKeys: [{id, name}]` ve bu dizinin uzunluğu olan `pinnedKeyCount` eklenir. Güvenli etiket denetiminden geçmeyen ad yerine kimlik gösterilir. Viewer tam uçtan 403 alır; `GET /api/providers/summary` yalnızca sağlayıcı düzeyindeki hesap sayılarını içerir.
 
 **Yönlendirme.** Dış inference rotası doğrulanmış anahtar kaydını tek kez okur. Sağlayıcıya göre gruplanan seçim AsyncLocalStorage ile alt çağrılara taşınır. `getProviderCredentials` önceliği, sağlık/kota kilitlerini, açık hesap tercihini ve dağıtım stratejisini bu küme içinde değerlendirir. İzinli hesaplar tükenirse mevcut kullanılamıyor yanıtı döner; gerçek kota süresi biliniyorsa yeniden deneme süresi korunur. Aramanın ödünç aldığı hesap ve combo'nun sonraki sağlayıcısı kendi kısıtlarına tabidir.
 
@@ -17,6 +23,6 @@ Uç Nokta → anahtar → **İzin verilen hesaplar** bölümünden hesap seçili
 
 **Silme ve yedek.** Migration 011, `apiKeys.allowedConnections` (JSON kimlik dizisi) ve seçim anındaki sağlayıcı eşlemesini (`connectionProviders`) ekler. İki alan aynı SQLite işleminde yazılır. Hesap silinirse son seçimin hangi sağlayıcıyı kısıtladığı unutulmaz; panelde “Silinmiş hesap” olarak kaldırılabilir. JSON dışa/içe aktarımı iki alanı birlikte taşır; eski yedekler kısıtsız açılır. SQLite yedeği ve migration geri alma prosedürü 010 ile aynıdır.
 
-Kabul testleri: `tests/unit/key-connections.test.js`, `tests/unit/key-connection-routes.test.js`, `tests/unit/db-migration-chain.test.js`.
+Kabul testleri: `tests/unit/key-account-picker.test.js`, `tests/unit/cli-allowed-accounts.test.js`, `tests/unit/key-connections.test.js`, `tests/unit/key-connection-routes.test.js`, `tests/unit/db-migration-chain.test.js`.
 
-Yerel doğrulama (Node 24, geçici HOME ve DATA_DIR): 13 hedefli dosyada 268/268 geçti. Tam pakette 5225 geçti, 72 başarısız, 113 atlandı, 1 TODO. [Başarısız testlerin adları ve beş dosya/kanca hatası](routing.md) önceki yönlendirme koşumuyla aynı. Değişen JavaScript dosyalarında yeni ESLint bulgusu yok.
+Yerel doğrulama (Node 24, geçici HOME ve DATA_DIR): 8 hedefli dosyada 135/135 geçti. Tam pakette 499 dosyada 5235 geçti, 72 başarısız, 113 atlandı, 1 TODO. [Başarısız testlerin adları ve beş dosya/kanca hatası](routing.md#tam-koşumda-başarısız-test-adları) önceki koşumla aynı. Değişen JavaScript ve JSX dosyalarında yeni ESLint bulgusu yok; 5 hata ve 3 uyarı HEAD üzerinde de mevcut.

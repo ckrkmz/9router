@@ -64,7 +64,7 @@ describe("connection policy", () => {
     expect((await change(key.id, [id], viewer)).status).toBe(403);
     expect((await change(key.id, [id], admin)).status).toBe(200);
     expect((await change(key.id, [id, "unknown"], admin)).status).toBe(400);
-    expect((await repo.getConnectionKeyCounts()).get(id)).toBe(1);
+    expect((await repo.getPinnedKeysByConnection()).get(id)).toEqual([{ id: key.id, name: "policy" }]);
     const keys = async view => (await (await list(new Request("http://localhost/api/keys" + view))).json()).keys;
     expect((await keys("")).find(row => row.id === key.id).allowedConnections).toEqual([id]);
     const summary = (await keys("?view=summary")).find(row => row.id === key.id);
@@ -75,7 +75,46 @@ describe("connection policy", () => {
     expect(entries[0]).toMatchObject({ actorRole: "admin", target: key.id });
     expect(JSON.parse(entries[0].detail)).toEqual({ fields: ["allowedConnections"], count: 1 });
     expect((await change(key.id, null, admin)).status).toBe(200);
-    expect((await repo.getConnectionKeyCounts()).has(id)).toBe(false);
+    expect((await repo.getPinnedKeysByConnection()).has(id)).toBe(false);
+  });
+
+  it("lists only linked key IDs and names for admins; viewers get counts by provider only", async () => {
+    const { GET: providers } = await import("@/app/api/providers/route.js");
+    const { GET: summary } = await import("@/app/api/providers/summary/route.js");
+    const { proxy } = await import("@/dashboardGuard");
+    const request = (path, token) => new NextRequest("http://localhost/api/providers" + path, {
+      headers: { cookie: "auth_token=" + token },
+    });
+    const first = await add("openai", "linked");
+    const second = await add("openai", "unlinked");
+    const create = name => repo.createApiKey(name, "test", { allowedConnections: [first.id] });
+    const alpha = await create("Alpha");
+    const beta = await create("Beta");
+    const response = await providers(request("", admin));
+    expect(response.status).toBe(200);
+    const { connections } = await response.json();
+    expect(connections.find(row => row.id === first.id)).toMatchObject({ pinnedKeyCount: 2 });
+    expect(connections.find(row => row.id === first.id).pinnedKeys).toEqual([
+      { id: alpha.id, name: "Alpha" },
+      { id: beta.id, name: "Beta" },
+    ]);
+    expect(connections.find(row => row.id === second.id)).toMatchObject({ pinnedKeys: [], pinnedKeyCount: 0 });
+    for (const key of [alpha, beta]) expect(JSON.stringify(connections)).not.toContain(key.key);
+
+    const denied = await providers(request("", viewer));
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).not.toHaveProperty("connections");
+    const viewerRequest = request("/summary", viewer);
+    expect((await proxy(viewerRequest)).status).toBe(200);
+    const body = await (await summary(viewerRequest)).json();
+    const aggregate = body.providers.find(row => row.provider === "openai");
+    expect(aggregate).toBeDefined();
+    for (const field of ["pinnedKeys", "pinnedKeyCount", "key"]) {
+      expect(aggregate).not.toHaveProperty(field);
+    }
+    for (const key of [alpha, beta]) {
+      for (const value of [key.id, key.name, key.key]) expect(JSON.stringify(body)).not.toContain(value);
+    }
   });
 
   it.each(["round-robin", "least-connections", "weighted"])("%s stays in scope across concurrent requests and account retries", async strategy => {

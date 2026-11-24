@@ -291,6 +291,10 @@ async function getApiKeys({ summary = false } = {}) {
   return makeRequest("GET", summary ? "/api/keys?view=summary" : "/api/keys");
 }
 
+async function setAllowedAccounts(id, allowedConnections) {
+  return makeRequest("PUT", `/api/keys/${encodeURIComponent(id)}`, { allowedConnections });
+}
+
 /**
  * Create new API key
  * @param {string} name - Key name
@@ -536,6 +540,7 @@ module.exports = {
   // API Keys
   getApiKeys,
   createApiKey,
+  setAllowedAccounts,
   rotateApiKey,
   deleteApiKey,
   

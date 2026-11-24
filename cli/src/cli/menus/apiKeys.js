@@ -1,5 +1,5 @@
 const api = require("../api/client");
-const { prompt, select, selectMenu, confirm, pause } = require("../utils/input");
+const { prompt, select, selectMenu, multiSelect, confirm, pause } = require("../utils/input");
 const { clearScreen, showStatus, showHeader } = require("../utils/display");
 const { maskKey, formatDate, getRelativeTime } = require("../utils/format");
 const { showMenuWithBack } = require("../utils/menuHelper");
@@ -185,6 +185,61 @@ async function handleRotateKey(keys) {
   await pause();
 }
 
+function accountError(result, fallback) {
+  if (result.statusCode === 401 || result.statusCode === 403) {
+    return `Administrator access required (HTTP ${result.statusCode})`;
+  }
+  return result.error || fallback;
+}
+
+async function handleAllowedAccounts(key) {
+  const result = await api.getProviders();
+  if (!result.success || !Array.isArray(result.data?.connections)) {
+    showStatus(accountError(result, "Could not load accounts"), "error");
+    await pause();
+    return;
+  }
+
+  const initial = key.allowedConnections || [];
+  const labels = new Map();
+  for (const account of result.data.connections) {
+    const provider = account.providerSpecificData?.nodeName || account.provider;
+    const name = account.name || account.displayName;
+    const label = name && account.email && name !== account.email
+      ? `${name} · ${account.email}`
+      : name || account.email || account.id;
+    labels.set(account.id, `${provider} · ${label}`);
+  }
+  for (const id of initial) {
+    if (!labels.has(id)) labels.set(id, `Deleted account: ${id}`);
+  }
+  const current = initial.length ? initial.map(id => labels.get(id)).join(", ") : "All accounts";
+  console.log(`Allowed accounts: ${current}`);
+  if (!labels.size) {
+    showStatus("No accounts available", "info");
+    await pause();
+    return;
+  }
+
+  const selected = await multiSelect({
+    message: "Choose accounts",
+    hint: "Space to toggle, Enter to save. Empty selection allows all accounts.",
+    emptyError: "All accounts",
+    initial,
+    choices: Array.from(labels, ([id, label]) => ({ name: id, message: label })),
+  });
+  if (selected === null) return;
+
+  const saved = await api.setAllowedAccounts(key.id, selected);
+  if (saved.success) {
+    key.allowedConnections = selected;
+    showStatus("Updated", "success");
+  } else {
+    showStatus(accountError(saved, "Could not save allowed accounts"), "error");
+  }
+  await pause();
+}
+
 /**
  * Show actions for a specific key
  * @param {Object} key - API key object
@@ -204,6 +259,10 @@ async function showKeyActions(key, port, breadcrumb = []) {
           await handleCopyKey(key);
           return true;
         }
+      },
+      {
+        label: "Allowed accounts",
+        action: () => handleAllowedAccounts(key),
       },
       {
         label: "Delete Key",
@@ -227,7 +286,7 @@ async function showApiKeysMenu(port, breadcrumb = []) {
     const result = await api.getApiKeys();
     if (!result.success) {
       clearScreen();
-      showStatus(`Failed to fetch API keys: ${result.error}`, "error");
+      showStatus(accountError(result, "Failed to fetch API keys"), "error");
       await pause();
       return;
     }

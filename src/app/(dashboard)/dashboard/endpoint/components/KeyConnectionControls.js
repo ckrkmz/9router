@@ -3,14 +3,7 @@
 import { useState } from "react";
 import { Badge, Button, Modal } from "@/shared/components";
 import { translate } from "@/i18n/runtime";
-import { accountLabel } from "@/shared/utils/keyConnections";
-import { MAX_KEY_CONNECTIONS } from "@/shared/constants/keyConnections";
-import { AI_PROVIDERS } from "@/shared/constants/providers";
-
-// Compatible nodes carry their display name on each connection.
-function providerName(account) {
-  return AI_PROVIDERS[account.provider]?.name || account.providerSpecificData?.nodeName || account.provider;
-}
+import KeyAccountPicker, { AccountSelectionHint, fullAccountLabel } from "./KeyAccountPicker";
 
 export default function KeyConnectionControls({ apiKey, connections, reload, onSaved }) {
   const ids = apiKey.allowedConnections || [];
@@ -18,10 +11,7 @@ export default function KeyConnectionControls({ apiKey, connections, reload, onS
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const accounts = new Map((connections || []).map(account => [account.id, account]));
-  const groups = Map.groupBy(connections || [], account => account.provider);
-  const label = id => accounts.has(id) ? accountLabel(accounts.get(id))
-    : connections ? translate("Deleted account") + ": " + id : id;
-  const fullLabel = id => accounts.has(id) ? providerName(accounts.get(id)) + " · " + label(id) : label(id);
+  const fullLabel = id => fullAccountLabel(accounts.get(id), id, Array.isArray(connections));
 
   async function save(next) {
     if (saving) return;
@@ -49,29 +39,10 @@ export default function KeyConnectionControls({ apiKey, connections, reload, onS
     }
   }
 
-  function option(id) {
-    const selected = draft.includes(id);
-    return (
-      <Button
-        key={id}
-        type="button"
-        size="sm"
-        variant={selected ? "primary" : "outline"}
-        aria-pressed={selected}
-        disabled={saving || (!selected && draft.length >= MAX_KEY_CONNECTIONS)}
-        onClick={() => setDraft(selected ? draft.filter(value => value !== id) : [...draft, id])}
-      >
-        <span data-i18n-skip>{label(id)}</span>
-      </Button>
-    );
-  }
-
   return (
     <section className="mt-3 space-y-2">
       <h4 className="text-sm font-medium text-text-main">Allowed accounts</h4>
-      <p className="text-xs text-text-muted">
-        For each provider with a selection, only selected accounts can be used; other providers keep all accounts.
-      </p>
+      <AccountSelectionHint />
       <div className="flex flex-wrap items-center gap-2">
         {!ids.length && <Badge size="sm">All accounts</Badge>}
         {ids.map(id => (
@@ -115,25 +86,13 @@ export default function KeyConnectionControls({ apiKey, connections, reload, onS
           )}
         >
           <div className="space-y-4">
-            {connections === null && <p role="status">Loading accounts</p>}
-            {connections === false && <p role="alert">Could not load accounts</p>}
-            {Array.isArray(connections) && !connections.length && <p>No accounts available</p>}
-            {Array.from(groups, ([provider, rows]) => (
-              <fieldset key={provider} className="space-y-2">
-                <legend className="text-sm font-semibold text-text-main" data-i18n-skip>{providerName(rows[0])}</legend>
-                <div className="flex flex-wrap gap-2">
-                  {rows.map(account => option(account.id))}
-                </div>
-              </fieldset>
-            ))}
-            {connections && ids.some(id => !accounts.has(id)) && (
-              <fieldset className="space-y-2">
-                <legend>Deleted account</legend>
-                <div className="flex flex-wrap gap-2">
-                  {ids.filter(id => !accounts.has(id)).map(option)}
-                </div>
-              </fieldset>
-            )}
+            <KeyAccountPicker
+              connections={connections}
+              selected={draft}
+              original={ids}
+              disabled={saving}
+              onChange={setDraft}
+            />
             {error && <p role="alert">{translate(error)}</p>}
           </div>
         </Modal>

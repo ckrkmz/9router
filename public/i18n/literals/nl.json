@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Beheerderstoegang vereist",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Wijzig de selectie met de spatiebalk en sla op met Enter. Zonder selectie zijn alle accounts toegestaan.",
   "Allowed accounts": "Toegestane accounts",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Bij providers waarvoor accounts zijn geselecteerd, kunnen alleen die accounts worden gebruikt; bij andere providers blijven alle accounts beschikbaar.",
   "All accounts": "Alle accounts",

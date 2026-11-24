@@ -19,6 +19,12 @@ export default function ConnectionRow({ health, connection, proxyPools, isOAuth,
   const proxyBtnRef = useRef(null);
   const [proxyDropdownStyle, setProxyDropdownStyle] = useState(null);
 
+  const linkedKeysBadge = (
+    <Badge size="sm">
+      <span>Linked keys</span>: {connection.pinnedKeyCount}
+    </Badge>
+  );
+
   const proxyPoolMap = new Map((proxyPools || []).map((pool) => [pool.id, pool]));
   const boundProxyPoolId = connection.providerSpecificData?.proxyPoolId || null;
   const boundProxyPool = boundProxyPoolId ? proxyPoolMap.get(boundProxyPoolId) : null;
@@ -222,9 +228,15 @@ export default function ConnectionRow({ health, connection, proxyPools, isOAuth,
               </Tooltip>
             )}
             {role === "admin" && Number.isInteger(connection.pinnedKeyCount) && (
-              <Badge size="sm">
-                <span>Linked keys</span>: {connection.pinnedKeyCount}
-              </Badge>
+              connection.pinnedKeys?.length ? (
+                <Tooltip text={(
+                  <ul data-i18n-skip>
+                    {connection.pinnedKeys.map(key => <li key={key.id}>{key.name}</li>)}
+                  </ul>
+                )}>
+                  {linkedKeysBadge}
+                </Tooltip>
+              ) : linkedKeysBadge
             )}
             <Badge variant={getStatusVariant()} size="sm" dot>
               {connection.isActive === false ? "disabled" : (effectiveStatus || "Unknown")}
@@ -353,6 +365,10 @@ ConnectionRow.propTypes = {
     email: PropTypes.string,
     displayName: PropTypes.string,
     pinnedKeyCount: PropTypes.number,
+    pinnedKeys: PropTypes.arrayOf(PropTypes.shape({
+      id: PropTypes.string.isRequired,
+      name: PropTypes.string.isRequired,
+    })),
     modelLockUntil: PropTypes.string,
     testStatus: PropTypes.string,
     isActive: PropTypes.bool,

@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Rendszergazdai jogosultság szükséges",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "A szóközzel módosíthatja a kijelölést, az Enterrel menthet. Üres kijelölés esetén minden fiók engedélyezett.",
   "Allowed accounts": "Engedélyezett fiókok",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Ahol van kijelölt fiók, ott csak a kijelölt fiókok használhatók; a többi szolgáltató összes fiókja elérhető marad.",
   "All accounts": "Minden fiók",

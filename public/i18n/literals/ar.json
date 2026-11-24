@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "يلزم توفر صلاحيات المسؤول",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "استخدم مفتاح المسافة لتغيير التحديد وEnter للحفظ. عدم تحديد أي حساب يسمح بجميع الحسابات.",
   "Allowed accounts": "الحسابات المسموح بها",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "لكل مزود حُددت له حسابات، لا يمكن استخدام سوى الحسابات المحددة، وتظل جميع حسابات المزودين الآخرين متاحة.",
   "All accounts": "كل الحسابات",

@@ -1,4 +1,7 @@
 {
+  "Updated": "به‌روزرسانی شد",
+  "Administrator access required": "دسترسی مدیر لازم است",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "با کلید فاصله انتخاب را تغییر دهید و با Enter ذخیره کنید. اگر موردی انتخاب نشود، همهٔ حساب‌ها مجازند.",
   "Allowed accounts": "حساب‌های مجاز",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "برای هر ارائه‌دهنده‌ای که حسابی از آن انتخاب شده، فقط حساب‌های انتخاب‌شده قابل استفاده‌اند؛ همهٔ حساب‌های سایر ارائه‌دهندگان در دسترس می‌مانند.",
   "All accounts": "همهٔ حساب‌ها",

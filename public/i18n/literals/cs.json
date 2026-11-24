@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Je vyžadováno oprávnění správce",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Mezerníkem změníte výběr, klávesou Enter jej uložíte. Prázdný výběr povolí všechny účty.",
   "Allowed accounts": "Povolené účty",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "U poskytovatelů s výběrem lze použít pouze vybrané účty; u ostatních zůstávají dostupné všechny účty.",
   "All accounts": "Všechny účty",

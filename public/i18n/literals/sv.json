@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Administratörsbehörighet krävs",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Ändra valet med mellanslag och spara med Enter. Utan val tillåts alla konton.",
   "Allowed accounts": "Tillåtna konton",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Hos leverantörer med valda konton kan endast dessa konton användas; hos övriga leverantörer är alla konton tillgängliga.",
   "All accounts": "Alla konton",

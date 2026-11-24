@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "É necessário ter acesso de administrador",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Pressione Espaço para marcar ou desmarcar e Enter para salvar. Sem seleção, todas as contas são permitidas.",
   "Allowed accounts": "Contas permitidas",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Nos provedores com contas selecionadas, só essas contas podem ser usadas; nos demais, todas as contas continuam disponíveis.",
   "All accounts": "Todas as contas",

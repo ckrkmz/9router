@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Потрібні права адміністратора",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Пробіл змінює вибір, Enter зберігає. Якщо нічого не вибрано, дозволено всі облікові записи.",
   "Allowed accounts": "Дозволені облікові записи",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "У постачальників з обраними обліковими записами можна використовувати лише ці записи; у решти доступні всі облікові записи.",
   "All accounts": "Усі облікові записи",

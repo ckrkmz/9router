@@ -1,4 +1,7 @@
 {
+  "Updated": "อัปเดตแล้ว",
+  "Administrator access required": "ต้องใช้สิทธิ์ผู้ดูแลระบบ",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "กด Space เพื่อเลือกหรือยกเลิกการเลือก และกด Enter เพื่อบันทึก หากไม่เลือกจะอนุญาตทุกบัญชี",
   "Allowed accounts": "บัญชีที่อนุญาต",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "ผู้ให้บริการที่มีการเลือกบัญชีจะใช้ได้เฉพาะบัญชีที่เลือก ส่วนผู้ให้บริการอื่นยังใช้ได้ทุกบัญชี",
   "All accounts": "ทุกบัญชี",

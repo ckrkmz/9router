@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "נדרשת הרשאת מנהל",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "לחצו על מקש הרווח לשינוי הבחירה ועל Enter לשמירה. ללא בחירה, כל החשבונות מותרים.",
   "Allowed accounts": "חשבונות מורשים",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "אצל ספק שנבחרו לו חשבונות ניתן להשתמש רק בחשבונות שנבחרו; אצל שאר הספקים כל החשבונות נשארים זמינים.",
   "All accounts": "כל החשבונות",

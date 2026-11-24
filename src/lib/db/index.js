@@ -38,7 +38,7 @@ export {
 } from "./repos/proxyPoolsRepo.js";
 
 // API keys
-export { getConnectionKeyCounts, KeyConnectionError } from "./repos/keyConnectionsRepo.js";
+export { getPinnedKeysByConnection, KeyConnectionError } from "./repos/keyConnectionsRepo.js";
 export {
   getApiKeys, getApiKeySummaries, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, deleteApiKey, validateApiKey, admitApiKey,
 } from "./repos/apiKeysRepo.js";

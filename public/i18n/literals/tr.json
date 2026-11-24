@@ -1,4 +1,5 @@
 {
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Seçimi değiştirmek için Boşluk, kaydetmek için Enter tuşuna basın. Seçim boşsa tüm hesaplara izin verilir.",
   "Allowed accounts": "İzin verilen hesaplar",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Seçim yapılan sağlayıcılarda yalnızca seçilen hesaplar kullanılabilir; diğer sağlayıcıların tüm hesapları kullanılabilir.",
   "All accounts": "Tüm hesaplar",

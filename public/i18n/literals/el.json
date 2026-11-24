@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Απαιτείται πρόσβαση διαχειριστή",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Αλλάξτε την επιλογή με το πλήκτρο διαστήματος και αποθηκεύστε με Enter. Χωρίς επιλογή επιτρέπονται όλοι οι λογαριασμοί.",
   "Allowed accounts": "Επιτρεπόμενοι λογαριασμοί",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Για παρόχους με επιλογή χρησιμοποιούνται μόνο οι επιλεγμένοι λογαριασμοί, ενώ για τους υπόλοιπους παραμένουν διαθέσιμοι όλοι οι λογαριασμοί.",
   "All accounts": "Όλοι οι λογαριασμοί",

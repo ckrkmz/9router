@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Este necesar accesul de administrator",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Apasă Spațiu pentru a schimba selecția și Enter pentru a salva. Fără selecție sunt permise toate conturile.",
   "Allowed accounts": "Conturi permise",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Pentru furnizorii cu o selecție se pot folosi doar conturile selectate; la ceilalți furnizori rămân disponibile toate conturile.",
   "All accounts": "Toate conturile",

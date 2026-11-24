@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "Kailangan ng pahintulot ng administrator",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "Pindutin ang Space upang piliin o alisin sa pili, at Enter upang i-save. Kung walang napili, pinapayagan ang lahat ng account.",
   "Allowed accounts": "Mga pinapayagang account",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Sa provider na may napiling account, mga napiling account lamang ang magagamit; magagamit pa rin ang lahat ng account sa ibang provider.",
   "All accounts": "Lahat ng account",

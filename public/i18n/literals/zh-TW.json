@@ -1,4 +1,6 @@
 {
+  "Administrator access required": "需要管理員權限",
+  "Space to toggle, Enter to save. Empty selection allows all accounts.": "按空白鍵切換選取狀態，按 Enter 儲存。未選取時允許所有帳戶。",
   "Allowed accounts": "允許的帳戶",
   "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "對於已選擇帳戶的供應商，只能使用選取的帳戶；其他供應商的所有帳戶仍可使用。",
   "All accounts": "所有帳戶",
