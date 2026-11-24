@@ -1,3 +1,5 @@
+import { KeyConnectionError } from "@/lib/db/index.js";
+import { requireDashboardAdmin } from "@/dashboardGuard";
 import { audit } from "@/lib/observability/audit";
 import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
 import { NextResponse } from "next/server";
@@ -23,6 +25,10 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
+    if (body?.allowedConnections !== undefined) {
+      const denied = await requireDashboardAdmin(request, { requireCredential: true });
+      if (denied) return denied;
+    }
     const policy = validateKeyPolicy(body);
     if (policy.error) return NextResponse.json({ error: policy.error }, { status: 400 });
     const { isActive, access } = body;
@@ -43,10 +49,20 @@ export async function PUT(request, { params }) {
     const updated = await updateApiKey(id, updateData);
 
     if (isActive !== undefined) await audit(request, isActive ? "key.resume" : "key.pause", { target: id });
-    const fields = Object.keys(updateData).filter(k => k !== "isActive");
+    if (body.allowedConnections !== undefined) {
+      await audit(request, "key.connections", {
+        target: id,
+        fields: ["allowedConnections"],
+        count: policy.value.allowedConnections.length,
+      });
+    }
+    const fields = Object.keys(updateData).filter(k => k !== "isActive" && k !== "allowedConnections");
     if (fields.length) await audit(request, "key.policy", { target: id, fields });
     return NextResponse.json({ key: updated }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    if (error instanceof KeyConnectionError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return NextResponse.json({ error: "Failed to update key" }, { status: 500 });
   }
 }

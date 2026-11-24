@@ -30,12 +30,13 @@ export async function auditActor(request) {
 }
 
 // No free-form message, request payload, header dump or setting value enters this API.
-export async function audit(request, action, { identity, target = null, fields, result = "success" } = {}) {
+export async function audit(request, action, { identity, target = null, fields, count, result = "success" } = {}) {
   try {
     const { actor, actorRole } = identity ?? await auditActor(request);
     const peer = request?.headers && hasTrustedPeerHeaders(request) && request.headers.get("x-9r-socket-ip");
     const detail = fields ? { fields: fields.slice(0, 128).map(k =>
       /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(k) ? redactLogValue(k) : "[REDACTED]") } : {};
+    if (action === "key.connections" && Number.isSafeInteger(count) && count >= 0) detail.count = count;
     await insertAuditEntry({ actorRole, actor, action, target: target && redactLogValue(target), result,
       ip: typeof peer === "string" && isIP(peer) ? peer : null, detail });
   } catch { console.warn("[audit] Event could not be recorded:", action); }

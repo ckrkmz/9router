@@ -1,3 +1,4 @@
+import { writeKeyConnections } from "./repos/keyConnectionsRepo.js";
 import { publicKeyOwnership } from "../../shared/utils/keyOwnership.js";
 import { endCaptureWindow } from "./logRetention.js";
 import { nextSessionEpoch } from "../auth/dashboardRoles.js";
@@ -37,6 +38,7 @@ export {
 } from "./repos/proxyPoolsRepo.js";
 
 // API keys
+export { getConnectionKeyCounts, KeyConnectionError } from "./repos/keyConnectionsRepo.js";
 export {
   getApiKeys, getApiKeySummaries, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, deleteApiKey, validateApiKey, admitApiKey,
 } from "./repos/apiKeysRepo.js";
@@ -92,7 +94,25 @@ export async function exportDb() {
     providerConnections: db.all(`SELECT * FROM providerConnections`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, provider: r.provider, authType: r.authType, name: r.name, email: r.email, priority: r.priority, isActive: r.isActive === 1, createdAt: r.createdAt, updatedAt: r.updatedAt })),
     providerNodes: db.all(`SELECT * FROM providerNodes`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, type: r.type, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt })),
     proxyPools: db.all(`SELECT * FROM proxyPools`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, isActive: r.isActive === 1, testStatus: r.testStatus, createdAt: r.createdAt, updatedAt: r.updatedAt })),
-    apiKeys: db.all(`SELECT * FROM apiKeys`).map((r) => ({ id: r.id, ...publicKeyOwnership(r), key: decryptKey(db, r), name: r.name, machineId: r.machineId, isActive: r.isActive === 1, createdAt: r.createdAt, budget: r.budget ? JSON.parse(r.budget) : null, ...requestLimits(r), requestCounters: Object.fromEntries(REQUEST_WINDOWS.map(w => [w.name, { bucket: r[w.bucket], used: r[w.used] }])), expiresAt: r.expiresAt, access: keyAccessFromColumns(r.accessRestricted, r.accessAllow) })),
+    apiKeys: db.all(`SELECT * FROM apiKeys`).map(row => ({
+      id: row.id,
+      ...publicKeyOwnership(row),
+      key: decryptKey(db, row),
+      name: row.name,
+      machineId: row.machineId,
+      isActive: row.isActive === 1,
+      createdAt: row.createdAt,
+      expiresAt: row.expiresAt,
+      budget: row.budget ? JSON.parse(row.budget) : null,
+      ...requestLimits(row),
+      requestCounters: Object.fromEntries(REQUEST_WINDOWS.map(window => [
+        window.name,
+        { bucket: row[window.bucket], used: row[window.used] },
+      ])),
+      access: keyAccessFromColumns(row.accessRestricted, row.accessAllow),
+      allowedConnections: JSON.parse(row.allowedConnections ?? "[]"),
+      connectionProviders: JSON.parse(row.connectionProviders ?? "{}"),
+    })),
     combos: db.all(`SELECT * FROM combos`).map((r) => ({ id: r.id, name: r.name, kind: r.kind, models: parseJson(r.models, []), createdAt: r.createdAt, updatedAt: r.updatedAt })),
     modelAliases: {},
     customModels: [],
@@ -176,6 +196,9 @@ export async function importDb(payload) {
         `INSERT OR REPLACE INTO apiKeys(id, key_ciphertext, key_verifier, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, description, owner, project) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [k.id, encryptKey(db, k.id, 1, k.key), keyVerifier(k.key), k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, policy.value.rpmLimit ?? null, policy.value.hourlyRequestLimit ?? null, policy.value.dailyRequestLimit ?? null, policy.value.monthlyRequestLimit ?? null, policy.value.expiresAt ?? null, policy.value.description ?? null, policy.value.owner ?? null, policy.value.project ?? null]
       );
+      if (k.allowedConnections !== undefined) {
+        writeKeyConnections(db, k.id, k.allowedConnections, k.connectionProviders);
+      }
       if (k.requestCounters !== undefined) {
         for (const w of REQUEST_WINDOWS) {
           const counter = k.requestCounters?.[w.name];

@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { getStatusVariant as getConnectionStatusVariant } from "@/shared/utils/connectionStatus";
 import PropTypes from "prop-types";
+import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
 import { Badge, Toggle, Tooltip } from "@/shared/components";
 import CooldownTimer from "./CooldownTimer";
 
@@ -11,6 +12,7 @@ const healthLabels = { healthy: "Healthy", degraded: "Degraded", rate_limited: "
   needs_reauth: "Reauthorization required", unavailable: "Unavailable", disabled: "Disabled", unknown: "Unknown" };
 
 export default function ConnectionRow({ health, connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null }) {
+  const role = useDashboardRole()?.role;
   const [showProxyDropdown, setShowProxyDropdown] = useState(false);
   const [updatingProxy, setUpdatingProxy] = useState(false);
   const proxyDropdownRef = useRef(null);
@@ -219,6 +221,11 @@ export default function ConnectionRow({ health, connection, proxyPools, isOAuth,
                 <Badge size="sm" variant={health.state === "healthy" ? "success" : "default"}>{healthLabels[health.state]}</Badge>
               </Tooltip>
             )}
+            {role === "admin" && Number.isInteger(connection.pinnedKeyCount) && (
+              <Badge size="sm">
+                <span>Linked keys</span>: {connection.pinnedKeyCount}
+              </Badge>
+            )}
             <Badge variant={getStatusVariant()} size="sm" dot>
               {connection.isActive === false ? "disabled" : (effectiveStatus || "Unknown")}
             </Badge>
@@ -345,6 +352,7 @@ ConnectionRow.propTypes = {
     name: PropTypes.string,
     email: PropTypes.string,
     displayName: PropTypes.string,
+    pinnedKeyCount: PropTypes.number,
     modelLockUntil: PropTypes.string,
     testStatus: PropTypes.string,
     isActive: PropTypes.bool,

@@ -24,7 +24,16 @@ import { ProjectBadge, ProjectFilter } from "@/shared/components/KeyProject";
 import KeyOwnership from "./components/KeyOwnership";
 import KeyExpiry from "./components/KeyExpiry";
 import KeyRequestQuotas from "./components/KeyRequestQuotas";
+import KeyConnectionControls from "./components/KeyConnectionControls";
 import KeyAccessControls from "./components/KeyAccessControls";
+
+async function fetchConnections() {
+  const response = await fetch("/api/providers", { cache: "no-store" });
+  if (!response.ok) throw new Error("Could not load accounts");
+  const { connections } = await response.json();
+  if (!Array.isArray(connections)) throw new Error("Could not load accounts");
+  return connections;
+}
 
 async function fetchKeys() {
   const res = await fetch("/api/keys", { cache: "no-store" });
@@ -36,6 +45,10 @@ async function fetchKeys() {
 
 export default function APIPageClient({ machineId }) {
   const [project, setProject] = useState("");
+  const [connections, setConnections] = useState(null);
+  const reloadConnections = useCallback(() =>
+    fetchConnections().then(setConnections, () => setConnections(false)), []);
+  useEffect(() => { void reloadConnections(); }, [reloadConnections]);
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -1113,6 +1126,14 @@ export default function APIPageClient({ machineId }) {
                         handleUpdateKeyAccess(key.id, { restricted: true, allow: key.access?.allow || [] });
                       }
                     })}
+                  />
+                  <KeyConnectionControls
+                    apiKey={key}
+                    connections={connections}
+                    reload={reloadConnections}
+                    onSaved={allowedConnections => setKeys(list => list.map(item =>
+                      item.id === key.id ? { ...item, allowedConnections } : item
+                    ))}
                   />
                 </div>
                 <div className="flex items-center gap-2 shrink-0 pt-0.5">

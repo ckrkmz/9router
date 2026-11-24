@@ -1,3 +1,5 @@
+import { KeyConnectionError } from "@/lib/db/index.js";
+import { requireDashboardAdmin } from "@/dashboardGuard";
 import { audit } from "@/lib/observability/audit";
 import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
@@ -23,6 +25,10 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json();
+    if (body?.allowedConnections !== undefined) {
+      const denied = await requireDashboardAdmin(request, { requireCredential: true });
+      if (denied) return denied;
+    }
     const policy = validateKeyPolicy(body);
     if (policy.error) return NextResponse.json({ error: policy.error }, { status: 400 });
     const { name } = body;
@@ -41,6 +47,13 @@ export async function POST(request) {
     const apiKey = await createApiKey(name, machineId, policy.value);
 
     await audit(request, "key.create", { target: apiKey.id });
+    if (body.allowedConnections !== undefined) {
+      await audit(request, "key.connections", {
+        target: apiKey.id,
+        fields: ["allowedConnections"],
+        count: policy.value.allowedConnections.length,
+      });
+    }
     return NextResponse.json({
       key: apiKey.key,
       name: apiKey.name,
@@ -50,7 +63,10 @@ export async function POST(request) {
       access: apiKey.access,
       machineId: apiKey.machineId,
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    if (error instanceof KeyConnectionError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return NextResponse.json({ error: "Failed to create key" }, { status: 500 });
   }
 }

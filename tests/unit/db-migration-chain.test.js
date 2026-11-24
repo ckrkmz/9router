@@ -85,7 +85,7 @@ describe("Schema migrations", () => {
     (await import("@/lib/db/migrations/007-request-id.js")).default.up(upgraded);
     expect(upgraded.get("SELECT requestId,cost FROM usageHistory")).toMatchObject({ requestId: null, cost: 1.5 });
     expect(upgraded.all("PRAGMA index_info(idx_uh_request)").map(c => c.name)).toEqual(["requestId"]);
-    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("10");
+    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("11");
   });
 
   it("existing DB at older schemaVersion → re-applies pending migrations on restart", async () => {
@@ -167,5 +167,21 @@ it.each([8, 9])("upgrades v%i keys without changing credentials; ownership migra
   upgraded.run("UPDATE apiKeys SET project='Blue' WHERE id=?", [key.id]);
   migration.up(upgraded);
   expect((await (await import("@/lib/db/index.js")).getApiKeyByKey(key.key)).project).toBe("Blue");
-  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("10");
+  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("11");
+});
+
+it("upgrades v10 keys in place and makes a pre-upgrade backup", async () => {
+  const db = await (await import("@/lib/db/driver.js")).getAdapter();
+  const key = await (await import("@/lib/db/index.js")).createApiKey("legacy", "machine", { project: "Blue" });
+  for (const field of ["allowedConnections", "connectionProviders"]) db.exec(`ALTER TABLE apiKeys DROP COLUMN ${field}`);
+  db.run("UPDATE _meta SET value='10' WHERE key IN ('schemaVersion', 'backupSchemaVersion')");
+  const before = db.get("SELECT * FROM apiKeys WHERE id=?", [key.id]);
+  db.close();
+  delete global._dbAdapter;
+  vi.resetModules();
+  const upgraded = await (await import("@/lib/db/driver.js")).getAdapter();
+  expect(upgraded.get("SELECT * FROM apiKeys WHERE id=?", [key.id])).toEqual({
+    ...before, allowedConnections: null, connectionProviders: null,
+  });
+  expect(fs.readdirSync(path.join(tempDir, "db/backups")).some(name => name.startsWith("schema-10-to-11"))).toBe(true);
 });

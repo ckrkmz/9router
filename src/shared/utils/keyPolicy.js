@@ -1,3 +1,4 @@
+import { validateKeyConnections } from "./keyConnections.js";
 import { keyFieldLimits } from "./keyOwnership.js";
 import { REQUEST_WINDOWS } from "./requestWindows.js";
 import { isKeyBudget } from "./keyBudget.js";
@@ -8,6 +9,11 @@ export function validateKeyPolicy(body) {
     return { error: "Expected a JSON object" };
   }
   const value = {};
+  if (body.allowedConnections !== undefined) {
+    const checked = validateKeyConnections(body.allowedConnections);
+    if (checked.error) return checked;
+    value.allowedConnections = checked.value;
+  }
   for (const [field, limit] of Object.entries(keyFieldLimits)) {
     const text = body[field];
     if (text === undefined) continue;

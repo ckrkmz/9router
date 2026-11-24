@@ -45,8 +45,9 @@ export function reserveBudget(db, requestId, keyId, policy, maxOutput, now = Dat
   const { minuteStart, minuteEnd, leaseCutoff } = windowAt(now);
   const args = [minuteStart, minuteEnd, leaseCutoff, keyId];
   // Recheck the exact key generation and allow list used during async model resolution.
-  const accessSql = keySnapshot ? " AND key_version=? AND accessRestricted=? AND (accessRestricted=0 OR accessAllow=?)" : "";
-  const accessArgs = keySnapshot ? [keySnapshot.keyVersion, Number(keySnapshot.access.restricted), JSON.stringify(keySnapshot.access.allow)] : [];
+  const accessSql = keySnapshot ? " AND key_version=? AND accessRestricted=? AND (accessRestricted=0 OR accessAllow=?) AND allowedConnections IS ?" : "";
+  const accessArgs = keySnapshot ? [keySnapshot.keyVersion, Number(keySnapshot.access.restricted), JSON.stringify(keySnapshot.access.allow),
+    keySnapshot.allowedConnections?.length ? JSON.stringify(keySnapshot.allowedConnections) : null] : [];
   const eligible = `id=? AND isActive=1 AND (expiresAt IS NULL OR expiresAt>?) AND budget=?${accessSql}`;
   const eligibilityArgs = [keyId, stamp, snapshot, ...accessArgs];
   const periods = periodIds(now);

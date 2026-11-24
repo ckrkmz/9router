@@ -23,9 +23,12 @@ export function leastBusy(eligible) {
 }
 
 // Smooth WRR: each eligible peer accrues its weight; the winner spends the sum.
-export function weightedChoice(provider, eligible) {
+export function weightedChoice(provider, eligible, outOfScope = []) {
   const previous = scores.get(provider);
   const next = new Map();
+  for (const connection of outOfScope) {
+    if (previous?.has(connection.id)) next.set(connection.id, previous.get(connection.id));
+  }
   let total = 0, winner = null;
   for (const c of eligible) {
     const weight = validWeight(c.weight) ? c.weight : MIN_WEIGHT;

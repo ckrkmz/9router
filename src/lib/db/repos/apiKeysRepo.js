@@ -1,3 +1,4 @@
+import { writeKeyConnections } from "./keyConnectionsRepo.js";
 import { publicText } from "../../../shared/utils/keyOwnership.js";
 import { decryptKey, encryptKey } from "../helpers/keyEncryption.js";
 import { v4 as uuidv4 } from "uuid";
@@ -27,6 +28,7 @@ function rowToKey(db, row) {
     key,
     ...(key === null && { keyError: "decryption_failed" }),
     keyVersion: row.key_version,
+    allowedConnections: JSON.parse(row.allowedConnections ?? "[]"),
     name: row.name,
     description: row.description, owner: row.owner, project: row.project,
     machineId: row.machineId,
@@ -64,7 +66,9 @@ export async function getApiKeyById(id) {
 export async function getApiKeyByKey(key) {
   if (!key) return null;
   const db = await getAdapter();
-  return rowToKey(db, findVerifiedKey(db, key));
+  const row = findVerifiedKey(db, key);
+  if (!row) return null;
+  return { ...rowToKey(db, row), connectionProviders: JSON.parse(row.connectionProviders ?? "{}") };
 }
 
 export async function createApiKey(name, machineId, policy = {}) {
@@ -78,6 +82,7 @@ export async function createApiKey(name, machineId, policy = {}) {
     description: policy.description ?? null, owner: policy.owner ?? null, project: policy.project ?? null,
     key: result.key,
     keyVersion: 1,
+    allowedConnections: policy.allowedConnections ?? [],
     machineId,
     budget: policy.budget ?? null,
     ...requestLimits(policy),
@@ -86,10 +91,15 @@ export async function createApiKey(name, machineId, policy = {}) {
     createdAt: new Date().toISOString(),
     access: keyAccessFromColumns(cols.accessRestricted, cols.accessAllow),
   };
-  db.run(
-    `INSERT INTO apiKeys(id, key_ciphertext, key_verifier, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, budget, description, owner, project) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [apiKey.id, encryptKey(db, apiKey.id, 1, apiKey.key), keyVerifier(apiKey.key), apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.hourlyRequestLimit, apiKey.dailyRequestLimit, apiKey.monthlyRequestLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null, apiKey.description, apiKey.owner, apiKey.project]
-  );
+  db.transaction(() => {
+    db.run(
+      `INSERT INTO apiKeys(id, key_ciphertext, key_verifier, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, budget, description, owner, project) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [apiKey.id, encryptKey(db, apiKey.id, 1, apiKey.key), keyVerifier(apiKey.key), apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.hourlyRequestLimit, apiKey.dailyRequestLimit, apiKey.monthlyRequestLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null, apiKey.description, apiKey.owner, apiKey.project]
+    );
+    if (policy.allowedConnections !== undefined) {
+      writeKeyConnections(db, apiKey.id, policy.allowedConnections);
+    }
+  });
   return apiKey;
 }
 
@@ -99,6 +109,9 @@ export async function updateApiKey(id, data) {
   db.transaction(() => {
     const row = db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]);
     if (!row) return;
+    if (data.allowedConnections !== undefined) {
+      writeKeyConnections(db, id, data.allowedConnections);
+    }
     const merged = { ...rowToKey(db, row), ...data };
     const cols = keyAccessToColumns(merged.access);
     db.run(

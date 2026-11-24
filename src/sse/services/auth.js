@@ -1,3 +1,4 @@
+import { currentInference } from "@/lib/observability/requestContext.js";
 import { getProviderConnections, validateApiKey, updateProviderConnection, getSettings, getProxyPools } from "@/lib/localDb";
 import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/connectionProxy";
 import { leastBusy, weightedChoice, holdSelection } from "./accountLoad.js";
@@ -46,8 +47,13 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
     // Resolve alias to provider ID (e.g., "kc" -> "kilocode")
     const providerId = resolveProviderId(provider);
 
+    const allowed = currentInference()?.connectionGroups?.get(providerId);
+    // A scoped provider must not trigger credential borrowing or anonymous
+    // fallback when its last eligible account disappears.
+    const exhausted = allowed ? { allRateLimited: true, lastError: "All accounts unavailable" } : null;
+
     // Inject a virtual connection for no-auth free providers (with optional proxy pool from settings)
-    if (FREE_PROVIDERS[providerId]?.noAuth) {
+    if (!allowed && FREE_PROVIDERS[providerId]?.noAuth) {
       const settings = await getSettings();
       const override = (settings.providerStrategies || {})[providerId] || {};
       const strategy = override.rotateStrategy || "none";
@@ -74,12 +80,14 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
       };
     }
 
-    const connections = (await getProviderConnections({ provider: providerId, isActive: true })).filter(c => !needsReauth(c));
+    const active = await getProviderConnections({ provider: providerId, isActive: true });
+    const scoped = allowed ? active.filter(connection => allowed.has(connection.id)) : active;
+    const connections = scoped.filter(connection => !needsReauth(connection));
     log.debug("AUTH", `${provider} | total connections: ${connections.length}, excludeIds: ${excludeSet.size > 0 ? [...excludeSet].join(",") : "none"}, model: ${model || "any"}`);
 
     if (connections.length === 0) {
       log.warn("AUTH", `No credentials for ${provider}`);
-      return null;
+      return exhausted;
     }
 
     // Antigravity quota cache is lazy: only populated after that account returns 409/429.
@@ -117,7 +125,7 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
         };
       }
       log.warn("AUTH", `${provider} | all ${connections.length} accounts unavailable`);
-      return null;
+      return exhausted;
     }
 
     const settings = await getSettings();
@@ -138,7 +146,7 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
     } else if (strategy === "least-connections") {
       connection = leastBusy(availableConnections);
     } else if (strategy === "weighted") {
-      connection = weightedChoice(providerId, availableConnections);
+      connection = weightedChoice(providerId, availableConnections, allowed ? active.filter(c => !allowed.has(c.id)) : []);
     } else if (strategy === "round-robin") {
       const stickyLimit = providerOverride.stickyRoundRobinLimit || settings.stickyRoundRobinLimit || 3;
 

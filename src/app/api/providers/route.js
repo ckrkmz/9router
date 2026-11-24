@@ -1,3 +1,4 @@
+import { getConnectionKeyCounts } from "@/lib/db/index.js";
 import { withProviderAudit } from "@/lib/observability/providerAudit";
 import { validWeight } from "@/shared/constants/accountRouting";
 import { NextResponse } from "next/server";
@@ -52,7 +53,7 @@ async function normalizeProxyPoolId(proxyPoolId) {
 // GET /api/providers - List all connections
 export async function GET() {
   try {
-    const connections = await getProviderConnections();
+    const [connections, counts] = await Promise.all([getProviderConnections(), getConnectionKeyCounts()]);
 
     // Build nodeNameMap for compatible providers (id → name)
     let nodeNameMap = {};
@@ -71,6 +72,7 @@ export async function GET() {
         : c.name;
       return {
         ...toProviderConnectionResponse(c),
+        pinnedKeyCount: counts.get(c.id) || 0,
         name,
       };
     });

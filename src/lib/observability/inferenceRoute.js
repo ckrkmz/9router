@@ -1,4 +1,5 @@
 import { bindInference, currentInference, startInference } from "./requestContext.js";
+import { readRequestKey } from "../../sse/services/requestKey.js";
 import { classifyInferenceError } from "open-sse/services/inferenceError.js";
 import { saveRequestUsage } from "../db/repos/usageRepo.js";
 
@@ -24,11 +25,9 @@ export function inferenceRoute(handler) {
   return async function correlated(request, ...args) {
     if (currentInference()) return handler(request, ...args);
     return startInference(request, async trace => {
-      const auth = request.headers.get("authorization");
-      trace.apiKey = auth?.startsWith("Bearer ") ? auth.slice(7) :
-        request.headers.get("x-api-key") || request.headers.get("x-goog-api-key") || new URL(request.url).searchParams.get("key");
       let response;
       try {
+        await readRequestKey(request);
         response = await handler(request, ...args);
       } catch (error) {
         trace.failure = classifyInferenceError({ status: 500, error });

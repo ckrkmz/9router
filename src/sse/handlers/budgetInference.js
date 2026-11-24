@@ -5,10 +5,11 @@ import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
 import { currentInference, bindInference, noteAttempt } from "@/lib/observability/requestContext.js";
 import { observeConnection } from "@/lib/observability/providerHealth.js";
 import { reportedReset, classifyInferenceError } from "open-sse/services/inferenceError.js";
-import { BUDGET_REQUEST_TIMEOUT_MS, getBudgetLedger, getApiKeyByKey, getSettings, saveRequestUsage, validBudgetUsage } from "@/lib/db/index.js";
+import { BUDGET_REQUEST_TIMEOUT_MS, getBudgetLedger, getSettings, saveRequestUsage, validBudgetUsage } from "@/lib/db/index.js";
 import { getExecutor } from "open-sse/executors/index.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { getProviderCredentials, markAccountUnavailable, clearAccountError } from "../services/auth.js";
+import { readRequestKey } from "../services/requestKey.js";
 import { extractClientApiKey, keyAccessForRecord, enforceKeyAccessResolved } from "../services/keyAccess.js";
 import { getModelInfo } from "../services/model.js";
 import { meteredStream } from "../services/budgetResponse.js";
@@ -40,7 +41,7 @@ export function chatInferenceRoute(endpoint) {
 async function dispatchBudget(request, endpoint) {
   const key = extractClientApiKey(request);
   if (!key) return null;
-  const record = await getApiKeyByKey(key);
+  const record = await readRequestKey(request);
   if (!record) return fail(401, "Invalid API key");
   const policy = record.budget;
   if (!policy) return null;
