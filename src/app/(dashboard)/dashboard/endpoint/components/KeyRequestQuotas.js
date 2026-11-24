@@ -1,31 +1,57 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { Button, Input } from "@/shared/components";
 import { REQUEST_WINDOWS } from "@/shared/utils/requestWindows";
+import KeySection from "./KeySection";
 
 const labels = { minute: "Per minute", hour: "Per hour", day: "Per day", month: "Per month" };
 
-function QuotaEditor({ keyId, heading }) {
-  const [windows, setWindows] = useState(null);
-  const [revision, refresh] = useState(0);
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const path = "/api/keys/" + encodeURIComponent(keyId);
-
+// One reader per key with a quota or an open detail; list and detail share its counters.
+export function QuotaReader({ keyId, onResult, revision }) {
   useEffect(() => {
     const controller = new AbortController();
-    (async () => {
-      try {
-        const response = await fetch(path + "/request-quotas", { cache: "no-store", signal: controller.signal });
+    const path = "/api/keys/" + encodeURIComponent(keyId) + "/request-quotas";
+    fetch(path, { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
         if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (!controller.signal.aborted) setWindows(data.windows);
-      } catch {
-        if (!controller.signal.aborted) setMessage("Could not load quotas. Reopen to retry.");
-      }
-    })();
+        const { windows } = await response.json();
+        if (!controller.signal.aborted) onResult(keyId, windows);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) onResult(keyId, false);
+      });
     return () => controller.abort();
-  }, [path, revision]);
+  }, [keyId, onResult, revision]);
+  return null;
+}
+
+export function QuotaBar({ name, used, limit }) {
+  const percent = (used / limit) * 100;
+  const color = percent < 70 ? "bg-success" : percent < 90 ? "bg-warning" : "bg-danger";
+  return (
+    <span
+      role="meter"
+      aria-label={name}
+      aria-valuemin={0}
+      aria-valuemax={limit}
+      aria-valuenow={Math.min(used, limit)}
+      aria-valuetext={used + " / " + limit}
+      className="block h-1.5 overflow-hidden rounded-full bg-border"
+    >
+      <span
+        className={`block h-full rounded-full ${color}`}
+        style={{ width: Math.min(100, percent) + "%" }}
+      />
+    </span>
+  );
+}
+
+export default function KeyRequestQuotas({ keyId, windows, onSaved, reload }) {
+  const heading = useId();
+  const [editing, setEditing] = useState(false);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function save(event) {
     event.preventDefault();
@@ -41,12 +67,16 @@ function QuotaEditor({ keyId, heading }) {
     setMessage("");
     try {
       if (Object.keys(changes).length) {
-        const response = await fetch(path, { method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(changes) });
+        const response = await fetch("/api/keys/" + encodeURIComponent(keyId), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(changes),
+        });
         if (!response.ok) throw new Error();
       }
-      setWindows(null);
-      refresh(n => n + 1);
+      onSaved(changes);
+      reload();
+      setEditing(false);
       setMessage("Request quotas saved.");
     } catch {
       setMessage("Could not save quotas. Try again.");
@@ -55,32 +85,95 @@ function QuotaEditor({ keyId, heading }) {
     }
   }
 
-  return <div className="mt-2 rounded-lg border border-border p-3 text-sm">
-    {windows ? <form aria-labelledby={heading} method="post" onSubmit={save}>
-      <p id={heading + "-hint"} className="mb-2 text-text-muted">Leave a limit blank for unlimited requests. Periods reset in UTC.</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {REQUEST_WINDOWS.map(({ name, limit }) => <div key={name}>
-          <label htmlFor={heading + name} className="block font-medium">{labels[name]}</label>
-          <input type="number" inputMode="numeric" id={heading + name} name={limit}
-            min="1" max={Number.MAX_SAFE_INTEGER} step="1" defaultValue={windows[name].limit ?? ""}
-            aria-describedby={heading + "-hint " + heading + name + "-remaining"} disabled={busy}
-            className="my-1 min-h-12 w-full rounded border border-border bg-transparent px-2 text-base" />
-          <div id={heading + name + "-remaining"} className="text-xs text-text-muted">
-            <span>Remaining</span>: <span>{windows[name].remaining ?? "Unlimited"}</span>
+  return (
+    <KeySection
+      icon="speed"
+      title="Request quotas"
+      description="Leave a limit blank for unlimited requests. Periods reset in UTC."
+      action={
+        !editing &&
+        windows && (
+          <Button size="sm" variant="outline" icon="edit" onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+        )
+      }
+    >
+      {windows === false ? (
+        <div role="alert" className="flex items-center justify-between gap-2 text-sm">
+          <span>Could not load quotas.</span>
+          <Button size="sm" variant="ghost" onClick={reload}>
+            Retry
+          </Button>
+        </div>
+      ) : !windows ? (
+        <p role="status" className="text-sm text-text-muted">
+          Loading quotas...
+        </p>
+      ) : editing ? (
+        <form aria-label="Request quotas" method="post" onSubmit={save}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {REQUEST_WINDOWS.map(({ name, limit }) => (
+              <div key={name}>
+                <Input
+                  id={heading + name}
+                  name={limit}
+                  label={labels[name]}
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max={Number.MAX_SAFE_INTEGER}
+                  step="1"
+                  defaultValue={windows[name].limit ?? ""}
+                  disabled={busy}
+                  aria-describedby={heading + name + "-remaining"}
+                />
+                <p id={heading + name + "-remaining"} className="mt-1 text-xs text-text-muted">
+                  <span>Remaining</span>: <span>{windows[name].remaining ?? "Unlimited"}</span>
+                </p>
+              </div>
+            ))}
           </div>
-        </div>)}
-      </div>
-      <button className="mt-2 min-h-12 text-primary font-medium" type="submit" disabled={busy}>Save request quotas</button>
-    </form> : !message && <p>Loading quotas...</p>}
-    <p role="status" className="text-text-muted">{message}</p>
-  </div>;
-}
-
-export default function KeyRequestQuotas({ keyId }) {
-  const heading = useId();
-  const [open, setOpen] = useState(false);
-  return <details className="mt-2" onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary id={heading} className="cursor-pointer text-sm font-medium text-primary">Request quotas</summary>
-    {open && <QuotaEditor keyId={keyId} heading={heading} />}
-  </details>;
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="submit" size="sm" loading={busy}>
+              Save request quotas
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setEditing(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <ul className="divide-y divide-border">
+          {REQUEST_WINDOWS.map(({ name }) => {
+            const { used, limit } = windows[name];
+            return (
+              <li key={name} className="grid grid-cols-2 items-center gap-x-4 gap-y-2 py-2 text-sm">
+                <span>{labels[name]}</span>
+                <span className="text-end tabular-nums text-text-muted">
+                  {limit === null ? "Unlimited" : used + " / " + limit}
+                </span>
+                {limit !== null && (
+                  <div className="col-span-2">
+                    <QuotaBar name={labels[name]} used={used} limit={limit} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {message && (
+        <p role="status" className="mt-2 text-xs text-text-muted">
+          {message}
+        </p>
+      )}
+    </KeySection>
+  );
 }

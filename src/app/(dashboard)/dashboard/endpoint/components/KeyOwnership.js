@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Button, Input } from "@/shared/components";
+import { Button, Input, Tooltip } from "@/shared/components";
 import { translate } from "@/i18n/runtime";
 import { keyFieldLimits } from "@/shared/utils/keyOwnership";
 
@@ -82,30 +82,19 @@ export default function KeyOwnership({ apiKey, onSaved }) {
       </div>
     </form>
   ) : (
-    <div className="my-2 text-sm">
-      {apiKey.owner && (
-        <p>
-          <span>Owner</span>: <span data-i18n-skip>{apiKey.owner}</span>
-        </p>
-      )}
-      {apiKey.description && (
-        <p className="break-words" data-i18n-skip>
-          {apiKey.description}
-        </p>
-      )}
-      <button
+    <Tooltip text="Edit key details">
+      <Button
         type="button"
-        className="inline-flex items-center gap-1 rounded p-1 text-xs font-medium text-text-muted transition-all hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
+        size="sm"
+        variant="ghost"
+        icon="edit"
+        className="size-8 p-0"
+        aria-label={translate("Edit key details") + ": " + apiKey.name}
         onClick={() => {
           setError(false);
           setEditing(true);
         }}
-      >
-        <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
-          edit
-        </span>
-        <span>Edit key details</span>
-      </button>
-    </div>
+      />
+    </Tooltip>
   );
 }

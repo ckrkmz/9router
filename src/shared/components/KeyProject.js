@@ -5,7 +5,7 @@ import Select from "./Select";
 
 const allProjectsLabel = () => translate("All projects");
 
-export function ProjectFilter({ keys, value, onChange }) {
+export function ProjectFilter({ keys, value, onChange, stacked = false }) {
   const id = useId();
   const allProjects = useSyncExternalStore(onLocaleChange, allProjectsLabel, () => "All projects");
   const projects = [...new Set(keys.map((key) => key.project).filter(Boolean))].sort();
@@ -16,7 +16,7 @@ export function ProjectFilter({ keys, value, onChange }) {
   }));
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
+    <div className={stacked ? "flex min-w-0 flex-col gap-1.5" : "mb-3 flex flex-wrap items-center gap-2"}>
       <label htmlFor={id} className="text-sm font-medium">
         Project
       </label>
@@ -24,7 +24,7 @@ export function ProjectFilter({ keys, value, onChange }) {
         id={id}
         data-i18n-skip
         placeholder=""
-        selectClassName="h-9 py-1 [&>option:first-child]:hidden"
+        selectClassName="[&>option:first-child]:hidden"
         options={options}
         value={`project:${value}`}
         onChange={(event) => onChange(event.target.value.slice("project:".length))}
