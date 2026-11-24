@@ -1,17 +1,42 @@
-import { useId } from "react";
+import { useId, useSyncExternalStore } from "react";
+import { onLocaleChange, translate } from "@/i18n/runtime";
+import Badge from "./Badge";
+import Select from "./Select";
+
+const allProjectsLabel = () => translate("All projects");
 
 export function ProjectFilter({ keys, value, onChange }) {
   const id = useId();
-  const projects = [...new Set(keys.map(k => k.project).filter(Boolean))].sort();
-  return <label htmlFor={id} className="mb-3 flex items-center gap-2 text-sm">
-    <span>Project</span>
-    <select id={id} className="rounded border border-border bg-surface px-2 py-1" value={value} onChange={e => onChange(e.target.value)}>
-      <option value="">All projects</option>
-      {projects.map(p => <option key={p} value={p} data-i18n-skip>{p}</option>)}
-    </select>
-  </label>;
+  const allProjects = useSyncExternalStore(onLocaleChange, allProjectsLabel, () => "All projects");
+  const projects = [...new Set(keys.map((key) => key.project).filter(Boolean))].sort();
+  // Select reserves the empty value for its disabled placeholder.
+  const options = ["", ...projects].map((project) => ({
+    value: `project:${project}`,
+    label: project || allProjects,
+  }));
+
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <label htmlFor={id} className="text-sm font-medium">
+        Project
+      </label>
+      <Select
+        id={id}
+        data-i18n-skip
+        placeholder=""
+        selectClassName="h-9 py-1 [&>option:first-child]:hidden"
+        options={options}
+        value={`project:${value}`}
+        onChange={(event) => onChange(event.target.value.slice("project:".length))}
+      />
+    </div>
+  );
 }
 
 export function ProjectBadge({ project }) {
-  return project ? <span data-i18n-skip className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">{project}</span> : null;
+  return project ? (
+    <Badge size="sm" variant="primary">
+      <span data-i18n-skip>{project}</span>
+    </Badge>
+  ) : null;
 }

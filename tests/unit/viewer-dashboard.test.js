@@ -10,6 +10,7 @@ import { DashboardRoleProvider, effectiveRole, loadDashboardStatus, useDashboard
 const src = fileURLToPath(new URL("../../src/", import.meta.url));
 const dashboard = join(src, "app/(dashboard)/dashboard");
 const shell = join(src, "shared/components/layouts/DashboardLayout.js");
+const sidebar = join(src, "shared/components/Sidebar.js");
 const read = file => readFileSync(file, "utf8");
 const allowed = new Set(["GET /api/auth/status", "GET /api/notifications", "POST /api/auth/logout", "POST /api/locale",
   "GET /api/keys?view=summary", "GET /api/providers/summary", "GET /api/combos", "GET /api/usage/stats"]);
@@ -38,10 +39,16 @@ function shellCalls() {
   function visit(file) {
     if (seen.has(file)) return;
     seen.add(file);
-    const source = read(file);
+    // Restricted Sidebar returns SidebarFrame before AdminSidebar can mount.
+    const source = file === sidebar ? read(file).split("function AdminSidebar(")[0] : read(file);
     for (const [,spec] of source.matchAll(/(?:from\s+|import\s+)["']([^"']+)["']/g)) {
       if (!spec.startsWith("@/") && !spec.startsWith(".")) continue;
-      if (file === shell && spec === "../Sidebar") continue; // exact role branch asserted below
+      if (file === sidebar && ["@/store/settingsStore", "./Modal", "@/shared/hooks/useCopyToClipboard"].includes(spec)) {
+        // These imports belong only to AdminSidebar. Fail if the viewer frame starts using one.
+        const body = source.slice(source.indexOf("export default function Sidebar("));
+        expect(body).not.toMatch(/useSettingsStore|ConfirmModal|useCopyToClipboard/);
+        continue;
+      }
       const path = spec.startsWith("@/") ? resolve(src,spec.slice(2)) : resolve(dirname(file),spec);
       const dep = [path+".js",path+"/index.js",path].find(p=>existsSync(p) && p.endsWith(".js"));
       if (dep) visit(dep);
@@ -74,7 +81,12 @@ function shellCalls() {
 it("maps every dashboard page to only permitted viewer calls, including layout and menus", () => {
   const layout = read(shell);
   expect(layout).toContain('role === "admin" ? children : <ViewerPage');
-  expect(layout).toContain('role === "admin" ? Sidebar : ViewerNav');
+  expect(layout).toContain("const viewerHrefs = Object.keys(viewerPages)");
+  expect(layout).toContain('const allowedHrefs = role === "admin" ? undefined : viewerHrefs');
+  expect(layout.match(/<Sidebar\b[^>]*allowedHrefs=\{allowedHrefs\}/g)).toHaveLength(2);
+  const nav = read(sidebar);
+  expect(nav).toMatch(/if \(allowedHrefs\) return <SidebarFrame allowedHrefs=\{allowedHrefs\} onClose=\{onClose\} \/>;\s*return <AdminSidebar/);
+  expect(nav).toContain("navItems.filter((item) => allowedHrefs.includes(item.href))");
   expect(read(join(src,"shared/components/Header.js"))).toContain('<NotificationBell admin={role === "admin"}');
   expect(read(join(src,"shared/components/Header.js"))).toContain('<HeaderMenu admin={role === "admin"}');
   const common = shellCalls();

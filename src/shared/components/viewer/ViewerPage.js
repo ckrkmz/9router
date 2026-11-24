@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Badge from "../Badge";
 import Card from "../Card";
 import { ProjectFilter, ProjectBadge } from "../KeyProject";
 
-const totals = { totalRequests: "Requests", totalPromptTokens: "Input tokens", totalCompletionTokens: "Output tokens",
-  totalCachedTokens: "Cached tokens", totalCost: "Estimated cost" };
+const totals = {
+  totalRequests: "Requests",
+  totalPromptTokens: "Input tokens",
+  totalCompletionTokens: "Output tokens",
+  totalCachedTokens: "Cached tokens",
+  totalCost: "Estimated cost",
+};
 
 export default function ViewerPage({ page }) {
   const [data, setData] = useState(null);
@@ -15,32 +21,103 @@ export default function ViewerPage({ page }) {
     if (!page) return;
     const controller = new AbortController();
     fetch(page.api, { cache: "no-store", signal: controller.signal })
-      .then(async response => {
+      .then(async (response) => {
         if (!response.ok) throw new Error();
         const value = await response.json();
         if (!controller.signal.aborted) setData(value);
-      }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
     return () => controller.abort();
   }, [page]);
-  if (!page) return <Card><h2 className="font-semibold">Administrator access required</h2></Card>;
-  if (failed) return <Card><p role="alert">Could not load summary</p></Card>;
-  if (!data) return <Card><p role="status">Loading...</p></Card>;
-  return <Card>
-    <h2 className="mb-3 text-lg font-semibold">{page.title}</h2>
-    {data.keys && <>
-      <ProjectFilter keys={data.keys} value={project} onChange={setProject}/>
-      {!data.keys.length && <p>No API keys yet</p>}
-      <ul className="divide-y divide-border">{data.keys.filter(k => !project || k.project === project).map(k =>
-        <li key={k.id} className="flex flex-wrap items-center gap-3 py-2">
-          <strong data-i18n-skip>{k.name}</strong><ProjectBadge project={k.project}/>
-          <span data-i18n-skip>{k.owner}</span><span>{k.isActive ? "Active" : "Paused"}</span>
-        </li>)}</ul>
-    </>}
-    {data.providers && <ul>{data.providers.map(p => <li key={p.provider} className="py-2">
-      <strong data-i18n-skip>{p.provider}</strong> · {p.active}/{p.total} <span>Active</span></li>)}</ul>}
-    {data.combos && <ul>{data.combos.map(c => <li key={c.id} className="py-2" data-i18n-skip>
-      <strong>{c.name}</strong> · {c.models.join(", ")}</li>)}</ul>}
-    {data.totalRequests != null && <><p>Last 7 days</p><dl>{Object.entries(totals).map(([key, label]) =>
-      <div key={key} className="flex justify-between py-2"><dt>{label}</dt><dd>{data[key]}</dd></div>)}</dl></>}
-  </Card>;
+  if (!page) return <Card icon="lock" title="Administrator access required" />;
+  if (failed)
+    return (
+      <Card>
+        <p role="alert">Could not load summary</p>
+      </Card>
+    );
+  if (!data)
+    return (
+      <Card>
+        <p role="status">Loading...</p>
+      </Card>
+    );
+
+  return (
+    <Card
+      title={page.title}
+      icon={data.keys ? "api" : data.providers ? "dns" : data.combos ? "layers" : "bar_chart"}
+    >
+      {data.keys && (
+        <>
+          <ProjectFilter keys={data.keys} value={project} onChange={setProject} />
+          {!data.keys.length && <p className="text-sm text-text-muted">No API keys yet</p>}
+          <ul className="divide-y divide-border/50">
+            {data.keys
+              .filter((key) => !project || key.project === project)
+              .map((key) => (
+                <li
+                  key={key.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <strong className="break-all" data-i18n-skip>
+                      {key.name}
+                    </strong>
+                    <ProjectBadge project={key.project} />
+                    <span className="break-all text-text-muted" data-i18n-skip>
+                      {key.owner}
+                    </span>
+                  </div>
+                  <Badge size="sm" variant={key.isActive ? "success" : "warning"} dot>
+                    {key.isActive ? "Active" : "Paused"}
+                  </Badge>
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
+      {data.providers && (
+        <ul className="divide-y divide-border/50">
+          {data.providers.map((provider) => (
+            <li key={provider.provider} className="flex items-center justify-between gap-3 py-3 text-sm">
+              <strong data-i18n-skip>{provider.provider}</strong>
+              <Badge size="sm" variant={provider.active ? "success" : "default"}>
+                {provider.active}/{provider.total} <span>Active</span>
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data.combos && (
+        <ul className="divide-y divide-border/50">
+          {data.combos.map((combo) => (
+            <li
+              key={combo.id}
+              className="flex flex-wrap items-baseline justify-between gap-2 py-3 text-sm"
+              data-i18n-skip
+            >
+              <strong>{combo.name}</strong>
+              <span className="break-all text-text-muted">{combo.models.join(", ")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data.totalRequests != null && (
+        <>
+          <p className="mb-2 text-sm text-text-muted">Last 7 days</p>
+          <dl className="divide-y divide-border/50">
+            {Object.entries(totals).map(([key, label]) => (
+              <div key={key} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                <dt className="text-text-muted">{label}</dt>
+                <dd className="font-semibold tabular-nums">{data[key]}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+    </Card>
+  );
 }
