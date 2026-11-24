@@ -147,8 +147,8 @@ export default function ApiKeysPanel({
       )}
       {!keys.length ? (
         <div className="py-12 text-center">
-          <span className="material-symbols-outlined mb-4 inline-grid size-16 place-items-center rounded-full bg-primary/10 text-[32px] text-primary">
-            vpn_key
+          <span aria-hidden="true" className="mb-4 inline-grid size-16 place-items-center rounded-full bg-primary/10 text-primary">
+            <span className="material-symbols-outlined block text-[32px] leading-none">vpn_key</span>
           </span>
           <p className="font-medium">No API keys yet</p>
           <p className="mb-4 text-sm text-text-muted">Create your first API key to get started</p>

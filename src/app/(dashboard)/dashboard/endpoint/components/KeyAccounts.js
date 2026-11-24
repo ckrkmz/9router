@@ -11,6 +11,8 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Starts as a one-line summary; the provider list opens downward on demand.
+  const [open, setOpen] = useState(false);
   const selection = draft ?? ids;
   const providers = new Set(
     (connections || [])
@@ -52,6 +54,13 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
       title="Allowed accounts"
       description="For each provider with a selection, only selected accounts can be used; other providers keep all accounts."
       icon="group"
+      collapsible
+      // Unsaved changes keep the list open so the save bar stays in view.
+      open={open || dirty}
+      onToggle={(next) => {
+        if (next) reload?.();
+        setOpen(next);
+      }}
       action={
         <Badge size="sm" variant={selection.length ? "primary" : "default"}>
           {selection.length ? (
