@@ -11,8 +11,10 @@ import {
 import {
   aggregateRouteLinks,
   assignTimelineLanes,
+  barGeometry,
   limitNodes,
   summarizeLiveRoutes,
+  timelineRecords,
 } from "../../src/shared/utils/liveRoutes.js";
 
 describe("live route metadata", () => {
@@ -119,5 +121,40 @@ describe("live route aggregation", () => {
       { id: "c", startedAt: 10, endedAt: 12 },
     ]);
     expect(lanes.map(item => item.lane)).toEqual([0, 1, 0]);
+  });
+});
+
+describe("live route timeline geometry", () => {
+  const now = 100_000;
+  const windowMs = 30_000;
+  const start = now - windowMs;
+
+  it("keeps requests that began before the window and drops ones that ended before it", () => {
+    const records = [
+      { id: "long", status: "running", startedAt: start - 20_000 },
+      { id: "spans", status: "ok", startedAt: start - 5_000, endedAt: start + 2_000 },
+      { id: "gone", status: "ok", startedAt: start - 9_000, endedAt: start - 1 },
+      { id: "fresh", status: "ok", startedAt: now - 1_000, endedAt: now - 500 },
+    ];
+    expect(timelineRecords(records, start, now).map(record => record.id)).toEqual(["long", "spans", "fresh"]);
+  });
+
+  it("does not clamp bars to the left edge, so they slide out", () => {
+    const early = barGeometry({ status: "ok", startedAt: start - 6_000, endedAt: start + 3_000 }, start, now, windowMs);
+    expect(early.left).toBeCloseTo(-20);
+    expect(early.width).toBeCloseTo(30);
+    const running = barGeometry({ status: "running", startedAt: now - 3_000 }, start, now, windowMs);
+    expect(running.left + running.width).toBeCloseTo(100);
+  });
+
+  it("gives overlapping running requests separate lanes", () => {
+    const lanes = assignTimelineLanes([
+      { id: "a", status: "running", startedAt: now - 10_000 },
+      { id: "b", status: "running", startedAt: now - 5_000 },
+      { id: "c", status: "ok", startedAt: now - 20_000, endedAt: now - 15_000 },
+    ], now);
+    const lane = Object.fromEntries(lanes.map(({ record, lane: value }) => [record.id, value]));
+    expect(lane.a).not.toBe(lane.b);
+    expect(lane.c).toBe(0);
   });
 });

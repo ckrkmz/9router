@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { UNASSIGNED, accountKeyOf, assignTimelineLanes, chooseTimelineStep, maskEmail, shortId } from "@/shared/utils/liveRoutes";
+import { UNASSIGNED, accountKeyOf, assignTimelineLanes, barGeometry, chooseTimelineStep, maskEmail, shortId, timelineRecords } from "@/shared/utils/liveRoutes";
 import { modelColor } from "./modelPalette";
 import RouteTooltip from "./RouteTooltip";
 
@@ -67,7 +67,9 @@ export default function RouteTimeline({ records, windowMs, reveal, filter, pause
   }, [paused]);
 
   const start = now - windowMs;
-  const groups = useMemo(() => groupRecords(records), [records]);
+  // Bars move with time: anything still overlapping the window stays, and slides out on the left.
+  const visibleRecords = timelineRecords(records, start, now);
+  const groups = groupRecords(visibleRecords);
   const models = useMemo(() => [...new Set(records.map(record => record.model).filter(Boolean))], [records]);
   const step = chooseTimelineStep(windowMs);
   const ticks = useMemo(() => {
@@ -76,10 +78,11 @@ export default function RouteTimeline({ records, windowMs, reveal, filter, pause
     for (let timestamp = first; timestamp <= now; timestamp += step) values.push(timestamp);
     return values;
   }, [now, start, step]);
-  const gridStyle = {
-    backgroundImage: "linear-gradient(to right, color-mix(in srgb, var(--color-border) 65%, transparent) 1px, transparent 1px)",
-    backgroundSize: `${(step / windowMs) * 100}% 100%`,
-  };
+  const tickLeft = timestamp => `${((timestamp - start) / windowMs) * 100}%`;
+  // Grid lines sit on the tick timestamps, so they scroll together with the bars and labels.
+  const gridLines = ticks.map(timestamp => (
+    <span key={timestamp} aria-hidden="true" className="absolute inset-y-0 border-l border-border-subtle" style={{ left: tickLeft(timestamp) }} />
+  ));
   const hoverRecord = hover?.record || null;
   const handleBarClick = record => router.push(`/dashboard/usage?tab=details&requestId=${encodeURIComponent(record.id)}`);
 
@@ -88,8 +91,9 @@ export default function RouteTimeline({ records, windowMs, reveal, filter, pause
       <div className="min-w-[900px]">
         <div className="grid grid-cols-[220px_minmax(680px,1fr)] border-b border-border-subtle bg-surface-2/30 text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted max-lg:grid-cols-[140px_minmax(680px,1fr)]">
           <div className="p-3">Activity</div>
-          <div className="relative min-h-[42px] p-3" style={gridStyle}>
-            {ticks.map(timestamp => <span key={timestamp} className="absolute bottom-1 -translate-x-1/2 font-mono text-[9px] normal-case tracking-normal text-text-muted" style={{ left: `${((timestamp - start) / windowMs) * 100}%` }}>{timeLabel(timestamp)}</span>)}
+          <div className="relative min-h-[42px] overflow-hidden p-3">
+            {gridLines}
+            {ticks.map(timestamp => <span key={timestamp} className="absolute bottom-1 -translate-x-1/2 font-mono text-[9px] normal-case tracking-normal text-text-muted" style={{ left: tickLeft(timestamp) }}>{timeLabel(timestamp)}</span>)}
             <span className="absolute right-2 top-2 normal-case tracking-normal text-primary">Follow · now</span>
             <span className="absolute bottom-0 right-0 top-0 border-l border-primary" />
           </div>
@@ -98,7 +102,7 @@ export default function RouteTimeline({ records, windowMs, reveal, filter, pause
           <section key={group.provider}>
             <div className="border-b border-border-subtle px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-muted">{group.provider}</div>
             {group.rows.map(({ account, records: accountRecords }) => {
-              const lanes = assignTimelineLanes(accountRecords);
+              const lanes = assignTimelineLanes(accountRecords, now);
               const rowHeight = Math.max(44, 20 + Math.max(1, ...lanes.map(item => item.lane + 1)) * 18);
               const dimAccount = filter && !(filter.kind === "account" && filter.id === account);
               return (
@@ -108,12 +112,11 @@ export default function RouteTimeline({ records, windowMs, reveal, filter, pause
                     <span className="truncate font-mono text-[10px] text-text-muted">{account === UNASSIGNED ? "—" : shortId(account)}</span>
                     <span className="flex h-4 items-end gap-0.5">{sparkline(accountRecords, start, windowMs, now)}</span>
                   </button>
-                  <div className="relative" style={gridStyle} onMouseMove={event => hover && setPointer({ x: event.clientX, y: event.clientY })}>
+                  <div className="relative overflow-hidden" onMouseMove={event => hover && setPointer({ x: event.clientX, y: event.clientY })}>
+                    {gridLines}
                     <span className="absolute bottom-0 right-0 top-0 border-l border-primary/80" />
                     {lanes.map(({ record, lane }) => {
-                      const left = Math.max(0, ((record.startedAt - start) / windowMs) * 100);
-                      const end = record.status === "running" ? now : (record.endedAt || now);
-                      const width = Math.max(0.7, Math.min(100 - left, ((end - record.startedAt) / windowMs) * 100));
+                      const { left, width } = barGeometry(record, start, now, windowMs);
                       const color = modelColor(record.model, models);
                       const dim = filter && !(filter.kind === "account" && filter.id === account) && !(filter.kind === "model" && filter.id === record.model);
                       return (
@@ -127,7 +130,7 @@ export default function RouteTimeline({ records, windowMs, reveal, filter, pause
                           onMouseLeave={() => setHover(null)}
                           onClick={() => handleBarClick(record)}
                         >
-                          <span className={`absolute -right-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full ${record.status === "ok" ? "bg-success" : record.status === "error" ? "bg-error" : "bg-text-muted"}`} />
+                          <span className={`absolute -right-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full ${record.status === "ok" ? "bg-success" : record.status === "error" ? "bg-danger" : "bg-text-muted"}`} />
                         </button>
                       );
                     })}

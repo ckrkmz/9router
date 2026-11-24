@@ -67,7 +67,7 @@ export default function LiveRoutes() {
         )}
         <RouteMap summary={summary} reveal={reveal} filter={filter} onFilter={setFilter} />
         <div className="my-3 border-t border-border-subtle" />
-        <RouteTimeline records={summary.records} windowMs={LIVE_WINDOWS[window]} reveal={reveal} filter={filter} paused={paused} onFilter={setFilter} />
+        <RouteTimeline records={enriched} windowMs={LIVE_WINDOWS[window]} reveal={reveal} filter={filter} paused={paused} onFilter={setFilter} />
       </Card>
     </section>
   );

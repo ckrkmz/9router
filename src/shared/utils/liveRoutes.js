@@ -82,18 +82,36 @@ export function aggregateRouteLinks(records = []) {
   return Object.fromEntries(Object.entries(groups).map(([kind, map]) => [kind, [...map.values()]]));
 }
 
-export function assignTimelineLanes(records = []) {
+// Running requests occupy their lane up to `now`, so overlapping bars never share a lane.
+export function assignTimelineLanes(records = [], now = Date.now()) {
   const lanes = [];
   return [...records]
     .sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0))
     .map(record => {
       const start = record.startedAt || 0;
-      const end = record.endedAt || start;
+      const end = record.status === "running" ? now : record.endedAt || start;
       let lane = lanes.findIndex(lastEnd => start >= lastEnd);
       if (lane < 0) lane = lanes.length;
       lanes[lane] = Math.max(lanes[lane] || 0, end);
       return { record, lane };
     });
+}
+
+// Requests that overlap [windowStart, now], including ones that began before the window.
+export function timelineRecords(records = [], windowStart, now) {
+  return records.filter(record => {
+    const end = record.status === "running" ? now : record.endedAt || record.startedAt;
+    return record.startedAt <= now && end >= windowStart;
+  });
+}
+
+// Unclamped position in % of the window: bars that began earlier start at a
+// negative offset and slide out under the row's overflow clip.
+export function barGeometry(record, windowStart, now, windowMs) {
+  const end = record.status === "running" ? now : record.endedAt || record.startedAt;
+  const left = ((record.startedAt - windowStart) / windowMs) * 100;
+  const width = Math.max(0.4, ((end - record.startedAt) / windowMs) * 100);
+  return { left, width };
 }
 
 export function chooseTimelineStep(windowMs) {
