@@ -1,10 +1,12 @@
-import { category, connectionName, failed, keyDirectory, latency, numeric, providerLabels, reportFilter, publicText, tokens } from "./reportFields.js";
+import { getAdapter } from "../driver.js";
+import { connectionName, publicText } from "../../usage/reportFields.js";
+import { category, failed, keyDirectory, latency, numeric, providerLabels, reportFilter, tokens } from "./usageReportSql.js";
 
 const optionalTokens = paths => "sum(coalesce(" + paths.map(p => numeric("tokens", p)).join(",") + "))";
 const measures = `count(*) AS requests, sum(${tokens}) AS tokens, coalesce(sum(cost),0) AS cost, avg(${failed}) AS errorRate`;
 const ranked = " ORDER BY requests DESC, 1 LIMIT 20";
 
-export function usageAnalytics(db, range) {
+function usageAnalytics(db, range) {
   function readReport() {
     const keys = keyDirectory(db);
     const providerName = providerLabels(db);
@@ -63,4 +65,30 @@ export function usageAnalytics(db, range) {
   }
   // sql.js has one synchronous connection; its transaction wrapper schedules a full DB export even for reads.
   return db.driver === "sql.js" ? readReport() : db.transaction(readReport);
+}
+
+function openExport(db, range, limit) {
+  const keys = keyDirectory(db);
+  const providerName = providerLabels(db);
+  const { where, params } = reportFilter(range, keys);
+  // Count and capture append boundary in the same read. No long-lived SQLite transaction on slow downloads.
+  const { n, first, last } = db.get(`SELECT count(*) n,min(id) first,max(id) last FROM
+    (SELECT id FROM usageHistory WHERE ${where} LIMIT ?)`, [...params, limit + 1]);
+  const page = (after, pageSize) => db.all(`SELECT id,timestamp,requestId,provider,model,apiKey,connectionId,endpoint,status,
+        promptTokens inputTokens,completionTokens outputTokens,cost,${latency} latencyMs,
+        ${numeric("meta","attempts")} attempts,${numeric("meta","fallbacks")} fallbacks,${category} errorCategory
+        FROM usageHistory NOT INDEXED WHERE id>? AND id<=? AND ${where} ORDER BY id LIMIT ?`, [after,last,...params,pageSize]);
+  return { keys, providerName, n, first, last, page };
+}
+
+// Bind one connection for the report, including later pulls of an export stream.
+export function createUsageReports(db) {
+  return {
+    analytics: range => usageAnalytics(db, range),
+    openExport: (range, limit) => openExport(db, range, limit),
+  };
+}
+
+export async function getUsageReports() {
+  return createUsageReports(await getAdapter());
 }

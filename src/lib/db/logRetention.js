@@ -1,3 +1,5 @@
+import { deleteAuditEntriesThrough } from "./repos/auditRepo.js";
+
 export const DAY_MS = 86400000;
 export const validRetention = days => Number.isSafeInteger(days) && days >= 1 && days <= 3650;
 
@@ -17,7 +19,7 @@ export function cleanLogs(db, now = Date.now()) {
   db.run(`UPDATE requestDetails SET data=json_remove(data,'$.request','$.providerRequest','$.providerResponse','$.response'),
     bodyExpiresAt=NULL WHERE bodyExpiresAt <= ?`, [new Date(now).toISOString()], { saveOnlyIfChanged: true });
   const days = db.get("SELECT json_extract(data, '$.auditRetentionDays') AS days FROM settings WHERE id=1")?.days;
-  db.run("DELETE FROM auditLog WHERE timestamp <= ?", [new Date(now - (validRetention(days) ? days : 180) * DAY_MS).toISOString()], { saveOnlyIfChanged: true });
+  deleteAuditEntriesThrough(db, new Date(now - (validRetention(days) ? days : 180) * DAY_MS).toISOString());
 }
 
 export function startLogMaintenance(db) {

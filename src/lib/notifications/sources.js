@@ -2,9 +2,7 @@ import { statfs, readFile } from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR } from "../dataDir.js";
 import { connectionStates } from "../observability/providerHealth.js";
-import { failed } from "../usage/reportFields.js";
-import { REQUEST_WINDOWS, requestQuotaSummary } from "../../shared/utils/requestWindows.js";
-import { getBudgetBalance } from "../db/repos/budgetLedger.js";
+import { requestQuotaSummary } from "../../shared/utils/requestWindows.js";
 import { connectionSubject } from "./rules.js";
 
 export async function readProbes({ directory = DATA_DIR, fetcher = fetch, disk = statfs } = {}) {
@@ -27,32 +25,29 @@ export async function readProbes({ directory = DATA_DIR, fetcher = fetch, disk =
   return { healthy, diskPercent, backup };
 }
 
-const columns = REQUEST_WINDOWS.flatMap(w => [w.limit, w.bucket, w.used]).join(",");
-export function readSources(db, now) {
-  const keys = db.all(`SELECT id,name,expiresAt,budget,${columns} FROM apiKeys WHERE isActive=1
-    AND (expiresAt IS NULL OR expiresAt>=?)`, [new Date(now).toISOString()]).map(row => {
+export function readSources(repo, now) {
+  const keys = repo.activeKeys(now).map(row => {
     const limits = Object.values(requestQuotaSummary(row, now));
     if (row.budget) {
-      const b = getBudgetBalance(db, row.id, now);
+      const b = repo.budgetBalance(row.id, now);
       limits.push({ used: b.usedTokens + b.heldTokens, limit: b.budget.tokenLimit },
         { used: b.usedMicros + b.heldMicros, limit: b.budget.costLimitMicros });
     }
     return { id: row.id, name: row.name, expiresAt: row.expiresAt, limits };
   });
-  const outages = new Map(db.all("SELECT * FROM notificationOutages").map(r => [r.target, r.since]));
-  const providers = connectionStates(db, now).map(({ id, state }) => {
+  const outages = new Map(repo.outages().map(r => [r.target, r.since]));
+  const providers = connectionStates(repo.connectionRows(), now).map(({ id, state }) => {
     const subject = connectionSubject(id);
     const target = subject.slice(0, "connection:".length + 18);
     let since = now;
     if (["unavailable", "rate_limited"].includes(state)) {
       since = outages.get(subject) ?? now;
-      if (!outages.has(subject)) db.run("INSERT INTO notificationOutages VALUES(?,?)", [subject, since]);
+      if (!outages.has(subject)) repo.insertOutage(subject, since);
       outages.delete(subject);
     }
     return { target, subject, state, since };
   });
-  for (const target of outages.keys()) db.run("DELETE FROM notificationOutages WHERE target=?", [target]);
-  const usage = db.get(`SELECT count(*) AS requests,coalesce(sum(${failed}),0) AS errors FROM usageHistory
-    WHERE timestamp BETWEEN ? AND ?`, [new Date(now - 900_000).toISOString(), new Date(now).toISOString()]);
+  for (const target of outages.keys()) repo.deleteOutage(target);
+  const usage = repo.recentUsage(now);
   return { keys, providers, ...usage };
 }

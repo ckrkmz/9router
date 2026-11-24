@@ -1,5 +1,7 @@
 import { REQUEST_WINDOWS as windows } from "../../../shared/utils/requestWindows.js";
 
+export const requestWindowColumns = windows.flatMap(w => [w.limit, w.bucket, w.used]).join(",");
+
 // Both ordinary key admission and budget reservation use the same UTC periods.
 export const periodsSql = `(SELECT ${windows.map(w => `? AS ${w.name}Id`).join(", ")}) AS period`;
 export const periodIds = now => windows.map(w => w.at(now));

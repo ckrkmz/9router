@@ -44,8 +44,3 @@ export function parseUsageRange(params, now = Date.now()) {
   return { from: new Date(from).toISOString(), to: new Date(to).toISOString(),
     bucketSeconds: span <= HOUR ? 300 : span <= DAY ? 3600 : 86400 };
 }
-
-export function rangeFilter({ from, to }) {
-  return from === null ? { where: "1=1", params: [] } :
-    { where: "timestamp >= ? AND timestamp < ?", params: [from, to] };
-}

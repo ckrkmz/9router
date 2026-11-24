@@ -5,11 +5,7 @@ import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
 import { currentInference, bindInference, noteAttempt } from "@/lib/observability/requestContext.js";
 import { observeConnection } from "@/lib/observability/providerHealth.js";
 import { reportedReset, classifyInferenceError } from "open-sse/services/inferenceError.js";
-import { getAdapter } from "@/lib/db/driver.js";
-import { getApiKeyByKey } from "@/lib/db/repos/apiKeysRepo.js";
-import { BUDGET_REQUEST_TIMEOUT_MS, reserveBudget, settleBudget, validBudgetUsage } from "@/lib/db/repos/budgetLedger.js";
-import { saveRequestUsage } from "@/lib/db/repos/usageRepo.js";
-import { getSettings } from "@/lib/localDb";
+import { BUDGET_REQUEST_TIMEOUT_MS, getBudgetLedger, getApiKeyByKey, getSettings, saveRequestUsage, validBudgetUsage } from "@/lib/db/index.js";
 import { getExecutor } from "open-sse/executors/index.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 import { getProviderCredentials, markAccountUnavailable, clearAccountError } from "../services/auth.js";
@@ -71,13 +67,13 @@ async function dispatchBudget(request, endpoint) {
     const exec = getExecutor(provider);
     const settings = await getSettings();
     outbound.model = model;
-    const db = await getAdapter();
+    const ledger = await getBudgetLedger();
     const trace = currentInference();
     const { requestId } = trace;
     trace.apiKey = key;
     if (request.signal.aborted) return fail(499, "Client disconnected");
     const admittedAt = Date.now();
-    const admission = reserveBudget(db, requestId, record.id, policy, outbound.max_tokens, admittedAt, record);
+    const admission = ledger.reserve(requestId, record.id, policy, outbound.max_tokens, admittedAt, record);
     if (admission.status !== 200) {
       const headers = { "cache-control": "no-store" };
       if (admission.retryAfter) headers["retry-after"] = String(admission.retryAfter);
@@ -91,9 +87,9 @@ async function dispatchBudget(request, endpoint) {
       finished = true;
       creds.releaseSelection?.();
       signal.removeEventListener("abort", onAbort);
-      if (!settleBudget(db, requestId, usage)) return;
+      if (!ledger.settle(requestId, usage)) return;
       if (validBudgetUsage(usage)) {
-        const { actualMicros } = db.get("SELECT actualMicros FROM budgetReservations WHERE requestId=?", [requestId]);
+        const actualMicros = ledger.actualMicros(requestId);
         void saveRequestUsage({ settledCost: actualMicros / 1e6, settledPricing: { source: "user", version: policy.tariffDate },
           provider, model, connectionId: creds.connectionId, apiKey: key,
           tokens: { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens }, endpoint, status: "ok" });

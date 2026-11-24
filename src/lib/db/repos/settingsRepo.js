@@ -1,3 +1,4 @@
+import { endCaptureWindow } from "../logRetention.js";
 import { COMPRESSION_PROFILES, isCompressionProfile } from "../../../../open-sse/config/compressionProfiles.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
@@ -171,4 +172,14 @@ export async function exportSettings() {
   delete settings.sessionEpoch;
   delete settings.debugBodyLoggingUntil;
   return settings;
+}
+
+// Closing the old window and publishing its replacement must commit together.
+export async function updateDebugCaptureWindow(until) {
+  const db = await getAdapter();
+  db.transaction(() => {
+    endCaptureWindow(db);
+    db.run(`INSERT INTO settings(id,data) VALUES(1,json_object('debugBodyLoggingUntil',?))
+      ON CONFLICT(id) DO UPDATE SET data=json_set(settings.data,'$.debugBodyLoggingUntil',?)`, [until, until]);
+  });
 }

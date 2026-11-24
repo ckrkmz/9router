@@ -1,5 +1,5 @@
 import { requireDashboardAdmin } from "../../dashboardGuard.js";
-import { getAdapter } from "../db/driver.js";
+import { getNotificationsRepo } from "@/lib/db/index.js";
 import { audit } from "../observability/audit.js";
 
 export const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -14,7 +14,7 @@ export function adminRoute(handler, action) {
     let result;
     try {
       const body = request.method === "GET" ? {} : await request.json();
-      result = await handler(await getAdapter(), body, Date.now());
+      result = await handler(await getNotificationsRepo(), body, Date.now());
     } catch { result = json({ error: "Invalid notification request" }, 400); }
     if (action) await audit(request, action, { result: result.ok ? "success" : "failure" });
     return result;

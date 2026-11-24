@@ -3,10 +3,10 @@ export async function register() {
     const { initConsoleLogCapture } = await import("@/lib/consoleLogBuffer");
     initConsoleLogCapture();
     if (!["phase-production-build", "phase-export", "phase-static"].includes(process.env.NEXT_PHASE)) {
-      const { getAdapter } = await import("@/lib/db/driver");
+      const { initDb } = await import("@/lib/db/index.js");
       const { startNotifications } = await import("@/lib/notifications/scheduler");
       try {
-        await getAdapter(); // Run retention before serving, even when the gateway is idle.
+        await initDb(); // Run retention before serving, even when the gateway is idle.
       } catch (error) {
         const { FATAL_DB_STARTUP } = await import("@/lib/db/fatalStartupError.js");
         if (process.env.NODE_ENV === "production" && error?.code === FATAL_DB_STARTUP) {

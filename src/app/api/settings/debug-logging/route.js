@@ -1,7 +1,6 @@
 import { requireDashboardAdmin } from "@/dashboardGuard";
 import { audit } from "@/lib/observability/audit";
-import { getAdapter } from "@/lib/db/driver";
-import { endCaptureWindow } from "@/lib/db/logRetention";
+import { updateDebugCaptureWindow } from "@/lib/db/index.js";
 
 async function change(request, enable) {
   const denied = await requireDashboardAdmin(request, { requireCredential: true });
@@ -13,12 +12,7 @@ async function change(request, enable) {
       return Response.json({ error: "minutes must be an integer from 1 to 1440" }, { status: 400 });
     until = new Date(Date.now() + body.minutes * 60_000).toISOString();
   }
-  const db = await getAdapter();
-  db.transaction(() => {
-    endCaptureWindow(db);
-    db.run(`INSERT INTO settings(id,data) VALUES(1,json_object('debugBodyLoggingUntil',?))
-      ON CONFLICT(id) DO UPDATE SET data=json_set(settings.data,'$.debugBodyLoggingUntil',?)`, [until, until]);
-  });
+  await updateDebugCaptureWindow(until);
   await audit(request, enable ? "debug.enable" : "debug.disable");
   return Response.json({ debugBodyLoggingUntil: until }, { headers: { "Cache-Control": "no-store" } });
 }

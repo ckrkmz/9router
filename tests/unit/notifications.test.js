@@ -14,11 +14,12 @@ const expiring = offset => ({ keys: [{ ...key, expiresAt: new Date(now + offset)
 const provider = (state, ms) => ({ providers: [{ state, target: "connection:00faca00", since: now - ms }] });
 const telegram = { kind: "telegram", chatId: "-123456", token: "12345:FAKE_TOKEN_FOR_LOCAL_TEST_ONLY", perMinute: 10 };
 const tmp = mkdtempSync(join(tmpdir(), "notification-tests-"));
-let db, store, sources, evaluate;
+let db, repo, store, sources, evaluate;
 beforeAll(async () => {
   vi.stubEnv("DATA_DIR", tmp);
   ({ evaluate } = await import("@/lib/notifications/rules"));
   db = await (await import("@/lib/db/driver")).getAdapter();
+  repo = await (await import("@/lib/db/index.js")).getNotificationsRepo();
   store = await import("@/lib/notifications/store");
   sources = await import("@/lib/notifications/sources");
 });
@@ -40,44 +41,44 @@ it.each([
   ["health.failed", { healthy: false }, {}], ["disk.critical", { diskPercent: 90 }, { diskPercent: 89.999 }],
   ["backup.failed", { backup: "failed" }, { backup: "ok" }],
 ])("opens and resolves %s at its boundary", async (type, bad, good) => {
-  await store.addChannel(db, telegram);
+  await store.addChannel(repo, telegram);
   const out = vi.fn(async () => true);
-  for (let n = 0; n < 5; n++) store.reconcile(db, { ...fresh, ...bad }, now + n);
+  for (let n = 0; n < 5; n++) store.reconcile(repo, { ...fresh, ...bad }, now + n);
   // Boundary input expresses observation times relative to the original sample clock.
-  for (let n = 0; n < 2; n++) store.reconcile(db, { ...fresh, ...good }, now);
-  await store.drain(db, () => now + 10, out);
+  for (let n = 0; n < 2; n++) store.reconcile(repo, { ...fresh, ...good }, now);
+  await store.drain(repo, () => now + 10, out);
   expect(out.mock.calls.map(c => c[2]).filter(p => p.event === type).map(p => p.state)).toEqual(["open", "resolved"]);
   expect(db.get("SELECT count,state FROM notifications WHERE type=?", [type])).toMatchObject({ count: 5, state: "resolved" });
 });
 it("defers muted incidents until expiry and respects adjustable thresholds", async () => {
-  store.saveThresholds(db, { minRequests: 3, errorPercent: 50 });
-  store.addMute(db, { target: "gateway", minutes: 2 }, now);
-  await store.addChannel(db, telegram);
+  store.saveThresholds(repo, { minRequests: 3, errorPercent: 50 });
+  store.addMute(repo, { target: "gateway", minutes: 2 }, now);
+  await store.addChannel(repo, telegram);
   const sample = { ...fresh, requests: 4, errors: 2 };
   const out = vi.fn(async () => true);
-  store.reconcile(db, sample, now + 119999);
-  await store.drain(db, () => now + 119999, out);
-  expect(store.inbox(db).unread).toBe(0);
+  store.reconcile(repo, sample, now + 119999);
+  await store.drain(repo, () => now + 119999, out);
+  expect(repo.inbox().unread).toBe(0);
   expect(out).not.toHaveBeenCalled();
-  store.reconcile(db, sample, now + 120000);
-  await store.drain(db, () => now + 120000, out);
+  store.reconcile(repo, sample, now + 120000);
+  await store.drain(repo, () => now + 120000, out);
   expect(out).toHaveBeenCalledTimes(1);
-  store.addMute(db, { type: "health.failed", minutes: 1 }, now);
-  store.reconcile(db, { ...sample, healthy: false }, now + 1);
-  expect(store.inbox(db).unread).toBe(1);
+  store.addMute(repo, { type: "health.failed", minutes: 1 }, now);
+  store.reconcile(repo, { ...sample, healthy: false }, now + 1);
+  expect(repo.inbox().unread).toBe(1);
 });
 it("shares rolling channel limit with tests and delivers queued transitions in order", async () => {
-  const id = await store.addChannel(db, { ...telegram, perMinute: 1 });
-  await store.addChannel(db, telegram);
+  const id = await store.addChannel(repo, { ...telegram, perMinute: 1 });
+  await store.addChannel(repo, telegram);
   const out = vi.fn(async () => true);
-  store.reconcile(db, { ...fresh, healthy: false }, now);
-  store.reconcile(db, fresh, now + 1);
-  await store.drain(db, () => now, out);
+  store.reconcile(repo, { ...fresh, healthy: false }, now);
+  store.reconcile(repo, fresh, now + 1);
+  await store.drain(repo, () => now, out);
   expect(out).toHaveBeenCalledTimes(3);
-  expect(await store.testChannel(db, id, now + 59999, out)).toBe(429);
-  await store.drain(db, () => now + 60000, out);
+  expect(await store.testChannel(repo, id, now + 59999, out)).toBe(429);
+  await store.drain(repo, () => now + 60000, out);
   expect(out.mock.calls.at(-1)[2].state).toBe("resolved");
-  expect(await store.testChannel(db, id, now + 120000, out)).toBe(200);
+  expect(await store.testChannel(repo, id, now + 120000, out)).toBe(200);
 });
 it("keeps missing backup evidence unknown, probes loopback and reads disk capacity", async () => {
   const fetcher = vi.fn(async () => Response.json({ ok: true }));
@@ -88,15 +89,15 @@ it("keeps missing backup evidence unknown, probes loopback and reads disk capaci
     writeFileSync(join(tmp, "backup-status.json"), JSON.stringify({ status }));
     expect((await read()).backup).toBe(status);
   }
-  store.reconcile(db, { ...fresh, backup: "failed" }, now);
-  store.reconcile(db, { ...fresh, backup: null }, now + 60000);
-  expect(store.inbox(db).notifications[0].state).toBe("open");
+  store.reconcile(repo, { ...fresh, backup: "failed" }, now);
+  store.reconcile(repo, { ...fresh, backup: null }, now + 60000);
+  expect(repo.inbox().notifications[0].state).toBe("open");
 });
 it("encrypts complete destinations, binds ciphertext to channel ID and omits config from responses", async () => {
-  const id = await store.addChannel(db, telegram);
+  const id = await store.addChannel(repo, telegram);
   const row = db.get("SELECT * FROM notificationChannels WHERE id=?", [id]);
   expect(row.config).toMatch(/^v1:/);
-  for (const value of [JSON.stringify(row), JSON.stringify(store.settings(db, now))]) {
+  for (const value of [JSON.stringify(row), JSON.stringify(store.settings(repo, now))]) {
     expect(value).not.toContain(telegram.token);
     expect(value).not.toContain(telegram.chatId);
   }
@@ -164,17 +165,17 @@ it("measures current UTC quotas, held budget, rolling failures and continuous ou
     VALUES(?,'fixture','oauth',?,?,?)`, [id, JSON.stringify({ unavailableUntil: stamp(3600000) }), stamp(0), stamp(0)]);
   for (let n = 0; n < 21; n++) db.run("INSERT INTO usageHistory(timestamp,status) VALUES(?,?)",
     [stamp(n === 20 ? -900001 : n === 19 ? -900000 : 0), n < 5 || n === 20 ? "error" : "ok"]);
-  const snap = offset => ({ ...fresh, ...sources.readSources(db, now + offset) });
+  const snap = offset => ({ ...fresh, ...sources.readSources(repo, now + offset) });
   const first = snap(0);
   expect(first).toMatchObject({ requests: 20, errors: 5 });
   expect(evaluate(first, now).map(r => r.type)).toEqual(["key.quota.80", "key.quota.100", "errors.high"]);
   db.run("DELETE FROM budgetReservations WHERE keyId=?", [key.id]);
   expect(evaluate(snap(1), now + 1).map(r => r.type)).toEqual(["key.quota.80"]);
   const outage = snap(900000);
-  store.reconcile(db, outage, now + 900000);
-  expect(store.inbox(db).notifications.filter(n => n.type === "provider.unavailable")).toHaveLength(2);
+  store.reconcile(repo, outage, now + 900000);
+  expect(repo.inbox().notifications.filter(n => n.type === "provider.unavailable")).toHaveLength(2);
   db.run("UPDATE providerConnections SET data='{}' WHERE id=?", [ids[0]]);
-  store.reconcile(db, snap(900001), now + 900001);
+  store.reconcile(repo, snap(900001), now + 900001);
   expect(db.get("SELECT COUNT(*) AS n FROM notifications WHERE type='provider.unavailable' AND state='open'").n).toBe(1);
   db.run("UPDATE providerConnections SET data=? WHERE id=?", [JSON.stringify({ unavailableUntil: stamp(3600000) }), ids[0]]);
   expect(snap(950000).providers.find(p => p.subject.endsWith(ids[0])).since).toBe(now + 950000);

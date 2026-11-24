@@ -1,5 +1,5 @@
 import { UsageInputError } from "./range.js";
-import { category, connectionName, keyDirectory, latency, numeric, providerLabels, reportFilter, publicText } from "./reportFields.js";
+import { connectionName, publicText } from "./reportFields.js";
 import { usageIdentity } from "../db/helpers/usageFingerprint.js";
 
 const fields = ["timestamp", "requestId", "provider", "model", "keyName", "project", "owner", "description", "connection", "endpoint",
@@ -21,14 +21,9 @@ function endpointPath(endpoint) {
   } catch { return null; }
 }
 
-export function usageExport(db, range, format, limit = EXPORT_LIMIT) {
+export function usageExport(reports, range, format, limit = EXPORT_LIMIT) {
   if (!["csv", "json"].includes(format)) throw new UsageInputError("Expected format=csv or format=json");
-  const keys = keyDirectory(db);
-  const providerName = providerLabels(db);
-  const { where, params } = reportFilter(range, keys);
-  // Count and capture append boundary in the same read. No long-lived SQLite transaction on slow downloads.
-  const { n, first, last } = db.get(`SELECT count(*) n,min(id) first,max(id) last FROM
-    (SELECT id FROM usageHistory WHERE ${where} LIMIT ?)`, [...params, limit + 1]);
+  const { keys, providerName, n, first, last, page } = reports.openExport(range, limit);
   if (n > limit) throw new UsageInputError(`Export exceeds ${limit} rows; select a shorter range`, 413);
   let after = (first ?? 0) - 1;
   let started = false;
@@ -37,10 +32,7 @@ export function usageExport(db, range, format, limit = EXPORT_LIMIT) {
   const stream = new ReadableStream({
     pull(controller) {
       let chunk = started ? "" : csv ? fields.join(",") + "\r\n" : "[";
-      const rows = n ? db.all(`SELECT id,timestamp,requestId,provider,model,apiKey,connectionId,endpoint,status,
-        promptTokens inputTokens,completionTokens outputTokens,cost,${latency} latencyMs,
-        ${numeric("meta","attempts")} attempts,${numeric("meta","fallbacks")} fallbacks,${category} errorCategory
-        FROM usageHistory NOT INDEXED WHERE id>? AND id<=? AND ${where} ORDER BY id LIMIT ?`, [after,last,...params,PAGE]) : [];
+      const rows = n ? page(after, PAGE) : [];
       for (const { id,apiKey,connectionId, ...row } of rows) {
         const key = keys.get(usageIdentity(apiKey));
         const provider = providerName(row.provider);

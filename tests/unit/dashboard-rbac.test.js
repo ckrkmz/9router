@@ -127,7 +127,7 @@ describe("dashboard policy", () => {
     const listed = await config.GET(req(path, "GET", admin));
     expect((await listed.json()).channels).toEqual([{ id, kind: "telegram", perMinute: 1 }]);
     const fixture = await import("@/lib/notifications/store");
-    fixture.reconcile(driver, { keys: [], providers: [], healthy: false }, Date.now());
+    fixture.reconcile(await repo.getNotificationsRepo(), { keys: [], providers: [], healthy: false }, Date.now());
     const res = await api.GET(req(path));
     expect(res.status).toBe(200);
     const inbox = await res.json();

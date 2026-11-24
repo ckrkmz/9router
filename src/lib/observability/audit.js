@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { getAdapter } from "../db/driver.js";
+import { getSettings, insertAuditEntry } from "@/lib/db/index.js";
 import { hasTrustedPeerHeaders } from "../auth/trustedPeer.js";
 import { redactLogValue } from "./logPrivacy.js";
 
@@ -23,7 +23,6 @@ export async function auditActor(request) {
       const { getDashboardAuthSession } = await import("../auth/dashboardSession.js");
       return sessionActor(await getDashboardAuthSession(token));
     }
-    const { getSettings } = await import("../db/repos/settingsRepo.js");
     if (request && (await getSettings()).requireLogin === false)
       return { actor: "open-dashboard", actorRole: "admin" };
   } catch { console.warn("[audit] Could not resolve actor"); }
@@ -37,9 +36,7 @@ export async function audit(request, action, { identity, target = null, fields, 
     const peer = request?.headers && hasTrustedPeerHeaders(request) && request.headers.get("x-9r-socket-ip");
     const detail = fields ? { fields: fields.slice(0, 128).map(k =>
       /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(k) ? redactLogValue(k) : "[REDACTED]") } : {};
-    const db = await getAdapter();
-    db.run("INSERT INTO auditLog(timestamp,actorRole,actor,action,target,result,ip,detail) VALUES(?,?,?,?,?,?,?,?)",
-      [new Date().toISOString(), actorRole, actor, action, target && redactLogValue(target), result,
-        typeof peer === "string" && isIP(peer) ? peer : null, JSON.stringify(detail)]);
+    await insertAuditEntry({ actorRole, actor, action, target: target && redactLogValue(target), result,
+      ip: typeof peer === "string" && isIP(peer) ? peer : null, detail });
   } catch { console.warn("[audit] Event could not be recorded:", action); }
 }

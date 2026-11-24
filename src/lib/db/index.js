@@ -13,7 +13,7 @@ import { KEY_ACCESS_UNRESTRICTED } from "@/shared/constants/keyAccess.js";
 
 // Settings
 export {
-  getSettings, updateSettings, isCloudEnabled, getCloudUrl, exportSettings,
+  getSettings, updateSettings, updateDebugCaptureWindow, isCloudEnabled, getCloudUrl, exportSettings,
 } from "./repos/settingsRepo.js";
 
 // Provider connections
@@ -75,6 +75,12 @@ export {
 export {
   saveRequestDetail, getRequestDetails, getRequestDetailById, getDistinctProviders,
 } from "./repos/requestDetailsRepo.js";
+
+export { insertAuditEntry, listAuditEntries } from "./repos/auditRepo.js";
+export { getProviderSummary, getProviderHealthRows, writeConnectionObservation } from "./repos/providerHealthRepo.js";
+export { BUDGET_REQUEST_TIMEOUT_MS, getBudgetLedger, validBudgetUsage } from "./repos/budgetLedger.js";
+export { getNotificationsRepo } from "./repos/notificationsRepo.js";
+export { getUsageReports } from "./repos/usageAnalyticsRepo.js";
 
 // Export/import full DB
 export async function exportDb() {

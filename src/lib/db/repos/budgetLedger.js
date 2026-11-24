@@ -118,3 +118,14 @@ export function getBudgetBalance(db, keyId, now = Date.now()) {
     remainingTokens: budget ? Math.max(0, budget.tokenLimit - totals.usedTokens - totals.heldTokens) : null,
     remainingMicros: budget ? Math.max(0, budget.costLimitMicros - totals.usedMicros - totals.heldMicros) : null };
 }
+
+// Keep admission and synchronous stream settlement on the same connection.
+export async function getBudgetLedger() {
+  const { getAdapter } = await import("../driver.js");
+  const db = await getAdapter();
+  return {
+    reserve: (...args) => reserveBudget(db, ...args),
+    settle: (requestId, usage) => settleBudget(db, requestId, usage),
+    actualMicros: requestId => db.get("SELECT actualMicros FROM budgetReservations WHERE requestId=?", [requestId]).actualMicros,
+  };
+}

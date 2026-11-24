@@ -1,6 +1,6 @@
 import { publicText } from "../../shared/utils/keyOwnership.js";
 import { requireDashboardAdmin } from "@/dashboardGuard";
-import { getAdapter } from "../db/driver.js";
+import { getUsageReports } from "@/lib/db/index.js";
 import { parseUsageRange, UsageInputError } from "./range.js";
 
 export function reportRoute(render) {
@@ -15,7 +15,7 @@ export function reportRoute(render) {
         if (!project || params.getAll("project").length !== 1) throw new UsageInputError("Invalid project filter");
         range.project = project;
       }
-      return render(await getAdapter(), range, params);
+      return render(await getUsageReports(), range, params);
     } catch (error) {
       const invalid = error instanceof UsageInputError;
       if (!invalid) console.error("[usage] Report query failed", error.name);
