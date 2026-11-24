@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "
 import { COMPRESSION_PROFILES } from "open-sse/config/compressionProfiles.js";
 import { Card, Button, Input, Modal, Toggle, ConfirmModal } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { getCurrentLocale, onLocaleChange } from "@/i18n/runtime";
+import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
 import {
   WENYAN_LOCALES,
   CAVEMAN_LEVELS,
@@ -26,14 +26,11 @@ const patchSetting = async (patch) => {
 };
 
 const profileHelp = {
-  en: { off: "Input compression is off.", chat: "Compress conversation history, including user messages.",
-    agent: "Use RTK for tool output and Headroom for conversation history.",
-    dev: "Shorten plain assistant prose. Preserve code, patches, paths and tool results.",
-    custom: "Choose compression settings manually." },
-  tr: { off: "Girdi sıkıştırması kapalı.", chat: "Kullanıcı mesajları dahil sohbet geçmişini sıkıştırır.",
-    agent: "Araç çıktılarında RTK, sohbet geçmişinde Headroom kullanır.",
-    dev: "Asistanın düz metnini kısaltır. Kodu, yamaları, yolları ve araç çıktılarını korur.",
-    custom: "Sıkıştırma ayarlarını elle seçin." },
+  off: "Input compression is off.",
+  chat: "Compress conversation history, including user messages.",
+  agent: "Use RTK for tool output and Headroom for conversation history.",
+  dev: "Shorten plain assistant prose. Preserve code, patches, paths and tool results.",
+  custom: "Choose compression settings manually.",
 };
 
 export default function TokenSaverClient() {
@@ -538,15 +535,15 @@ export default function TokenSaverClient() {
           </h2>
         </div>
         <label htmlFor="compression-profile" className="flex flex-wrap items-center justify-between gap-2 py-3">
-          {locale === "tr" ? "Sıkıştırma profili" : "Compression profile"}
+          Compression profile
           <select id="compression-profile" name="compressionProfile" aria-describedby="compression-help" className="rounded border border-border bg-surface p-2" value={profile}
             disabled={profileBusy} onChange={e => selectProfile(e.target.value)}>
             {["custom", ...Object.keys(COMPRESSION_PROFILES)].map(value => (
-              <option key={value} value={value}>{value === "custom" && locale === "tr" ? "Özel" : value}</option>
+              <option key={value} value={value}>{value === "custom" ? translate("Custom") : value}</option>
             ))}
           </select>
         </label>
-        <p id="compression-help" className="text-sm text-text-muted">{(profileHelp[locale] || profileHelp.en)[profile]}</p>
+        <p id="compression-help" className="text-sm text-text-muted">{profileHelp[profile]}</p>
         {profileError && <p role="alert">{profileError}</p>}
         <div className="flex items-center justify-between pt-2 pb-4 border-b border-border gap-4">
           <div className="min-w-0 flex-1">
