@@ -1,3 +1,4 @@
+import { codexListingFilter } from "@/lib/codexListingCatalog";
 import { NextResponse } from "next/server";
 import { getModelAliases, setModelAlias, getCustomModels } from "@/models";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
@@ -18,9 +19,12 @@ export async function GET() {
 
     const customRows = await getCustomModels();
     const resolveCaps = catalogCapsResolver(customRows);
+    const codexVisible = await codexListingFilter(undefined, modelAliases);
     const models = AI_MODELS
       .filter((m) => {
-        const alias = getProviderAlias(catalogProviderId(m.provider)) || m.provider;
+        const provider = catalogProviderId(m.provider);
+        const alias = getProviderAlias(provider) || m.provider;
+        if (provider === "codex" && !codexVisible(m.model)) return false;
         const list = disabled[alias] || disabled[m.provider] || [];
         return !list.includes(m.model);
       })

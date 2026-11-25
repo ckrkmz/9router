@@ -1,0 +1,95 @@
+import codexProvider from "open-sse/providers/registry/codex.js";
+import { refreshCodexToken, updateProviderCredentials } from "@/sse/services/tokenRefresh";
+import { withCodexReviewModels } from "open-sse/providers/models/helpers.js";
+
+export const parseOpenAIStyleModels = (data, fallback = []) => {
+  if (Array.isArray(data)) return data;
+  return data?.data || data?.models || data?.results || fallback;
+};
+
+// Generic custom resolver for OAuth providers that need refresh-on-401 + token persist.
+export const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) => async (connection) => {
+  const { accessToken, refreshToken } = connection;
+  if (!accessToken) {
+    return { error: "No valid token found", status: 401 };
+  }
+  let warning;
+  try {
+    let response = await fetchFn(accessToken, connection);
+    if (!response.ok && (response.status === 401 || response.status === 403) && refreshToken) {
+      const refreshed = await refreshFn(connection);
+      if (refreshed?.accessToken) {
+        await updateProviderCredentials(connection.id, {
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken || refreshToken,
+          expiresIn: refreshed.expiresIn,
+        });
+        connection.accessToken = refreshed.accessToken;
+        if (refreshed.refreshToken) connection.refreshToken = refreshed.refreshToken;
+        response = await fetchFn(refreshed.accessToken, connection);
+      }
+    }
+    if (response.ok) {
+      const data = await response.json();
+      const models = parseFn(data);
+      return { models };
+    } else {
+      const errorText = await response.text();
+      warning = `${errorLabel}: ${response.status} ${errorText}`;
+      console.log(`${errorLabel} (falling back to static):`, errorText);
+    }
+  } catch (error) {
+    warning = `${errorLabel}: ${error.message}`;
+    console.log(`${errorLabel} (falling back to static):`, error.message);
+  }
+  return { models: [], warning };
+};
+
+// Model discovery must identify as the same Codex CLI version as inference.
+const CODEX_MODELS_URL = `https://chatgpt.com/backend-api/codex/models?client_version=${codexProvider.transport.cliVersion}`;
+
+function parseCodexModels(data) {
+  const rows = parseOpenAIStyleModels(data, null);
+  if (!Array.isArray(rows)) throw new Error("Invalid Codex model catalog");
+  const models = rows.flatMap(model => {
+    const id = model?.id || model?.slug || model?.model || model?.name;
+    if (typeof id !== "string" || !id.trim()) return [];
+    return [{ ...model, id, name: model.display_name || model.displayName || model.name || id }];
+  });
+  if (rows.length && !models.length) throw new Error("Missing Codex model IDs");
+  return models;
+}
+
+const fetchCodexModels = buildOAuthResolver({
+  refreshFn: (conn) => refreshCodexToken(conn.refreshToken),
+  fetchFn: (token) => fetch(CODEX_MODELS_URL, {
+    method: "GET",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "Authorization": `Bearer ${token}`,
+      "originator": "codex_cli_rs"
+    }
+  }),
+  parseFn: parseCodexModels,
+  errorLabel: "Failed to fetch Codex models"
+});
+
+// Both route bundles can request the same account at once. Share the fetch,
+// including the 401 retry, so only one request rotates its refresh token.
+const pending = globalThis.__nineRouterCodexCatalogRequests ??= new Map();
+export function resolveCodexModels(connection) {
+  if (!pending.has(connection.id)) {
+    pending.set(connection.id, fetchCodexModels(connection).finally(() => pending.delete(connection.id)));
+  }
+  return pending.get(connection.id);
+}
+
+export async function resolveCodexPickerModels(connection) {
+  const result = await resolveCodexModels(connection);
+  if (!result.models) return result;
+  return { ...result, models: result.models.flatMap(model =>
+    model.id.toLowerCase().includes("embed") ? [model] : withCodexReviewModels([model])) };
+}

@@ -1,3 +1,5 @@
+import { codexListingFilter } from "@/lib/codexListingCatalog";
+import { parseOpenAIStyleModels } from "@/lib/providerModelResolvers";
 import { catalogCapsResolver, catalogProviderId } from "@/lib/modelCatalogCaps";
 import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS, getModelKind } from "@/shared/constants/models";
 import {
@@ -194,11 +196,6 @@ const LIVE_MODEL_RESOLVERS = {
     if (!result?.models?.length) return null;
     return { models: result.models.map(({ id, name }) => ({ id, name })) };
   },
-};
-
-const parseOpenAIStyleModels = (data) => {
-  if (Array.isArray(data)) return data;
-  return data?.data || data?.models || data?.results || [];
 };
 
 // Header sent by fetchCompatibleModelIds to detect cross-instance /models fetches
@@ -414,6 +411,7 @@ export async function buildModelsList(kindFilter, options = {}) {
     }
   }
 
+  const codexVisible = await codexListingFilter(connections, modelAliases);
   const models = [];
   const resolveCaps = catalogCapsResolver(customModels);
   const resolveSeat = seat => comboSeatCapabilities(seat, resolveCaps);
@@ -566,7 +564,8 @@ export async function buildModelsList(kindFilter, options = {}) {
           }
           return modelId;
         })
-        .filter((modelId) => typeof modelId === "string" && modelId.trim() !== "");
+        .filter((modelId) => typeof modelId === "string" && modelId.trim() !== "")
+        .filter((modelId) => providerId !== "codex" || codexVisible(modelId));
 
       const customModelKindById = new Map();
       const customModelIds = customModels
