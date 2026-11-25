@@ -1,4 +1,4 @@
-import { getModelUpstreamId, PROVIDER_ID_TO_ALIAS } from "open-sse/config/providerModels.js";
+import { getModelType, getModelUpstreamId, PROVIDER_ID_TO_ALIAS } from "open-sse/config/providerModels.js";
 import { getProviderConnections } from "@/lib/localDb";
 import { resolveCodexModels } from "./providerModelResolvers";
 
@@ -8,6 +8,11 @@ const COLD_WAIT = 2_000;
 // Next can bundle the two route handlers separately within one process.
 const cache = globalThis.__nineRouterCodexListingCatalog ??= new Map();
 const alias = PROVIDER_ID_TO_ALIAS.codex;
+
+function isNonChatModel(model) {
+  const kind = getModelType(alias, model);
+  return !!kind && kind !== "llm";
+}
 
 function refresh(entry, connection) {
   entry.pending = resolveCodexModels(connection)
@@ -69,6 +74,9 @@ export async function codexListingFilter(connections, modelAliases = {}) {
 
   // Keep configured aliases, including legacy full-model keys used by the dashboard.
   const aliases = new Set([...Object.keys(modelAliases), ...Object.values(modelAliases)]);
-  return model => allowed.has(getModelUpstreamId(alias, model))
+  // The live catalog lists chat models only; image and transcription models
+  // (registry `kind`) are served by other endpoints and must stay listed.
+  return model => isNonChatModel(model)
+    || allowed.has(getModelUpstreamId(alias, model))
     || aliases.has(alias + "/" + model) || aliases.has("codex/" + model);
 }

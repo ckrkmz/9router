@@ -22,6 +22,8 @@ const sol = "gpt-5.6-sol", terra = "gpt-5.6-terra", daybreak = "gpt-daybreak-blu
 const account = (id, extra) => ({ provider: "codex", id, accessToken: id, ...extra });
 const catalog = (...ids) => Response.json({ models: ids.map(slug => ({ slug })) });
 const variants = base => [base, base + "[1m]", base + "-review"];
+// Image and transcription models are not in the chat catalog and must stay listed.
+const nonChat = PROVIDER_MODELS.cx.filter(model => model.kind && model.kind !== "llm").map(model => model.id);
 let upstream;
 
 beforeEach(async () => {
@@ -50,9 +52,11 @@ async function listings() {
 it("both GETs publish the active account union, retaining base variants but not daybreak", async () => {
   db.getProviderConnections.mockResolvedValue([account("a"), account("b"), account("off", { isActive: false })]);
   upstream.mockImplementation(token => catalog(token === "a" ? sol : token === "b" ? terra : daybreak));
-  const expected = [...variants(sol), ...variants(terra)].sort();
-  expect(await listings()).toMatchObject({ dashboard: expected, public: expected });
-  expect(await listings()).toMatchObject({ dashboard: expected, public: expected });
+  // /v1/models is chat-only here; the dashboard list also carries image and STT models.
+  const chat = [...variants(sol), ...variants(terra)].sort();
+  const expected = [...chat, ...nonChat].sort();
+  expect(await listings()).toMatchObject({ dashboard: expected, public: chat });
+  expect(await listings()).toMatchObject({ dashboard: expected, public: chat });
   expect(upstream.mock.calls.flat().sort()).toEqual(["a", "b"]);
 });
 
@@ -62,10 +66,20 @@ it("a failed account does not suppress the successful catalog, customs, aliases 
   db.getModelAliases.mockResolvedValue({ reserve: "cx/gpt-reserve" });
   db.getCombos.mockResolvedValue([{ name: "my-combo", models: ["cx/" + daybreak] }]);
   upstream.mockImplementation(token => token === "bad" ? new Response(null, { status: 401 }) : catalog(sol));
-  const expected = [...variants(sol), "custom-seat", "gpt-reserve"].sort();
+  const chat = [...variants(sol), "custom-seat", "gpt-reserve"].sort();
   const result = await listings();
-  expect(result).toMatchObject({ dashboard: expected, public: expected });
+  expect(result).toMatchObject({ dashboard: [...chat, ...nonChat].sort(), public: chat });
   expect(result.published).toContain("my-combo");
+});
+
+it("keeps image and transcription models listed while chat models follow the catalog", async () => {
+  expect(nonChat).toEqual(expect.arrayContaining(["gpt-image-2", "gpt-6-sol-image", "transcribe"]));
+  const visible = await codexListingFilter([account("a")]);
+  upstream.mockImplementation(() => catalog(sol));
+  const fresh = await codexListingFilter([account("b")]);
+  for (const id of nonChat) expect(fresh(id)).toBe(true);
+  expect(fresh(daybreak)).toBe(false);
+  expect(visible).toBeTypeOf("function");
 });
 
 it("both GETs fall back to their static catalogs on network, 401 and malformed responses", async () => {
