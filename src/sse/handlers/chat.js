@@ -301,6 +301,9 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     // All accounts unavailable
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {
+        if (credentials.modelUnavailable) {
+          return errorResponse(HTTP_STATUS.NOT_FOUND, `Model ${model} is not accessible on any ${provider} account.`);
+        }
         const errorMsg = lastError || credentials.lastError || "Unavailable";
         const status = HTTP_STATUS.SERVICE_UNAVAILABLE;
         log.warn("CHAT", `[${provider}/${model}] ${errorMsg} (${credentials.retryAfterHuman})`);
@@ -423,7 +426,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     // Do not persist a modelLock_* for this path.
     const shouldFallback = provider === "antigravity" && quotaResetMs
       ? true
-      : (await markAccountUnavailable(credentials.connectionId, result.status, result.error, provider, result.accountWide && provider !== "antigravity" ? null : model, resetsAtMs, result.headerReset)).shouldFallback;
+      : (await markAccountUnavailable(credentials.connectionId, result.status, result.catalogRejection ?? result.error, provider, result.accountWide && provider !== "antigravity" ? null : model, resetsAtMs, result.headerReset)).shouldFallback;
 
     await observeConnection(credentials.connectionId, failure, reportedQuota);
     if (shouldFallback) {

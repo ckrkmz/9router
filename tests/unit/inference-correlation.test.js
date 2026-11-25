@@ -4,9 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const fake = vi.hoisted(() => ({ execute: vi.fn(), budget: vi.fn(), refresh: vi.fn() }));
-vi.mock("open-sse/executors/index.js", () => ({ getExecutor: () => ({
-  execute: fake.execute, refreshCredentials: fake.refresh, buildUrl: () => "https://fixture.invalid", buildHeaders: () => ({}),
-}) }));
+vi.mock("open-sse/executors/index.js", async () => {
+  const { CodexExecutor } = await import("open-sse/executors/codex.js");
+  return { getExecutor(provider) {
+    if (provider === "codex") return Object.assign(new CodexExecutor(), { execute: fake.execute });
+    return { execute: fake.execute, refreshCredentials: fake.refresh,
+      buildUrl: () => "https://fixture.invalid", buildHeaders: () => ({}) };
+  } };
+});
 vi.mock("open-sse/utils/proxyFetch.js", async original => ({ ...await original(), proxyAwareFetch: fake.budget }));
 
 const dir = mkdtempSync(join(tmpdir(), "inference-correlation-"));
@@ -250,4 +255,54 @@ it.each([
   const { providerHealth } = await import("@/lib/observability/providerHealth.js");
   expect((await providerHealth()).find(c => c.id === oauth.id)).toMatchObject({ state, lastErrorCategory: category, isActive: true, quota: { known: false } });
   await repo.updateProviderConnection(oauth.id, { isActive: false });
+});
+
+it.each([1, 6])("routes Codex chat with %i of six accounts missing the model", async missing => {
+  const ids = [], tried = [];
+  const model = "gpt-daybreak-blue-latest";
+  const { getProviderCredentials } = await import("@/sse/services/auth.js");
+  try {
+    for (let n = 0; n < 6; n++) {
+      const account = await repo.createProviderConnection({
+        provider: "codex", authType: "oauth", email: `fixture-${n}@example.test`, accessToken: "fixture",
+      });
+      ids.push(account.id);
+    }
+    fake.execute.mockImplementation(async ({ credentials }) => {
+      tried.push(credentials.connectionId);
+      return {
+        response: ids.indexOf(credentials.connectionId) < missing
+          ? Response.json({ error: { code: "model_not_found", message: "Catalog rejection" } }, { status: 400 })
+          : upstream(false),
+        headers: {}, url: "fixture", transformedBody: {},
+      };
+    });
+    const start = Date.now();
+    const call = () => post(request(false, {}, `cx/${model}`));
+    const response = await call();
+    expect(tried).toEqual(ids.slice(0, Math.min(missing + 1, 6)));
+    if (missing === 1) {
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("hello");
+    } else {
+      for (const result of [response, await call()]) {
+        expect(result.status).toBe(404);
+        expect(await result.json()).toEqual({ error: { message: `Model ${model} is not accessible on any codex account.`,
+          type: "invalid_request_error", code: "model_not_found" } });
+      }
+      expect(tried).toHaveLength(6);
+      // A transient lock after a manual reset must not reuse stale catalog evidence.
+      await repo.updateProviderConnection(ids[5], { testStatus: "active" });
+      await repo.updateProviderConnection(ids[5], { [`modelLock_${model}`]: new Date(Date.now() + 30000).toISOString() });
+      expect((await call()).status).toBe(503);
+      expect(tried).toHaveLength(6);
+    }
+    const locked = await repo.getProviderConnectionById(ids[0]);
+    expect(Date.parse(locked[`modelLock_${model}`])).toBeGreaterThanOrEqual(start + 21600000);
+    expect(Date.parse(locked[`modelLock_${model}`])).toBeLessThanOrEqual(Date.now() + 21600000);
+    expect(locked.modelLock___all).toBeFalsy();
+    expect((await getProviderCredentials("codex", null, "other-model")).connectionId).toBe(ids[0]);
+  } finally {
+    for (const id of ids) await repo.deleteProviderConnection(id);
+  }
 });

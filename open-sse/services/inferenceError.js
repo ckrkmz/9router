@@ -21,12 +21,23 @@ export function reportedReset(headers, resetsAtMs, now = Date.now()) {
   return reset == null ? null : new Date(reset).toISOString();
 }
 
+export function codexCatalogRejection(status, body, provider) {
+  if (provider !== "codex" || status !== S.BAD_REQUEST) return null;
+  try {
+    const envelope = typeof body === "string" ? JSON.parse(body) : body;
+    const error = envelope?.error;
+    return error?.code === "model_not_found" || error?.subreason === "model_not_in_accessible_catalog"
+      ? envelope : null;
+  } catch { return null; }
+}
+
 // Observation only; never use these labels to decide whether to retry or lock an account.
-export function classifyInferenceError({ status, body, headers, resetsAtMs, refreshFailed, quotaExhausted, error, now = Date.now() } = {}) {
+export function classifyInferenceError({ status, body, headers, resetsAtMs, refreshFailed, quotaExhausted, error, provider, now = Date.now() } = {}) {
   const message = typeof body === "string" ? body : JSON.stringify(body ?? "");
   const cause = [error?.name, error?.message, error?.code, error?.cause?.code].join(" ");
   let category = C.UNKNOWN;
-  if (refreshFailed || OAUTH_PERMANENT_MARKERS.some(marker => message.toLowerCase().includes(marker)) || REVOKED.test(message)) category = C.INVALID;
+  if (codexCatalogRejection(status, body, provider)) category = C.BAD;
+  else if (refreshFailed || OAUTH_PERMANENT_MARKERS.some(marker => message.toLowerCase().includes(marker)) || REVOKED.test(message)) category = C.INVALID;
   else if (quotaExhausted || EXHAUSTED.test(message)) category = C.QUOTA;
   else if (status === S.RATE_LIMITED) category = C.RATE;
   else if (status === S.REQUEST_TIMEOUT || status === S.GATEWAY_TIMEOUT || TIMED_OUT.test(cause)) category = C.TIMEOUT;

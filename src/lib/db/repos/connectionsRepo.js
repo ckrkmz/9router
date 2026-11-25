@@ -1,3 +1,4 @@
+import { getModelAccessKey, MODEL_LOCK_PREFIX } from "open-sse/services/accountFallback.js";
 import { redactLogValue } from "../../observability/logPrivacy.js";
 import { auditConnection } from "../../observability/providerAudit.js";
 import { v4 as uuidv4 } from "uuid";
@@ -11,8 +12,6 @@ const OPTIONAL_FIELDS = [
   "lastTested", "lastError", "lastErrorAt", "rateLimitedUntil", "expiresIn", "errorCode",
   "consecutiveUseCount", "idToken", "lastRefreshAt",
 ];
-
-const MODEL_LOCK_PREFIX = "modelLock_";
 
 function resetHealthStateOnActivation(existing, patch) {
   if (patch?.testStatus !== "active") return patch;
@@ -277,6 +276,11 @@ export async function updateProviderConnection(id, data, { ifUnchangedSince } = 
         Object.keys(existing).some(k => k.startsWith(MODEL_LOCK_PREFIX) && existing[k] !== ifUnchangedSince[k]))) return;
     const normalized = resetHealthStateOnActivation(existing, data);
     const merged = { ...existing, ...normalized, updatedAt: new Date().toISOString() };
+    for (const [key, value] of Object.entries(normalized)) {
+      if (key.startsWith(MODEL_LOCK_PREFIX) && value === null) {
+        delete merged[getModelAccessKey(key.slice(MODEL_LOCK_PREFIX.length))];
+      }
+    }
     if (data.testStatus === "unavailable") {
       for (const key of Object.keys(data)) {
         if (key.startsWith(MODEL_LOCK_PREFIX) && Date.parse(existing[key]) > Date.parse(data[key])) merged[key] = existing[key];

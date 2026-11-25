@@ -3,7 +3,7 @@ import { getProviderConnections, validateApiKey, updateProviderConnection, getSe
 import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/connectionProxy";
 import { leastBusy, weightedChoice, holdSelection } from "./accountLoad.js";
 import { needsReauth } from "@/lib/observability/providerHealth.js";
-import { routingLockUntil, formatRetryAfter, checkFallbackError, buildModelLockUpdate } from "open-sse/services/accountFallback.js";
+import { routingLockUntil, formatRetryAfter, checkFallbackError, buildModelLockUpdate, isModelAccessDenied } from "open-sse/services/accountFallback.js";
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
 import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.js";
 import { getAntigravityQuotaCache, getAntigravityModelQuota } from "./antigravityQuota.js";
@@ -94,10 +94,13 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
     const isAntigravity = providerId === "antigravity";
     const antigravityQuotaCache = isAntigravity && model ? getAntigravityQuotaCache() : null;
 
+    let deniedAccounts = 0, eligibleAccounts = 0;
     let earliest = null, earliestConn = null;
     const availableConnections = connections.filter(c => {
       const enabled = c.providerSpecificData?.enabledModels;
       if (providerId === "codex" && Array.isArray(enabled) && enabled.length && requestedModel && !enabled.includes(requestedModel)) return false;
+      eligibleAccounts++;
+      if (providerId === "codex" && isModelAccessDenied(c, model)) deniedAccounts++;
       const quotas = antigravityQuotaCache?.get(c.id);
       const quota = quotas && getAntigravityModelQuota(quotas, model);
       const quotaUntil = quota?.remainingPercentage <= 0 ? Date.parse(quota.resetAt) : 0;
@@ -118,6 +121,7 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
         log.warn("AUTH", `${provider} | all ${connections.length} accounts locked for ${model || "all"} (${formatRetryAfter(earliest)}) | lastError=${earliestConn?.lastError?.slice(0, 50)}`);
         return {
           allRateLimited: true,
+          ...(deniedAccounts === eligibleAccounts && { modelUnavailable: true }),
           retryAfter: earliest,
           retryAfterHuman: formatRetryAfter(earliest),
           lastError: earliestConn?.lastError || null,
@@ -247,7 +251,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   const githubResetAtMs = githubMonthlyResetMs(status, errorText, provider);
 
   // Provider-specific precise cooldown (e.g. codex usage_limit_reached resets_at) overrides backoff
-  let shouldFallback, cooldownMs, newBackoffLevel;
+  let shouldFallback, cooldownMs, newBackoffLevel, modelUnavailable;
   if (githubResetAtMs) {
     shouldFallback = true;
     cooldownMs = githubResetAtMs - Date.now();
@@ -260,12 +264,14 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
       : Math.min(resetsAtMs - Date.now(), MAX_RATE_LIMIT_COOLDOWN_MS);
     newBackoffLevel = 0;
   } else {
-    ({ shouldFallback, cooldownMs, newBackoffLevel } = checkFallbackError(status, errorText, backoffLevel, resolveProviderId(provider)));
+    ({ shouldFallback, cooldownMs, newBackoffLevel, modelUnavailable } = checkFallbackError(status, errorText, backoffLevel, resolveProviderId(provider)));
   }
   if (!shouldFallback) return { shouldFallback: false, cooldownMs: 0 };
 
-  const reason = typeof errorText === "string" ? redactLogValue(errorText).slice(0, 200) : "Provider error";
-  const lockUpdate = buildModelLockUpdate(githubResetAtMs ? null : model, cooldownMs);
+  if (modelUnavailable && !model) return { shouldFallback: false, cooldownMs: 0 };
+  const message = modelUnavailable ? `Model unavailable on this account: ${model}` : errorText;
+  const reason = typeof message === "string" ? redactLogValue(message).slice(0, 200) : "Provider error";
+  const lockUpdate = buildModelLockUpdate(githubResetAtMs ? null : model, cooldownMs, modelUnavailable);
 
   await updateProviderConnection(connectionId, {
     ...lockUpdate,

@@ -1,4 +1,5 @@
-import { ERROR_RULES, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS } from "../config/errorConfig.js";
+import { codexCatalogRejection } from "./inferenceError.js";
+import { ERROR_RULES, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS, MODEL_UNAVAILABLE_COOLDOWN_MS } from "../config/errorConfig.js";
 
 /**
  * Calculate exponential backoff cooldown for rate limits (429)
@@ -27,6 +28,12 @@ export function getQuotaCooldown(backoffLevel = 0) {
  * this request, so combo rotation must still try the next member.
  */
 export function checkFallbackError(status, errorText, backoffLevel = 0, provider = null) {
+  // Codex returns structured fields for account-specific model catalog access.
+  // Keep this ahead of text rules so routing does not depend on wording.
+  if (codexCatalogRejection(status, errorText, provider)) {
+    return { shouldFallback: true, cooldownMs: MODEL_UNAVAILABLE_COOLDOWN_MS, modelScoped: true, modelUnavailable: true };
+  }
+
   const lowerError = errorText
     ? (typeof errorText === "string" ? errorText : JSON.stringify(errorText)).toLowerCase()
     : "";
@@ -138,6 +145,16 @@ export function getModelLockKey(model) {
   return model ? `${MODEL_LOCK_PREFIX}${model}` : MODEL_LOCK_ALL;
 }
 
+// Keep catalog evidence separate from transient locks and the account's last error.
+export function getModelAccessKey(model) {
+  return `modelAccessDeniedUntil_${model}`;
+}
+
+export function isModelAccessDenied(connection, model) {
+  return !!model && Date.parse(connection[getModelAccessKey(model)]) > Date.now()
+    && Date.parse(connection[getModelLockKey(model)]) > Date.now();
+}
+
 /**
  * Check if a model lock on a connection is still active.
  * Reads flat field `modelLock_${model}` (or `modelLock___all` when model=null).
@@ -174,9 +191,12 @@ export function getEarliestModelLockUntil(connection) {
 /**
  * Build update object to set a model lock on a connection.
  */
-export function buildModelLockUpdate(model, cooldownMs) {
-  const key = getModelLockKey(model);
-  return { [key]: new Date(Date.now() + cooldownMs).toISOString() };
+export function buildModelLockUpdate(model, cooldownMs, modelUnavailable = false) {
+  const until = new Date(Date.now() + cooldownMs).toISOString();
+  return {
+    [getModelLockKey(model)]: until,
+    ...(modelUnavailable && { [getModelAccessKey(model)]: until }),
+  };
 }
 
 /**

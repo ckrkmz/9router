@@ -41,6 +41,12 @@ export const TRANSIENT_COOLDOWN_MS = 30 * 1000;
 // Hard cap for provider-reported rate limit cooldown (e.g. codex resets_at can be 5-6h)
 export const MAX_RATE_LIMIT_COOLDOWN_MS = 30 * 60 * 1000;
 
+const rawModelUnavailableCooldown = Number(process.env.CODEX_MODEL_UNAVAILABLE_COOLDOWN_MS);
+export const MODEL_UNAVAILABLE_COOLDOWN_MS = Number.isSafeInteger(rawModelUnavailableCooldown) && rawModelUnavailableCooldown > 0
+  && Number.isFinite(new Date(Date.now() + rawModelUnavailableCooldown).getTime())
+  ? rawModelUnavailableCooldown
+  : 6 * 60 * 60 * 1000;
+
 // Cooldown durations (ms)
 const COOLDOWN = {
   long: 2 * 60 * 1000,

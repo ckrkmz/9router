@@ -2,7 +2,10 @@ import { withCodexReviewModels } from "../models/helpers.js";
 
 // Codex CLI version seen by OpenAI's backend — single source for the Version /
 // User-Agent identity headers. Bump when the installed codex CLI is upgraded.
-const CODEX_CLI_VERSION = "0.167.1";
+const DEFAULT_CODEX_CLI_VERSION = "0.172.0";
+const CODEX_CLI_VERSION = /^\d+\.\d+\.\d+$/.test(process.env.CODEX_CLI_VERSION || "")
+  ? process.env.CODEX_CLI_VERSION
+  : DEFAULT_CODEX_CLI_VERSION;
 const GPT_6_LITE_THINKING_LEVELS = ["low", "medium", "high", "xhigh", "max"];
 
 export default {

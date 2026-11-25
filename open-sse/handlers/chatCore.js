@@ -552,7 +552,7 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
   if (!providerResponse.ok) {
     finishPending(true);
     let failure;
-    const { statusCode, message, resetsAtMs, accountWide, headerReset } = await parseUpstreamError(providerResponse, executor, label => { failure = label; });
+    const { statusCode, message, resetsAtMs, accountWide, headerReset, catalogRejection } = await parseUpstreamError(providerResponse, executor, label => { failure = label; });
     if (refreshFailure && failure?.category !== ERROR_CATEGORY.INVALID) failure = refreshFailure;
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
@@ -573,7 +573,7 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
       log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${model} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
     }
     reqLogger.logError(new Error(message), finalBody || translatedBody);
-    return { ...createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers)), accountWide, headerReset, failure };
+    return { ...createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers)), catalogRejection, accountWide, headerReset, failure };
   }
 
   const sharedCtx = { provider, model, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log };

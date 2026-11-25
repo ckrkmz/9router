@@ -1,5 +1,5 @@
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
-import { reportedReset, classifyInferenceError } from "../services/inferenceError.js";
+import { reportedReset, classifyInferenceError, codexCatalogRejection } from "../services/inferenceError.js";
 import { ERROR_TYPES, DEFAULT_ERROR_MESSAGES } from "../config/errorConfig.js";
 
 /**
@@ -84,9 +84,15 @@ export async function parseUpstreamError(response, executor = null, observe = nu
       const parsed = executor.parseError(response, bodyText);
       if (parsed && typeof parsed === "object") {
         const msg = parsed.message || DEFAULT_ERROR_MESSAGES[response.status] || `Upstream error: ${response.status}`;
-        observe?.(classifyInferenceError({ status: parsed.status || response.status, body: parsed.status && parsed.status !== response.status ? msg : bodyText,
+        const status = parsed.status || response.status;
+        const observedBody = status !== response.status ? msg : bodyText;
+        const catalogRejection = codexCatalogRejection(response.status, bodyText, executor.provider);
+        observe?.(classifyInferenceError({ status, provider: executor.provider, body: catalogRejection ?? observedBody,
           headers: response.headers, resetsAtMs: parsed.resetsAtMs }));
-        return { statusCode: parsed.status || response.status, message: msg, ...cooldown(parsed.status || response.status, parsed.resetsAtMs) };
+        return {
+          statusCode: status, message: msg, ...(catalogRejection && { catalogRejection }),
+          ...cooldown(status, parsed.resetsAtMs),
+        };
       }
     } catch { /* fall through to default parsing */ }
   }
