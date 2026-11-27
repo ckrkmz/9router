@@ -25,7 +25,7 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    if (body?.allowedConnections !== undefined) {
+    if (body?.allowedConnections !== undefined || body?.blockedProviders !== undefined) {
       const denied = await requireDashboardAdmin(request, { requireCredential: true });
       if (denied) return denied;
     }
@@ -49,14 +49,17 @@ export async function PUT(request, { params }) {
     const updated = await updateApiKey(id, updateData);
 
     if (isActive !== undefined) await audit(request, isActive ? "key.resume" : "key.pause", { target: id });
-    if (body.allowedConnections !== undefined) {
+    if (body.allowedConnections !== undefined || body.blockedProviders !== undefined) {
       await audit(request, "key.connections", {
         target: id,
-        fields: ["allowedConnections"],
-        count: policy.value.allowedConnections.length,
+        fields: [
+          ...(body.allowedConnections !== undefined ? ["allowedConnections"] : []),
+          ...(body.blockedProviders !== undefined ? ["blockedProviders"] : []),
+        ],
+        count: policy.value.allowedConnections?.length ?? 0,
       });
     }
-    const fields = Object.keys(updateData).filter(k => k !== "isActive" && k !== "allowedConnections");
+    const fields = Object.keys(updateData).filter(k => k !== "isActive" && k !== "allowedConnections" && k !== "blockedProviders");
     if (fields.length) await audit(request, "key.policy", { target: id, fields });
     return NextResponse.json({ key: updated }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

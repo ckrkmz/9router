@@ -60,6 +60,7 @@ async function dispatchBudget(request, endpoint) {
   const excluded = new Set();
   const select = () => getProviderCredentials(provider, excluded, model, { reserveSelection: true });
   let creds = await select();
+  if (creds?.blockedProvider) return fail(403, creds.lastError);
   if (!creds || creds.allRateLimited) return fail(503, "No available provider connection");
   const supported = c => c?.providerSpecificData?.apiType === "chat" && c.providerSpecificData.baseUrl && c.apiKey && !c.providerSpecificData.vercelRelayUrl;
   let streaming = false;

@@ -42,16 +42,16 @@ it("opens restricted groups, labels accounts, and never submits the surrounding 
   expect(html).toMatch(/aria-expanded="true"[^]*?OpenAI/);
   expect(html).toMatch(/aria-expanded="false"[^]*?Lab/);
   expect(html.match(/<button(?![^>]*type="button")/g)).toBeNull();
-  expect(switches.get("Work · work@example.org")).toMatchObject({ checked: true, disabled: true });
-  expect(switches.get("Research")).toMatchObject({ checked: true, disabled: true });
+  expect(switches.get("Work · work@example.org")).toMatchObject({ checked: true, disabled: false });
+  expect(switches.get("Research")).toMatchObject({ checked: true, disabled: false });
   const other = switches.get("other@example.org");
   expect(other).toMatchObject({ checked: false, disabled: false });
   other.onChange(true);
-  expect(onChange).toHaveBeenLastCalledWith(["removed"]);
+  expect(onChange).toHaveBeenLastCalledWith(["removed"], []);
   buttons.get("Remove: removed").onClick();
-  expect(onChange).toHaveBeenLastCalledWith(["a"]);
+  expect(onChange).toHaveBeenLastCalledWith(["a"], []);
   buttons.get("Enable all").onClick();
-  expect(onChange).toHaveBeenLastCalledWith(["removed"]);
+  expect(onChange).toHaveBeenLastCalledWith(["removed"], []);
 });
 
 it("rejects policies above the cap while still allowing a restriction to be cleared", () => {
@@ -69,6 +69,18 @@ it("turns unrestricted access into the remaining IDs, then clears a fully enable
   expect(toggleAccount(next, connections, "c", false)).toEqual(next);
   expect(toggleAccount(next, connections, "a", true)).toEqual(selected);
   expect(toggleAccount([], connections, "b", false)).toEqual([]);
+});
+
+it("renders blocked providers with all toggles off and re-enables one account", () => {
+  const onChange = vi.fn();
+  renderToStaticMarkup(createElement(KeyAccountPicker, {
+    connections, selected: ["a"], blockedProviders: ["openai"], onChange,
+  }));
+  expect(switches.get("Work · work@example.org")).toMatchObject({ checked: false, disabled: false });
+  expect(switches.get("other@example.org")).toMatchObject({ checked: false, disabled: false });
+  expect(buttons.get("Enable all")).toBeDefined();
+  switches.get("Work · work@example.org").onChange(true);
+  expect(onChange).toHaveBeenLastCalledWith(["a"], []);
 });
 
 it.each([

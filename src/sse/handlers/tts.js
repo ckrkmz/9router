@@ -92,6 +92,7 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, st
 
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model);
+    if (credentials?.blockedProvider) return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {

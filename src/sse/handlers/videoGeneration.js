@@ -160,6 +160,7 @@ export async function handleVideoCreate(request, action) {
 
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { preferredConnectionId });
+    if (credentials?.blockedProvider) return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {
@@ -233,6 +234,7 @@ export async function handleVideoGet(request, requestId) {
   const provider = await resolveGetProvider(request, preferredConnectionId);
 
   const credentials = await getProviderCredentials(provider, null, null, { preferredConnectionId });
+  if (credentials?.blockedProvider) return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
   if (!credentials || credentials.allRateLimited) {
     return errorResponse(HTTP_STATUS.BAD_REQUEST, `No credentials for provider: ${provider}`);
   }

@@ -298,6 +298,10 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestedModel: requestedModel || model, reserveSelection: true });
 
+    if (credentials?.blockedProvider) {
+      return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
+    }
+
     // All accounts unavailable
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {

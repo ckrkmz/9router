@@ -88,6 +88,7 @@ export async function handleStt(request) {
 
   while (true) {
     let credentials = await getProviderCredentials(provider, excludeConnectionIds, model);
+    if (credentials?.blockedProvider) return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {

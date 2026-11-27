@@ -47,6 +47,15 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
     // Resolve alias to provider ID (e.g., "kc" -> "kilocode")
     const providerId = resolveProviderId(provider);
 
+    const blockedProviders = currentInference()?.blockedProviders;
+    if (blockedProviders?.has(providerId)) {
+      return {
+        blockedProvider: true,
+        providerId,
+        lastError: `Provider ${providerId} is disabled for this API key`,
+      };
+    }
+
     const allowed = currentInference()?.connectionGroups?.get(providerId);
     // A scoped provider must not trigger credential borrowing or anonymous
     // fallback when its last eligible account disappears.

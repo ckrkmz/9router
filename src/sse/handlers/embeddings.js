@@ -102,6 +102,7 @@ export async function handleEmbeddings(request) {
 
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model);
+    if (credentials?.blockedProvider) return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
 
     // All accounts unavailable
     if (!credentials || credentials.allRateLimited) {

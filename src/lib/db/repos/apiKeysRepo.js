@@ -17,6 +17,7 @@ export function keyMetadata(row) {
     id: row.id, name: row.name, description: row.description, owner: row.owner, project: row.project, keyVersion: row.keyVersion, machineId: row.machineId,
     isActive: row.isActive, createdAt: row.createdAt, budget: row.budget,
     ...requestLimits(row), expiresAt: row.expiresAt, access: row.access,
+    blockedProviders: JSON.parse(row.blockedProviders ?? "[]"),
   };
 }
 
@@ -29,6 +30,7 @@ function rowToKey(db, row) {
     ...(key === null && { keyError: "decryption_failed" }),
     keyVersion: row.key_version,
     allowedConnections: JSON.parse(row.allowedConnections ?? "[]"),
+    blockedProviders: JSON.parse(row.blockedProviders ?? "[]"),
     name: row.name,
     description: row.description, owner: row.owner, project: row.project,
     machineId: row.machineId,
@@ -83,6 +85,7 @@ export async function createApiKey(name, machineId, policy = {}) {
     key: result.key,
     keyVersion: 1,
     allowedConnections: policy.allowedConnections ?? [],
+    blockedProviders: policy.blockedProviders ?? [],
     machineId,
     budget: policy.budget ?? null,
     ...requestLimits(policy),
@@ -96,9 +99,9 @@ export async function createApiKey(name, machineId, policy = {}) {
       `INSERT INTO apiKeys(id, key_ciphertext, key_verifier, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, budget, description, owner, project) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [apiKey.id, encryptKey(db, apiKey.id, 1, apiKey.key), keyVerifier(apiKey.key), apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.hourlyRequestLimit, apiKey.dailyRequestLimit, apiKey.monthlyRequestLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null, apiKey.description, apiKey.owner, apiKey.project]
     );
-    if (policy.allowedConnections !== undefined) {
-      writeKeyConnections(db, apiKey.id, policy.allowedConnections);
-    }
+    const written = writeKeyConnections(db, apiKey.id, apiKey.allowedConnections, null, apiKey.blockedProviders);
+    apiKey.allowedConnections = written.allowedConnections;
+    apiKey.blockedProviders = written.blockedProviders;
   });
   return apiKey;
 }
@@ -109,10 +112,18 @@ export async function updateApiKey(id, data) {
   db.transaction(() => {
     const row = db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]);
     if (!row) return;
-    if (data.allowedConnections !== undefined) {
-      writeKeyConnections(db, id, data.allowedConnections);
+    const current = rowToKey(db, row);
+    if (data.allowedConnections !== undefined || data.blockedProviders !== undefined) {
+      const written = writeKeyConnections(
+        db,
+        id,
+        data.allowedConnections ?? current.allowedConnections,
+        JSON.parse(row.connectionProviders ?? "{}"),
+        data.blockedProviders ?? current.blockedProviders,
+      );
+      data = { ...data, ...written };
     }
-    const merged = { ...rowToKey(db, row), ...data };
+    const merged = { ...current, ...data };
     const cols = keyAccessToColumns(merged.access);
     db.run(
       `UPDATE apiKeys SET name = ?, machineId = ?, isActive = ?, accessRestricted = ?, accessAllow = ?, rpmLimit = ?, hourlyRequestLimit = ?, dailyRequestLimit = ?, monthlyRequestLimit = ?, expiresAt = ?, budget = ?, description = ?, owner = ?, project = ? WHERE id = ?`,

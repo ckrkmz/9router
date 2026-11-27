@@ -120,6 +120,7 @@ async function handleSingleModelImage(body, modelStr, { wantsStream, binaryOutpu
 
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { preferredConnectionId });
+    if (credentials?.blockedProvider) return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {

@@ -1,4 +1,5 @@
-import { MAX_KEY_CONNECTIONS } from "../constants/keyConnections.js";
+import { MAX_KEY_CONNECTIONS, MAX_KEY_BLOCKED_PROVIDERS } from "../constants/keyConnections.js";
+import { resolveProviderId } from "../constants/providers.js";
 
 export function validateKeyConnections(value) {
   if (value === null) return { value: [] };
@@ -9,6 +10,21 @@ export function validateKeyConnections(value) {
     return { error: "allowedConnections must contain unique, nonempty string IDs" };
   }
   return { value };
+}
+
+export function validateBlockedProviders(value) {
+  if (value === null) return { value: [] };
+  if (!Array.isArray(value) || value.length > MAX_KEY_BLOCKED_PROVIDERS) {
+    return { error: `blockedProviders must be an array of at most ${MAX_KEY_BLOCKED_PROVIDERS} provider IDs` };
+  }
+  if (value.some(provider => typeof provider !== "string" || !provider.trim())) {
+    return { error: "blockedProviders must contain nonempty string provider IDs" };
+  }
+  const canonical = value.map(provider => resolveProviderId(provider.trim()));
+  if (new Set(canonical).size !== canonical.length) {
+    return { error: "blockedProviders must contain unique provider IDs" };
+  }
+  return { value: canonical };
 }
 
 export function groupKeyConnections(ids, providers, resolveProviderId) {

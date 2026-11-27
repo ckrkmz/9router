@@ -1,6 +1,7 @@
 import { publicText } from "../../../shared/utils/keyOwnership.js";
 import { getAdapter } from "../driver.js";
-import { validateKeyConnections } from "../../../shared/utils/keyConnections.js";
+import { validateKeyConnections, validateBlockedProviders } from "../../../shared/utils/keyConnections.js";
+import { resolveProviderId } from "../../../shared/constants/providers.js";
 
 export class KeyConnectionError extends Error {}
 
@@ -13,9 +14,12 @@ export function migrateKeyConnections(db) {
 
 // Resolve and store both columns in the key write transaction. Only trusted
 // backups may supply ownership for IDs which have since been deleted.
-export function writeKeyConnections(db, keyId, input, backupProviders = null) {
+export function writeKeyConnections(db, keyId, input, backupProviders = null, blockedInput = []) {
   const checked = validateKeyConnections(input);
   if (checked.error) throw new KeyConnectionError(checked.error);
+  const blocked = validateBlockedProviders(blockedInput);
+  if (blocked.error) throw new KeyConnectionError(blocked.error);
+  const blockedSet = new Set(blocked.value);
   const ids = checked.value;
   const providers = Object.create(null);
   if (ids.length) {
@@ -31,13 +35,20 @@ export function writeKeyConnections(db, keyId, input, backupProviders = null) {
       if (typeof providers[id] !== "string" || !providers[id].trim()) {
         throw new KeyConnectionError("Unknown connection in allowedConnections");
       }
+      if (blockedSet.has(resolveProviderId(providers[id]))) {
+        delete providers[id];
+        continue;
+      }
     }
   }
-  db.run("UPDATE apiKeys SET allowedConnections = ?, connectionProviders = ? WHERE id = ?", [
-    ids.length ? JSON.stringify(ids) : null,
-    ids.length ? JSON.stringify(providers) : null,
+  const keptIds = ids.filter(id => Object.hasOwn(providers, id));
+  db.run("UPDATE apiKeys SET allowedConnections = ?, connectionProviders = ?, blockedProviders = ? WHERE id = ?", [
+    keptIds.length ? JSON.stringify(keptIds) : null,
+    keptIds.length ? JSON.stringify(Object.fromEntries(keptIds.map(id => [id, providers[id]]))) : null,
+    blocked.value.length ? JSON.stringify(blocked.value) : null,
     keyId,
   ]);
+  return { allowedConnections: keptIds, blockedProviders: blocked.value };
 }
 
 // Project metadata only; credentials never enter the result or need decryption.

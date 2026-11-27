@@ -8,20 +8,23 @@ import KeySection from "./KeySection";
 
 export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
   const ids = apiKey.allowedConnections || [];
+  const blockedIds = apiKey.blockedProviders || [];
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // Starts as a one-line summary; the provider list opens downward on demand.
   const [open, setOpen] = useState(false);
-  const selection = draft ?? ids;
+  const selection = draft?.allowedConnections ?? ids;
+  const blocked = draft?.blockedProviders ?? blockedIds;
   const providers = new Set(
     (connections || [])
       .filter((account) => selection.includes(account.id))
       .map((account) => account.provider),
   );
-  const dirty = selection.length !== ids.length || selection.some((id) => !ids.includes(id));
+  const dirty = selection.length !== ids.length || selection.some((id) => !ids.includes(id)) ||
+    blocked.length !== blockedIds.length || blocked.some((id) => !blockedIds.includes(id));
 
-  async function save(next) {
+  async function save(next, nextBlocked) {
     if (saving) return;
     setSaving(true);
     setError("");
@@ -29,7 +32,7 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
       const response = await fetch(`/api/keys/${encodeURIComponent(apiKey.id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ allowedConnections: next }),
+        body: JSON.stringify({ allowedConnections: next, blockedProviders: nextBlocked }),
       });
       if (!response.ok) {
         setError(
@@ -40,7 +43,7 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
         return;
       }
       const { key } = await response.json();
-      onSaved(key.allowedConnections);
+      onSaved({ allowedConnections: key.allowedConnections, blockedProviders: key.blockedProviders });
       setDraft(null);
     } catch {
       setError("Could not save allowed accounts");
@@ -52,7 +55,7 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
   return (
     <KeySection
       title="Allowed accounts"
-      description="For each provider with a selection, only selected accounts can be used; other providers keep all accounts."
+      description="Only selected accounts are used; a provider with every account off is disabled for this key."
       icon="group"
       collapsible
       // Unsaved changes keep the list open so the save bar stays in view.
@@ -63,7 +66,9 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
       }}
       action={
         <Badge size="sm" variant={selection.length ? "primary" : "default"}>
-          {selection.length ? (
+          {blocked.length ? (
+            <span data-i18n-skip>{`${blocked.length} ${translate(blocked.length === 1 ? "disabled provider" : "disabled providers")}`}</span>
+          ) : selection.length ? (
             <span data-i18n-skip>
               {`${selection.length} ${translate(selection.length === 1 ? "account" : "accounts")} · ${providers.size} ${translate(providers.size === 1 ? "provider" : "providers")}`}
             </span>
@@ -76,10 +81,11 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
       <KeyAccountPicker
         connections={connections}
         selected={selection}
+        blockedProviders={blocked}
         onOpen={reload}
         disabled={saving}
-        onChange={(next) => {
-          setDraft(next);
+        onChange={(next, nextBlocked) => {
+          setDraft({ allowedConnections: next, blockedProviders: nextBlocked });
           setError("");
         }}
       />
@@ -90,7 +96,7 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
       )}
       {dirty && (
         <div className="mt-3 flex justify-end gap-2 border-t border-border pt-3">
-          <Button size="sm" loading={saving} disabled={!connections} onClick={() => save(selection)}>
+          <Button size="sm" loading={saving} disabled={!connections} onClick={() => save(selection, blocked)}>
             Save
           </Button>
           <Button

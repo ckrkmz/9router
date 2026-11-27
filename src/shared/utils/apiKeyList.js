@@ -8,7 +8,7 @@ export function filterKeys(keys, { search = "", status = "All", project = "" }, 
   return keys.filter(key => {
     if (project && key.project !== project) return false;
     if (status === "Restricted") {
-      if (!key.access?.restricted && !key.allowedConnections?.length) return false;
+      if (!key.access?.restricted && !key.allowedConnections?.length && !key.blockedProviders?.length) return false;
     } else if (status !== "All" && status !== keyStatus(key, now)) return false;
     return [key.name, key.owner, key.project, key.description].some(value =>
       String(value ?? "").toLocaleLowerCase().includes(query)

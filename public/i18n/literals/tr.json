@@ -1,7 +1,7 @@
 {
   "Space to toggle, Enter to save. Empty selection allows all accounts.": "Seçimi değiştirmek için Boşluk, kaydetmek için Enter tuşuna basın. Seçim boşsa tüm hesaplara izin verilir.",
   "Allowed accounts": "İzin verilen hesaplar",
-  "For each provider with a selection, only selected accounts can be used; other providers keep all accounts.": "Seçim yapılan sağlayıcılarda yalnızca seçilen hesaplar kullanılabilir; diğer sağlayıcıların tüm hesapları kullanılabilir.",
+  "Only selected accounts are used; a provider with every account off is disabled for this key.": "Yalnızca seçili hesaplar kullanılır; tüm hesapları kapalı olan sağlayıcı bu anahtar için devre dışı kalır.",
   "All accounts": "Tüm hesaplar",
   "Deleted account": "Silinmiş hesap",
   "Choose accounts": "Hesap seç",
@@ -500,5 +500,8 @@
   "Tokens in / out": "Token giriş / çıkış",
   "Fallbacks": "Yedeğe geçiş",
   "Name is required": "Ad gerekli",
-  "Running for": "Süren"
+  "Running for": "Süren",
+  "This key cannot use this provider": "Bu anahtar bu sağlayıcıyı kullanamaz",
+  "disabled provider": "devre dışı sağlayıcı",
+  "disabled providers": "devre dışı sağlayıcı"
 }

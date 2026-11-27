@@ -154,7 +154,7 @@ export default function KeyDetail({
         apiKey={apiKey}
         connections={connections}
         reload={reloadConnections}
-        onSaved={(allowedConnections) => onSaved({ allowedConnections })}
+        onSaved={onSaved}
       />
       <KeyAccessControls
         apiKey={apiKey}

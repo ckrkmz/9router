@@ -25,7 +25,7 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    if (body?.allowedConnections !== undefined) {
+    if (body?.allowedConnections !== undefined || body?.blockedProviders !== undefined) {
       const denied = await requireDashboardAdmin(request, { requireCredential: true });
       if (denied) return denied;
     }
@@ -47,11 +47,14 @@ export async function POST(request) {
     const apiKey = await createApiKey(name, machineId, policy.value);
 
     await audit(request, "key.create", { target: apiKey.id });
-    if (body.allowedConnections !== undefined) {
+    if (body.allowedConnections !== undefined || body.blockedProviders !== undefined) {
       await audit(request, "key.connections", {
         target: apiKey.id,
-        fields: ["allowedConnections"],
-        count: policy.value.allowedConnections.length,
+        fields: [
+          ...(body.allowedConnections !== undefined ? ["allowedConnections"] : []),
+          ...(body.blockedProviders !== undefined ? ["blockedProviders"] : []),
+        ],
+        count: apiKey.allowedConnections?.length ?? 0,
       });
     }
     return NextResponse.json({
@@ -60,6 +63,8 @@ export async function POST(request) {
       id: apiKey.id,
       keyVersion: apiKey.keyVersion,
       ...policy.value,
+      allowedConnections: apiKey.allowedConnections,
+      blockedProviders: apiKey.blockedProviders,
       access: apiKey.access,
       machineId: apiKey.machineId,
     }, { status: 201, headers: { "Cache-Control": "no-store" } });

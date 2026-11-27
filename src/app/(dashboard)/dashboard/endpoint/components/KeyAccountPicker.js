@@ -5,21 +5,22 @@ import { Badge, Button, Toggle, Tooltip } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { translate } from "@/i18n/runtime";
 import { getStatusVariant } from "@/shared/utils/connectionStatus";
-import { AI_PROVIDERS } from "@/shared/constants/providers";
+import { AI_PROVIDERS, resolveProviderId } from "@/shared/constants/providers";
 import { accountLabel, toggleAccount } from "@/shared/utils/keyConnections";
 
 function providerName(account) {
   return AI_PROVIDERS[account.provider]?.name || account.providerSpecificData?.nodeName || account.provider;
 }
 
-const lastAccountHint = "At least one account must stay on. Use model access to disable this provider.";
 const capHint = "Account selection limit reached";
 
-function ProviderAccounts({ accounts, selected, onChange, disabled, onOpen }) {
+function ProviderAccounts({ accounts, selected, blockedProviders, onChange, disabled, onOpen }) {
   const id = useId();
   const ids = new Set(accounts.map((account) => account.id));
   const pinned = selected.filter((value) => ids.has(value));
-  const restricted = pinned.length > 0;
+  const providerId = resolveProviderId(accounts[0].provider);
+  const blocked = blockedProviders.has(providerId);
+  const restricted = pinned.length > 0 && !blocked;
   const [open, setOpen] = useState(restricted);
   const first = accounts[0];
   const name = providerName(first);
@@ -44,8 +45,8 @@ function ProviderAccounts({ accounts, selected, onChange, disabled, onOpen }) {
             <strong data-i18n-skip className="block break-words text-sm">
               {name}
             </strong>
-            <Badge size="sm" variant={restricted ? "primary" : "default"}>
-              {restricted ? (
+            <Badge size="sm" variant={blocked ? "default" : restricted ? "primary" : "default"}>
+              {blocked ? "Disabled" : restricted ? (
                 <span data-i18n-skip>{`${pinned.length}/${accounts.length} ${translate(accounts.length === 1 ? "account" : "accounts")}`}</span>
               ) : (
                 "All accounts"
@@ -56,28 +57,38 @@ function ProviderAccounts({ accounts, selected, onChange, disabled, onOpen }) {
             {open ? "expand_less" : "expand_more"}
           </span>
         </button>
-        {restricted && (
+        {(restricted || blocked) && (
           <Button
             type="button"
             size="xs"
             variant="ghost"
             className="text-primary"
             disabled={disabled}
-            onClick={() => onChange(selected.filter((value) => !ids.has(value)))}
+            onClick={() => onChange(selected.filter((value) => !ids.has(value)), [...blockedProviders].filter((value) => value !== providerId))}
           >
             Enable all
           </Button>
         )}
       </div>
       <div id={id} hidden={!open} className="border-t border-border px-3">
-        {!restricted && <p className="pt-2 text-xs text-text-muted">All accounts on: no restriction</p>}
+        {blocked ? (
+          <p className="pt-2 text-xs text-text-muted">This key cannot use this provider</p>
+        ) : !restricted ? <p className="pt-2 text-xs text-text-muted">All accounts on: no restriction</p> : null}
         <ul className="divide-y divide-border">
           {accounts.map((account) => {
             const label = accountLabel(account);
-            const checked = !restricted || pinned.includes(account.id);
-            const next = toggleAccount(selected, accounts, account.id, !checked);
-            const last = checked && (restricted ? pinned.length : accounts.length) === 1;
-            const hint = last ? lastAccountHint : next === selected ? capHint : null;
+            const checked = !blocked && (!restricted || pinned.includes(account.id));
+            const next = blocked && !checked
+              ? [...selected.filter((value) => !ids.has(value)), account.id]
+              : checked && (restricted ? pinned.length : accounts.length) === 1
+                ? selected.filter((value) => !ids.has(value))
+                : toggleAccount(selected, accounts, account.id, !checked);
+            const nextBlocked = blocked && !checked
+              ? [...blockedProviders].filter((value) => value !== providerId)
+              : !checked || next.some((value) => ids.has(value))
+                ? [...blockedProviders].filter((value) => value !== providerId)
+                : [...new Set([...blockedProviders, providerId])];
+            const hint = next === selected && !blocked ? capHint : null;
             const warning =
               account.isActive === false
                 ? "Inactive"
@@ -90,7 +101,7 @@ function ProviderAccounts({ accounts, selected, onChange, disabled, onOpen }) {
                 aria-label={label}
                 checked={checked}
                 disabled={disabled || Boolean(hint)}
-                onChange={() => onChange(next)}
+                onChange={() => onChange(next, nextBlocked)}
               />
             );
             return (
@@ -123,11 +134,12 @@ function ProviderAccounts({ accounts, selected, onChange, disabled, onOpen }) {
   );
 }
 
-export default function KeyAccountPicker({ connections, selected, onChange, disabled = false, onOpen }) {
+export default function KeyAccountPicker({ connections, selected, blockedProviders = [], onChange, disabled = false, onOpen }) {
   if (connections === null) return <p role="status">Loading accounts</p>;
   if (!Array.isArray(connections)) return <p role="alert">Could not load accounts</p>;
 
   const groups = new Map();
+  const blocked = new Set(blockedProviders.map(resolveProviderId));
   const available = new Set();
   for (const account of connections) {
     available.add(account.id);
@@ -148,6 +160,7 @@ export default function KeyAccountPicker({ connections, selected, onChange, disa
           accounts={accounts}
           onOpen={onOpen}
           selected={selected}
+          blockedProviders={blocked}
           onChange={onChange}
           disabled={disabled}
         />
@@ -165,7 +178,7 @@ export default function KeyAccountPicker({ connections, selected, onChange, disa
                 icon="close"
                 aria-label={translate("Remove") + ": " + id}
                 disabled={disabled}
-                onClick={() => onChange(selected.filter((value) => value !== id))}
+                onClick={() => onChange(selected.filter((value) => value !== id), blockedProviders)}
               />
             </div>
           ))}

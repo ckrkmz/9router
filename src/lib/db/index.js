@@ -112,6 +112,7 @@ export async function exportDb() {
       access: keyAccessFromColumns(row.accessRestricted, row.accessAllow),
       allowedConnections: JSON.parse(row.allowedConnections ?? "[]"),
       connectionProviders: JSON.parse(row.connectionProviders ?? "{}"),
+      blockedProviders: JSON.parse(row.blockedProviders ?? "[]"),
     })),
     combos: db.all(`SELECT * FROM combos`).map((r) => ({ id: r.id, name: r.name, kind: r.kind, models: parseJson(r.models, []), createdAt: r.createdAt, updatedAt: r.updatedAt })),
     modelAliases: {},
@@ -196,8 +197,8 @@ export async function importDb(payload) {
         `INSERT OR REPLACE INTO apiKeys(id, key_ciphertext, key_verifier, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, description, owner, project) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [k.id, encryptKey(db, k.id, 1, k.key), keyVerifier(k.key), k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, policy.value.rpmLimit ?? null, policy.value.hourlyRequestLimit ?? null, policy.value.dailyRequestLimit ?? null, policy.value.monthlyRequestLimit ?? null, policy.value.expiresAt ?? null, policy.value.description ?? null, policy.value.owner ?? null, policy.value.project ?? null]
       );
-      if (k.allowedConnections !== undefined) {
-        writeKeyConnections(db, k.id, k.allowedConnections, k.connectionProviders);
+      if (k.allowedConnections !== undefined || k.blockedProviders !== undefined) {
+        writeKeyConnections(db, k.id, k.allowedConnections ?? [], k.connectionProviders, k.blockedProviders ?? []);
       }
       if (k.requestCounters !== undefined) {
         for (const w of REQUEST_WINDOWS) {

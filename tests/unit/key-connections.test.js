@@ -38,11 +38,14 @@ afterAll(() => {
 });
 
 const add = (provider, name) => repo.createProviderConnection({ provider, authType: "apikey", name });
-function change(id, allowedConnections, cookie) {
+function change(id, allowedConnections, cookie, blockedProviders) {
   const request = new NextRequest("http://localhost/api/keys/" + id, {
     method: "PUT",
     headers: cookie ? { cookie: "auth_token=" + cookie } : {},
-    body: JSON.stringify({ allowedConnections }),
+    body: JSON.stringify({
+      ...(allowedConnections !== undefined ? { allowedConnections } : {}),
+      ...(blockedProviders !== undefined ? { blockedProviders } : {}),
+    }),
   });
   return update(request, { params: Promise.resolve({ id }) });
 }
@@ -54,6 +57,44 @@ describe("connection policy", () => {
     for (const value of ["id", [4], [""], ["  "], ["a", "a"], Array.from({ length: 201 }, (_, i) => String(i))]) {
       expect(validateKeyPolicy({ allowedConnections: value }).error).toBeTruthy();
     }
+    expect(validateKeyPolicy({ blockedProviders: null }).value.blockedProviders).toEqual([]);
+    expect(validateKeyPolicy({ blockedProviders: ["openai"] }).value.blockedProviders).toEqual(["openai"]);
+    for (const value of ["openai", [""], ["openai", "openai"], [4]]) {
+      expect(validateKeyPolicy({ blockedProviders: value }).error).toBeTruthy();
+    }
+  });
+
+  it("blocks a provider without selecting or touching its accounts", async () => {
+    const account = await add("blocked-provider", "blocked");
+    const key = await repo.createApiKey("blocked", "test", {
+      allowedConnections: [account.id], blockedProviders: ["blocked-provider"],
+    });
+    expect(key.allowedConnections).toEqual([]);
+    expect(key.blockedProviders).toEqual(["blocked-provider"]);
+    expect(await withKey(key, () => select("blocked-provider"))).toMatchObject({
+      blockedProvider: true,
+      lastError: "Provider blocked-provider is disabled for this API key",
+    });
+  });
+
+  it("skips a blocked combo member and tries the next provider", async () => {
+    const { handleComboChat } = await import("open-sse/services/combo.js");
+    const seen = [];
+    const response = await handleComboChat({
+      models: ["openai/blocked", "xai/available"],
+      body: { messages: [] },
+      handleSingleModel: async (_body, model) => {
+        seen.push(model);
+        return model.startsWith("openai/")
+          ? Response.json({ error: { message: "Provider openai is disabled for this API key" } }, { status: 403 })
+          : Response.json({ ok: true });
+      },
+      log: { warn() {}, info() {}, error() {} },
+      comboName: "blocked-fixture",
+      comboStrategy: "fallback",
+    });
+    expect(seen).toEqual(["openai/blocked", "xai/available"]);
+    expect(response.status).toBe(200);
   });
 
   it("requires credentialed admin, rejects unknown IDs atomically, audits only count and omits pins from summary", async () => {
@@ -115,6 +156,15 @@ describe("connection policy", () => {
     for (const key of [alpha, beta]) {
       for (const value of [key.id, key.name, key.key]) expect(JSON.stringify(body)).not.toContain(value);
     }
+  });
+
+  it("writes blockedProviders through the admin key route and drops its pins", async () => {
+    const account = await add("route-blocked", "route");
+    const key = await repo.createApiKey("route-blocked", "test", { allowedConnections: [account.id] });
+    expect((await change(key.id, undefined, admin, ["route-blocked"])).status).toBe(200);
+    expect(await repo.getApiKeyById(key.id)).toMatchObject({ allowedConnections: [], blockedProviders: ["route-blocked"] });
+    const entries = await repo.listAuditEntries({ action: "key.connections", page: 1, pageSize: 20 });
+    expect(entries.some((entry) => JSON.parse(entry.detail).fields.includes("blockedProviders"))).toBe(true);
   });
 
   it.each(["round-robin", "least-connections", "weighted"])("%s stays in scope across concurrent requests and account retries", async strategy => {

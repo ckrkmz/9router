@@ -10,6 +10,7 @@ const statuses = ["All", ...Object.keys(variants), "Restricted"];
 function ListItem({ apiKey, selected, onSelect, windows, now }) {
   const status = keyStatus(apiKey, now);
   const count = apiKey.allowedConnections?.length || 0;
+  const disabled = apiKey.blockedProviders?.length || 0;
   const fullest = Object.values(windows || {})
     .filter((w) => w.limit > 0)
     .sort((a, b) => b.used / b.limit - a.used / a.limit)[0];
@@ -48,6 +49,7 @@ function ListItem({ apiKey, selected, onSelect, windows, now }) {
           ) : (
             <span>All</span>
           )}
+          {disabled > 0 && <span> · {disabled} {translate(disabled === 1 ? "disabled provider" : "disabled providers")}</span>}
         </span>
         <span>
           <span>Model access</span>: <span>{apiKey.access?.restricted ? "Restricted" : "Open"}</span>

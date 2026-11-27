@@ -16,6 +16,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
   const [error, setError] = useState("");
   const [restricted, setRestricted] = useState(false);
   const [allowedConnections, setAllowedConnections] = useState([]);
+  const [blockedProviders, setBlockedProviders] = useState([]);
   const [allow, setAllow] = useState([]);
   const [picker, setPicker] = useState(false);
   const [aliases, setAliases] = useState({});
@@ -69,8 +70,8 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
           return;
         }
       }
-      const res = await createKeyRequest(payload, allowedConnections);
-      if (allowedConnections.length && (res.status === 401 || res.status === 403)) {
+      const res = await createKeyRequest(payload, allowedConnections, blockedProviders);
+      if ((allowedConnections.length || blockedProviders.length) && (res.status === 401 || res.status === 403)) {
         setError("Sign in as administrator to change allowed accounts");
         return;
       }
@@ -148,13 +149,16 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
           <fieldset disabled={busy} className="space-y-2">
             <legend className="text-sm font-medium text-text-main">Allowed accounts</legend>
             <p className="text-xs text-text-muted">
-              For each provider with a selection, only selected accounts can be used; other providers
-              keep all accounts.
+              Only selected accounts are used; a provider with every account off is disabled for this key.
             </p>
             <KeyAccountPicker
               connections={connections}
               selected={allowedConnections}
-              onChange={setAllowedConnections}
+              blockedProviders={blockedProviders}
+              onChange={(next, nextBlocked) => {
+                setAllowedConnections(next);
+                setBlockedProviders(nextBlocked);
+              }}
               disabled={busy}
             />
           </fieldset>

@@ -172,11 +172,13 @@ async function handleSingleProviderSearch(body, providerInput, request, apiKey, 
     // providerId once we fall back, and error locks must be attributed to it.
     let credentialProviderId = providerId;
     let credentials = await getProviderCredentials(providerId, excludeConnectionIds, searchLockKey);
+    if (credentials?.blockedProvider) return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
 
     // Fall back to the related chat provider's credentials when this search
     // provider has none of its own (one key, chat + search).
     if (!credentials && fallbackProviderId) {
       credentials = await getProviderCredentials(fallbackProviderId, excludeConnectionIds, searchLockKey);
+      if (credentials?.blockedProvider) return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
       if (credentials) {
         credentialProviderId = fallbackProviderId;
         log.info("AUTH", `\x1b[32m${providerId} reusing ${fallbackProviderId} credentials\x1b[0m`);

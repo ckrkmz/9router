@@ -24,6 +24,7 @@ export async function readRequestKey(request) {
       record?.connectionProviders,
       resolveProviderId,
     );
+    trace.blockedProviders = new Set((record?.blockedProviders ?? []).map(resolveProviderId));
     verifiedKeys.set(trace, record);
   }
   return record;

@@ -55,19 +55,29 @@ export async function getKeyAccessContext(request, settings) {
     // Use the same policy that authenticated this request when available.
     if (!(settings ?? await getSettings()).requireApiKey) return null;
     // A required key may have been rotated since proxy admission.
-    return { keyId: null, keyName: "unknown", allow: [], _sets: null };
+    return { keyId: null, keyName: "unknown", restricted: true, allow: [], blockedProviders: new Set(), _sets: null };
   }
   return keyAccessForRecord(record);
 }
 
 export function keyAccessForRecord(record) {
-  if (!record.access?.restricted) return null;
+  const blockedProviders = new Set((record.blockedProviders || []).map(resolveProviderId));
+  if (!record.access?.restricted && !blockedProviders.size) return null;
   return {
     keyId: record.id,
     keyName: record.name || record.id,
+    restricted: Boolean(record.access?.restricted),
     allow: record.access.allow || [],
+    blockedProviders,
     _sets: null,
   };
+}
+
+function blockedProviderResponse(ctx, provider) {
+  const providerId = resolveProviderId(provider);
+  return ctx?.blockedProviders?.has(providerId)
+    ? errorResponse(HTTP_STATUS.FORBIDDEN, `Provider ${providerId} is disabled for this API key`)
+    : null;
 }
 
 // Resolve the allow list once per request: combo names, resolved model ids,
@@ -95,6 +105,8 @@ async function getAllowSets(ctx) {
 async function isModelStringAllowed(ctx, requested) {
   const sets = await getAllowSets(ctx);
   const info = await getModelInfo(requested);
+  const blocked = blockedProviderResponse(ctx, info?.provider);
+  if (blocked) return false;
   // provider null ⇔ an existing combo with no members (routes nowhere).
   if (!info?.provider) return sets.combos.has(lower(requested));
   return sets.models.has(canonicalModel(info.provider, info.model));
@@ -113,6 +125,10 @@ export function keyAccessDeniedResponse(ctx, requested) {
 export async function enforceKeyAccess(ctx, requested) {
   if (!ctx) return null;
   if (typeof requested !== "string" || !requested) return keyAccessDeniedResponse(ctx, String(requested ?? ""));
+  const info = await getModelInfo(requested);
+  const blocked = blockedProviderResponse(ctx, info?.provider);
+  if (blocked) return blocked;
+  if (!ctx.restricted) return null;
   const sets = await getAllowSets(ctx);
   const comboModels = await getComboModels(requested);
   const allowed = comboModels
@@ -129,6 +145,9 @@ export async function enforceKeyAccess(ctx, requested) {
  */
 export async function enforceKeyAccessResolved(ctx, requested, provider, model) {
   if (!ctx) return null;
+  const blocked = blockedProviderResponse(ctx, provider);
+  if (blocked) return blocked;
+  if (!ctx.restricted) return null;
   const label = requested || (provider ? `${provider}/${model ?? ""}` : "");
   if (!provider || !model) return keyAccessDeniedResponse(ctx, label);
   const sets = await getAllowSets(ctx);
@@ -142,6 +161,9 @@ export async function enforceKeyAccessResolved(ctx, requested, provider, model) 
 export async function enforceKeyAccessProvider(ctx, requested, comboModels) {
   if (!ctx) return null;
   if (typeof requested !== "string" || !requested) return keyAccessDeniedResponse(ctx, String(requested ?? ""));
+  const blocked = blockedProviderResponse(ctx, requested);
+  if (blocked) return blocked;
+  if (!ctx.restricted) return null;
   const sets = await getAllowSets(ctx);
   const allowed = comboModels
     ? sets.combos.has(lower(requested))
@@ -169,6 +191,18 @@ export async function filterAdapterModels(ctx, augmented, original) {
 /** /v1/models: a restricted key sees only the combos and models it may call. */
 export async function filterModelsListForKey(ctx, list) {
   if (!ctx || !Array.isArray(list)) return list;
+  if (!ctx.restricted) {
+    const out = [];
+    for (const entry of list) {
+      if (!entry?.id || entry.owned_by === KEY_ACCESS_COMBO_OWNER) {
+        out.push(entry);
+        continue;
+      }
+      const info = await getModelInfo(entry.id);
+      if (!info?.provider || !ctx.blockedProviders?.has(resolveProviderId(info.provider))) out.push(entry);
+    }
+    return out;
+  }
   const sets = await getAllowSets(ctx);
   const out = [];
   for (const entry of list) {
@@ -179,6 +213,7 @@ export async function filterModelsListForKey(ctx, list) {
     }
     const info = await getModelInfo(entry.id);
     if (!info?.provider) continue;
+    if (ctx.blockedProviders?.has(resolveProviderId(info.provider))) continue;
     if (KEY_ACCESS_PROVIDER_AS_MODEL_KINDS.includes(entry.kind)) {
       if (sets.providers.has(lower(info.provider))) out.push(entry);
       continue;
