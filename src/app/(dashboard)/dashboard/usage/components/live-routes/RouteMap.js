@@ -69,9 +69,16 @@ function NodeMeta({ node, kind, reveal, now, color }) {
       : "";
     return (
       <>
-        <span className="block truncate text-[12.5px] text-text-main">{node.label}{node.version ? ` ${node.version}` : ""}</span>
-        <span className="block truncate font-mono text-[10px] text-text-muted" data-i18n-skip>
-          {[node.ip, `${node.sessions} ${translate(node.sessions === 1 ? "session" : "sessions")}`].filter(Boolean).join(" · ")}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[12.5px] text-text-main">{node.label}{node.version ? ` ${node.version}` : ""}</span>
+          {node.keyName && (
+            <span className="shrink-0 truncate rounded-[4px] bg-brand-500/15 px-1 py-px text-[10px] font-medium text-brand-300" title="API key" data-i18n-skip>
+              {node.keyName}
+            </span>
+          )}
+        </span>
+        <span className="block truncate font-mono text-[10px] text-text-muted" data-i18n-skip title={[node.platform, node.ip].filter(Boolean).join(" · ")}>
+          {[node.platform, node.ip, `${node.sessions} ${translate(node.sessions === 1 ? "session" : "sessions")}`].filter(Boolean).join(" · ")}
           {idle}
         </span>
       </>

@@ -20,8 +20,18 @@ export function sessionKeyOf(record) {
   return record.sessionId || `${clientKeyOf(record)}:no-session`;
 }
 
+// One client = one tool build, on one machine, used through one API key. The IP
+// alone is not enough: everyone behind the same proxy, NAT or terminal server
+// arrives from a single address, so the key (per person) and the OS label from
+// the User-Agent keep those apart.
 export function clientKeyOf(record) {
-  return `${record.client?.name || "Unknown client"}|${record.client?.version || ""}|${usableIp(record.ip) || ""}`;
+  return [
+    record.client?.name || "Unknown client",
+    record.client?.version || "",
+    usableIp(record.ip) || "",
+    record.keyId || "",
+    record.client?.platform || "",
+  ].join("|");
 }
 
 export function windowRecords(records = [], window = "30s", timestamp = Date.now()) {
@@ -165,7 +175,7 @@ export function summarizeLiveRoutes(records = [], { window = "30s", now = Date.n
     if (comboName) comboNames.add(comboName);
     add(accounts, accountKey, { id: accountKey, label: record.connectionId ? record.accountLabel || record.connectionId : "Unassigned", provider: record.connectionId ? record.provider || "unknown" : UNASSIGNED, providerName: record.connectionId ? record.providerName || record.provider || "unknown" : "Not routed", status: record.status });
     add(models, modelKey, { id: modelKey, label: modelKey, status: record.status });
-    add(clients, clientKey, { id: clientKey, label: record.client?.name || "Unknown client", version: record.client?.version || null, ip: usableIp(record.ip), status: record.status, lastSeen: record.startedAt });
+    add(clients, clientKey, { id: clientKey, label: record.client?.name || "Unknown client", version: record.client?.version || null, ip: usableIp(record.ip), keyName: record.keyName || null, platform: record.client?.platform || null, status: record.status, lastSeen: record.startedAt });
     if (record.sessionId) (clientSessions.get(clientKey) || clientSessions.set(clientKey, new Set()).get(clientKey)).add(record.sessionId);
     add(sessions, sessionKey, { id: sessionKey, label: record.sessionId || `No session · ${record.client?.name || "Unknown client"}`, status: record.status, lastSeen: record.startedAt });
     if (record.status === "ok") successful += 1;

@@ -21,13 +21,13 @@ describe("live route metadata", () => {
   beforeEach(() => resetLiveRoutes());
 
   it("detects CLI, SDK and shell clients with versions", () => {
-    expect(detectClientDetails({ "user-agent": "codex_cli_rs/0.169.0" })).toEqual({ name: "Codex", version: "0.169.0" });
-    expect(detectClientDetails({ "user-agent": "Claude Code/2.1.3" })).toEqual({ name: "Claude Code", version: "2.1.3" });
-    expect(detectClientDetails({ "user-agent": "curl/8.5.0" })).toEqual({ name: "curl", version: "8.5.0" });
-    expect(detectClientDetails({ "user-agent": "python-requests/2.32.3" })).toEqual({ name: "python-requests", version: "2.32.3" });
-    expect(detectClientDetails({ "user-agent": "OpenAI/Python 1.99.0" })).toEqual({ name: "OpenAI SDK", version: "1.99.0" });
-    expect(detectClientDetails({ "user-agent": "openai-node/4.2.0" })).toEqual({ name: "OpenAI SDK", version: "4.2.0" });
-    expect(detectClientDetails({ "user-agent": "mystery-client" })).toEqual({ name: "mystery-client", version: null });
+    expect(detectClientDetails({ "user-agent": "codex_cli_rs/0.169.0" })).toMatchObject({ name: "Codex", version: "0.169.0" });
+    expect(detectClientDetails({ "user-agent": "Claude Code/2.1.3" })).toMatchObject({ name: "Claude Code", version: "2.1.3" });
+    expect(detectClientDetails({ "user-agent": "curl/8.5.0" })).toMatchObject({ name: "curl", version: "8.5.0" });
+    expect(detectClientDetails({ "user-agent": "python-requests/2.32.3" })).toMatchObject({ name: "python-requests", version: "2.32.3" });
+    expect(detectClientDetails({ "user-agent": "OpenAI/Python 1.99.0" })).toMatchObject({ name: "OpenAI SDK", version: "1.99.0" });
+    expect(detectClientDetails({ "user-agent": "openai-node/4.2.0" })).toMatchObject({ name: "OpenAI SDK", version: "4.2.0" });
+    expect(detectClientDetails({ "user-agent": "mystery-client" })).toMatchObject({ name: "mystery-client", version: null });
   });
 
   it("uses header precedence and rejects oversized session ids", () => {

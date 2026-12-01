@@ -59,8 +59,28 @@ function versionFrom(ua, patterns) {
 
 // Human-readable client identity for observability. Keep this independent from
 // passthrough detection: unknown clients still get a useful label.
+/**
+ * Short OS label from a User-Agent's first "( … )" group, e.g.
+ *   "codex_cli_rs/0.171.0 (Windows 10.0.26100; x86_64) WindowsTerminal" -> "Windows 10.0.26100 x86_64"
+ *   "codex_cli_rs/0.171.0 (Mac OS 15.3.1; arm64) iTerm.app/3.5"         -> "Mac OS 15.3.1 arm64"
+ * Only letters, digits, dots, dashes and underscores survive, capped at 40
+ * characters, so nothing a client puts in its User-Agent can be smuggled into
+ * the dashboard beyond a plain label.
+ */
+export function platformFrom(ua) {
+  const group = /\(([^()]{1,120})\)/.exec(String(ua || ""));
+  if (!group) return null;
+  const parts = group[1].split(";").map((p) => p.trim()).filter(Boolean).slice(0, 2);
+  const label = parts.join(" ").replace(/[^A-Za-z0-9._ -]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40).trim();
+  return /[A-Za-z]/.test(label) ? label : null;
+}
+
 export function detectClientDetails(headers = {}, body = {}) {
   const ua = String(headers["user-agent"] || headers["User-Agent"] || "").trim();
+  return { ...detectClient(ua, body), platform: platformFrom(ua) };
+}
+
+function detectClient(ua, body) {
   const lower = ua.toLowerCase();
   if (lower.includes("claude-code") || lower.includes("claude-cli") || lower.includes("claude code")) {
     return { name: "Claude Code", version: versionFrom(ua, [/claude(?:[- ]code|[- ]cli)[/ ]v?([\d.]+)/i]) };

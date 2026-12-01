@@ -42,6 +42,7 @@ export default function RouteTooltip({ record, x = 0, y = 0, reveal = false, now
 
   if (!record || typeof document === "undefined") return null;
   const client = [record.client?.name, record.client?.version].filter(Boolean).join(" ") || "Unknown client";
+  const machine = [record.client?.platform, record.ip && record.ip !== "unknown" ? record.ip : null].filter(Boolean).join(" · ");
   const account = record.connectionId ? maskEmail(record.accountLabel || record.connectionId, reveal) : "Unassigned";
 
   const model = record.model || record.requestedModel;
@@ -63,6 +64,7 @@ export default function RouteTooltip({ record, x = 0, y = 0, reveal = false, now
       <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-text-muted">
         <Row label="Account" value={account} />
         <Row label="Client" value={client} />
+        {machine && <Row label="Machine" value={machine} />}
         <Row label="Session" value={record.sessionId || "—"} />
         <Row label="API key" value={record.keyName || "—"} />
         <Row label={record.status === "running" ? "Running for" : "Latency"} value={record.status === "running" ? (now ? ms(now - record.startedAt) : "…") : ms(record.latencyMs)} />

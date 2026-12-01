@@ -14,6 +14,7 @@ function cleanClient(client) {
   return {
     name: client?.name || "Unknown client",
     version: client?.version || null,
+    platform: client?.platform || null,
   };
 }
 
