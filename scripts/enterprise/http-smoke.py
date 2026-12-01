@@ -107,7 +107,10 @@ def smoke():
             rows = json.loads(b)["keys"]
             assert hd.get("Cache-Control") == "no-store" and key["key"].encode() not in b
             assert any(r["id"] == key["id"] for r in rows)
-            assert all(set(r) == {"id", "name", "createdAt", "expiresAt", "isActive"} for r in rows)
+            # Secret-free summary (viewer-visible): ownership fields are public text,
+            # the free-form description and any key material never appear.
+            assert all(set(r) == {"id", "name", "owner", "project", "createdAt", "expiresAt", "isActive"} for r in rows)
+            assert all("description" not in r and "key" not in r for r in rows)
             auth = {"Authorization": "Bearer " + key["key"]}
             payload = {"model": "fixture/fixture", "stream": True, "messages": [{"role": "user", "content": "test"}]}
             # Avoid crossing the fixed-minute boundary between the two calls.
