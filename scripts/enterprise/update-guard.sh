@@ -7,8 +7,8 @@ This container runs the 9router enterprise build (0.5.123-enterprise.1).
 The Community Scripts update would replace it with the upstream package,
 which cannot read the encrypted database. Update has been blocked.
 
-Upgrade with an enterprise package instead; see docs/production-upgrade-plan.md
-in the enterprise repository. The original updater is kept at
+Upgrade with an enterprise package instead; follow the internal production
+upgrade runbook (kept outside the public repository). The original updater is kept at
 /usr/bin/update.community-scripts; run it only after migrating back to upstream.
 MSG
 exit 1

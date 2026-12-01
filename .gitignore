@@ -107,4 +107,6 @@ debug.log
 !docs/architecture/
 !docs/PROJECT_STATUS.md
 !docs/enterprise-operations.md
-!docs/production-upgrade-plan.md
+# Production runbook / deployment log holds internal infrastructure details
+# (hosts, paths). Kept locally only — never publish it.
+docs/production-upgrade-plan.md
