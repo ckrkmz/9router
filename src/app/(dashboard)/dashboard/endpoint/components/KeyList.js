@@ -20,10 +20,10 @@ function ListItem({ apiKey, selected, onSelect, windows, now }) {
       type="button"
       aria-pressed={selected}
       onClick={(event) => onSelect(apiKey.id, event.currentTarget)}
-      className={`block w-full min-w-0 rounded-xl border p-3.5 text-start transition-colors focus-visible:outline-primary ${
+      className={`block w-full min-w-0 rounded-[10px] border p-3.5 text-start transition-colors focus-visible:outline-primary ${
         selected
-          ? "border-primary bg-primary/5"
-          : "border-border bg-surface hover:border-primary/50 hover:bg-surface-2"
+          ? "border-brand-500 bg-brand-500/10"
+          : "border-border bg-surface hover:border-brand-500/50 hover:bg-surface-2"
       }`}
     >
       <span className="flex items-start justify-between gap-2">
@@ -103,7 +103,7 @@ export default function KeyList({ keys, filtered, filters, onFilter, activeId, o
             now={now}
           />
         ))}
-        {!filtered.length && <p className="p-4 text-center text-sm text-text-muted">No matching keys</p>}
+        {!filtered.length && <p className="p-4 text-center text-[13px] text-text-muted">No matching keys</p>}
       </div>
     </div>
   );

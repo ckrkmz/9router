@@ -53,17 +53,17 @@ export default function ViewerPage({ page }) {
       {data.keys && (
         <>
           <ProjectFilter keys={data.keys} value={project} onChange={setProject} />
-          {!data.keys.length && <p className="text-sm text-text-muted">No API keys yet</p>}
-          <ul className="divide-y divide-border/50">
+          {!data.keys.length && <p className="text-[13px] text-text-muted">No API keys yet</p>}
+          <ul>
             {data.keys
               .filter((key) => !project || key.project === project)
               .map((key) => (
                 <li
                   key={key.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3 text-[13px] last:border-0 hover:bg-surface-2/50"
                 >
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <strong className="break-all" data-i18n-skip>
+                    <strong className="break-all font-medium" data-i18n-skip>
                       {key.name}
                     </strong>
                     <ProjectBadge project={key.project} />
@@ -80,10 +80,10 @@ export default function ViewerPage({ page }) {
         </>
       )}
       {data.providers && (
-        <ul className="divide-y divide-border/50">
+        <ul>
           {data.providers.map((provider) => (
-            <li key={provider.provider} className="flex items-center justify-between gap-3 py-3 text-sm">
-              <strong data-i18n-skip>{provider.provider}</strong>
+            <li key={provider.provider} className="flex items-center justify-between gap-3 border-b border-border py-3 text-[13px] last:border-0 hover:bg-surface-2/50">
+              <strong className="font-medium" data-i18n-skip>{provider.provider}</strong>
               <Badge size="sm" variant={provider.active ? "success" : "default"}>
                 {provider.active}/{provider.total} <span>Active</span>
               </Badge>
@@ -96,10 +96,10 @@ export default function ViewerPage({ page }) {
           {data.combos.map((combo) => (
             <li
               key={combo.id}
-              className="flex flex-wrap items-baseline justify-between gap-2 py-3 text-sm"
+              className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border py-3 text-[13px] last:border-0 hover:bg-surface-2/50"
               data-i18n-skip
             >
-              <strong>{combo.name}</strong>
+              <strong className="font-medium">{combo.name}</strong>
               <span className="break-all text-text-muted">{combo.models.join(", ")}</span>
             </li>
           ))}
@@ -107,12 +107,12 @@ export default function ViewerPage({ page }) {
       )}
       {data.totalRequests != null && (
         <>
-          <p className="mb-2 text-sm text-text-muted">Last 7 days</p>
-          <dl className="divide-y divide-border/50">
+          <p className="mb-2 text-[13px] text-text-muted">Last 7 days</p>
+          <dl>
             {Object.entries(totals).map(([key, label]) => (
-              <div key={key} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+              <div key={key} className="flex items-baseline justify-between gap-3 border-b border-border py-2 text-[13px] last:border-0">
                 <dt className="text-text-muted">{label}</dt>
-                <dd className="font-semibold tabular-nums">{data[key]}</dd>
+                <dd className="metric-value font-medium">{data[key]}</dd>
               </div>
             ))}
           </dl>

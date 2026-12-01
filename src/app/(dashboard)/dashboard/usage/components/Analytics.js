@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
 import { parseUsageRange } from "@/lib/usage/range.js";
 
 import { Badge, Button, Card, Input, SegmentedControl, Select } from "@/shared/components";
-import { REQUEST_COLOR } from "./UsageChart";
+import { ColumnChart, HeatGrid, ChartEmpty, ShareBar } from "@/shared/components/charts";
 
 const PERIODS = [
   { value: "1h", label: "1h" },
@@ -32,10 +31,10 @@ const totals = {
   estimatedCost: "Estimated cost",
 };
 const totalColors = {
-  inputTokens: "text-primary",
+  inputTokens: "text-brand-500",
   outputTokens: "text-success",
-  cachedTokens: "text-info",
-  estimatedCost: "text-warning",
+  cachedTokens: "text-indigo-300",
+  estimatedCost: "text-brand-500",
   failed: "text-danger",
 };
 const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -65,7 +64,7 @@ function RangeControls({ query, setQuery }) {
   return (
     <div className="flex min-w-0 max-w-full flex-wrap items-end gap-3">
       <fieldset className="min-w-0 max-w-full">
-        <legend className="mb-1.5 text-sm font-medium">
+        <legend className="mb-1.5 text-[13px] font-medium">
           <span>Period</span>
           <span className="sr-only">: {PERIODS.find((option) => option.value === period).label}</span>
         </legend>
@@ -124,6 +123,7 @@ function Breakdown({ title, rows, locale }) {
     errorRate: "Error rate",
   };
   const label = (row) => row.name ?? (row.id || translate("Unknown"));
+  const maxRequests = Math.max(1, ...rows.map((r) => r.requests || 0));
   const visible = rows
     .filter((r) =>
       [label(r), r.id, r.project].some((v) =>
@@ -146,9 +146,9 @@ function Breakdown({ title, rows, locale }) {
         onChange={(e) => setFilter(e.target.value)}
       />
       <div className="overflow-x-auto" role="region" aria-labelledby={id} tabIndex={0}>
-        <table className="w-full min-w-max text-left text-sm tabular-nums">
+        <table className="w-full min-w-max text-left text-[13px] tabular-nums">
           <caption className="sr-only">{title}</caption>
-          <thead className="border-b border-border bg-bg text-text-muted">
+            <thead className="border-b border-border bg-bg-alt text-[12px] font-medium text-text-subtle">
             <tr>
               {Object.entries(cols).map(([key, text]) => (
                 <th
@@ -193,16 +193,27 @@ function Breakdown({ title, rows, locale }) {
                     </small>
                   )}
                 </th>
-                {[
-                  fmt(r.requests, locale),
-                  fmt(r.tokens, locale),
-                  money(r.cost, locale),
-                  fmt(r.errorRate * 100, locale) + "%",
-                ].map((v, j) => (
-                  <td key={j} className="pr-3">
-                    {v}
-                  </td>
-                ))}
+                <td className="py-2 pr-3">
+                  <span className="flex items-center gap-2.5">
+                    <span className="metric-value min-w-[3.5ch]">{fmt(r.requests, locale)}</span>
+                    <ShareBar value={r.requests} max={maxRequests} className="hidden w-16 sm:block" />
+                  </span>
+                </td>
+                <td className="metric-value pr-3 text-text-muted">{fmt(r.tokens, locale)}</td>
+                <td className="metric-value pr-3">{money(r.cost, locale)}</td>
+                <td className="pr-3">
+                  <span
+                    className={`rounded-[5px] px-1.5 py-0.5 font-mono text-[11.5px] ${
+                      r.errorRate >= 0.05
+                        ? "bg-rose-500/15 text-rose-300"
+                        : r.errorRate >= 0.01
+                          ? "bg-amber-500/15 text-amber-300"
+                          : "bg-emerald-500/12 text-emerald-300"
+                    }`}
+                  >
+                    {fmt(r.errorRate * 100, locale)}%
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -245,42 +256,36 @@ function Activity({ data, locale }) {
         }
       >
         {series.length ? (
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={series}>
-              <CartesianGrid vertical={false} strokeOpacity={0.18} />
-              <XAxis
-                dataKey="time"
-                type="number"
-                scale="utc"
-                domain={["dataMin", "dataMax"]}
-                tickFormatter={(v) => dateFormat.format(new Date(v))}
-                minTickGap={24}
-              />
-              <YAxis width={60} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "var(--color-bg)",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: "8px",
-                  fontSize: "12px",
-                }}
-                labelFormatter={(v) => dateFormat.format(new Date(v))}
-              />
-              <Bar
-                dataKey={metric}
-                name={translate(metrics[metric])}
-                fill={REQUEST_COLOR}
-                isAnimationActive={false}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          <ColumnChart
+            data={series}
+            dataKey={metric}
+            xKey="time"
+            name={translate(metrics[metric])}
+            height={240}
+            formatter={(v) => fmt(v, locale)}
+            labelFormatter={(v) => dateFormat.format(new Date(v))}
+            xAxisProps={{
+              type: "number",
+              scale: "utc",
+              domain: ["dataMin", "dataMax"],
+              tickFormatter: (v) => dateFormat.format(new Date(v)),
+              minTickGap: 24,
+            }}
+          />
         ) : (
-          <p>No data for this period</p>
+          <ChartEmpty height={240}>No data for this period</ChartEmpty>
         )}
       </Card>
       <Card className="min-w-0" title={<span id={id}>Hourly activity (UTC)</span>}>
         <div role="region" aria-labelledby={id} tabIndex={0} className="overflow-x-auto">
-          <table className="w-full min-w-max border-separate text-center text-xs tabular-nums">
+          <div aria-hidden="true">
+            <HeatGrid
+              rows={days}
+              rowLabel={(d) => translate(d).slice(0, 3)}
+              value={(d, h) => counts.get(d * 24 + h) || 0}
+            />
+          </div>
+          <table className="sr-only">
             <caption className="sr-only">Requests by weekday and hour</caption>
             <thead>
               <tr>
@@ -388,7 +393,7 @@ export default function Analytics() {
                 <a
                   download
                   key={f}
-                  className="inline-flex h-9 items-center justify-center rounded-[10px] border border-border px-4 text-sm font-semibold text-text-main transition-colors hover:border-brand-500/40 hover:bg-surface-2"
+                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-border bg-surface px-3 text-[13px] font-medium text-text-main transition-colors hover:border-brand-500/40 hover:bg-surface-2"
                   href={`/api/usage/export?format=${f}&${download}`}
                 >
                   {f === "csv" ? "Download CSV" : "Download JSON"}
@@ -401,7 +406,7 @@ export default function Analytics() {
       {current?.error && <p role="alert">Could not load analytics.</p>}
       {data && (
         <>
-          <p className="text-sm text-text-muted">
+          <p className="text-[13px] text-text-muted">
             Costs are estimates at the recorded tariff, not invoices.
           </p>
           <dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
@@ -415,9 +420,9 @@ export default function Analytics() {
                   key={key}
                   className="flex min-w-0 flex-col items-center gap-1 px-3 py-3 text-center sm:px-4"
                 >
-                  <dt className="text-xs font-semibold uppercase text-text-muted sm:text-sm">{label}</dt>
+                  <dt className="text-[12px] font-medium text-text-muted sm:text-[13px]">{label}</dt>
                   <dd
-                    className={`w-full truncate text-lg font-bold tabular-nums xl:text-xl ${totalColors[key] || ""}`}
+                    className={`metric-value w-full truncate text-[15px] font-medium tabular-nums xl:text-[18px] ${totalColors[key] || ""}`}
                     title={value}
                   >
                     {value}
@@ -431,13 +436,13 @@ export default function Analytics() {
               {Object.entries(data.latencyMs).map(([k, v]) => (
                 <div key={k}>
                   <dt>{k === "avg" ? "Average" : k}</dt>
-                  <dd className="font-semibold">{fmt(v, locale)}</dd>
+                  <dd className="metric-value font-medium">{fmt(v, locale)}</dd>
                 </div>
               ))}
             </dl>
           </Card>
           <Activity data={data} locale={locale} />
-          <h3 className="font-semibold">Top 20 by requests</h3>
+          <h3 className="font-medium">Top 20 by requests</h3>
           <div className="grid gap-4 xl:grid-cols-2">
             {Object.entries(dimensions).map(([k, v]) => (
               <Breakdown key={k} title={v} rows={data.breakdowns[k]} locale={locale} />
@@ -447,7 +452,7 @@ export default function Analytics() {
             {data.errorConnections.length ? (
               <ol className="divide-y divide-border/50">
                 {data.errorConnections.map((r, i) => (
-                  <li key={i} className="py-2 text-sm">
+                  <li key={i} className="py-2 text-[13px]">
                     <b>{r.name ?? translate("Unknown")}</b> · {fmt(r.failed, locale)}
                     <small className="block">
                       {Object.entries(r.categories)
@@ -465,7 +470,7 @@ export default function Analytics() {
             {data.tariffs.length ? (
               <ul className="divide-y divide-border/50">
                 {data.tariffs.map((r, i) => (
-                  <li key={i} className="py-2 text-sm">
+                  <li key={i} className="py-2 text-[13px]">
                     <Badge size="sm">{r.source === "user" ? "User rate" : "Default rate"}</Badge>
                     {" · "}
                     {r.updatedAt || r.version}

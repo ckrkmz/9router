@@ -8,128 +8,303 @@ import { cn } from "@/shared/utils/cn";
 import { APP_CONFIG, UPDATER_CONFIG } from "@/shared/constants/config";
 import { MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
+import { useTheme } from "@/shared/hooks/useTheme";
 import useSettingsStore from "@/store/settingsStore";
+import { useUiStore } from "@/store/uiStore";
+import { useModKey } from "@/shared/hooks/useModKey";
 import Button from "./Button";
 import { viewerPage } from "./viewer/routes";
 import { ConfirmModal } from "./Modal";
 
-// const VISIBLE_MEDIA_KINDS = ["embedding", "image", "imageToText", "tts", "stt", "webSearch", "webFetch", "video", "music"];
-const VISIBLE_MEDIA_KINDS = ["embedding", "image", "video", "tts", "stt", "systemone"];
+export const VISIBLE_MEDIA_KINDS = ["embedding", "image", "video", "tts", "stt", "systemone"];
 // Combined entry: webSearch + webFetch share one page at /dashboard/media-providers/web
-const COMBINED_WEB_ITEM = {
+export const COMBINED_WEB_ITEM = {
   id: "web",
   label: "Web Fetch & Search",
   icon: "travel_explore",
   href: "/dashboard/media-providers/web",
 };
 
-const navItems = [
+// Viewer-visible routes (filtered by allowedHrefs). Order = sidebar order.
+export const navItems = [
   { href: "/dashboard/endpoint", label: "Endpoint & Key", icon: "api" },
   { href: "/dashboard/providers", label: "Providers", icon: "dns" },
-  // { href: "/dashboard/basic-chat", label: "Basic Chat", icon: "chat" }, // Hidden
-  { href: "/dashboard/combos", label: "Combo & Vision Adapter", icon: "layers" },
+  { href: "/dashboard/combos", label: "Combos", icon: "layers" },
+  { href: "/dashboard/usage", label: "Usage", icon: "bar_chart" },
+];
+
+export const overviewItems = [
+  { href: "/dashboard", label: "Dashboard", icon: "home", exact: true },
+  { href: "/dashboard/endpoint", label: "Endpoint & Key", icon: "api" },
+  { href: "/dashboard/providers", label: "Providers", icon: "dns" },
+  { href: "/dashboard/combos", label: "Combos", icon: "layers" },
   { href: "/dashboard/usage", label: "Usage", icon: "bar_chart" },
   { href: "/dashboard/quota", label: "Quota Tracker", icon: "data_usage" },
+];
+
+export const manageItems = [
   { href: "/dashboard/token-saver", label: "Token Saver", icon: "savings" },
-  // { href: "/dashboard/pxpipe", label: "PXPIPE", icon: "image" },
   { href: "/dashboard/cli-tools", label: "CLI Tools", icon: "terminal" },
-];
-
-const debugItems = [
-  { href: "/dashboard/console-log", label: "Console Log", icon: "terminal" },
-  { href: "/dashboard/translator", label: "Translator", icon: "translate" },
-];
-
-const systemItems = [
   { href: "/dashboard/proxy-pools", label: "Proxy Pools", icon: "lan" },
   { href: "/dashboard/skills", label: "Skills", icon: "extension" },
 ];
+
+export const monitorItems = [
+  { href: "/dashboard/console-log", label: "Console Log", icon: "monitor_heart" },
+  { href: "/dashboard/translator", label: "Translator", icon: "translate", flag: "translator" },
+  { href: "/dashboard/profile", label: "Settings", icon: "settings", keys: ["mod", ","] },
+];
+
+// Colored app tiles in the left rail — quick jumps between the main areas.
+const railItems = [
+  { href: "/dashboard", label: "Dashboard", icon: "hub", tone: "bg-brand-500 text-white", exact: true },
+  { href: "/dashboard/providers", label: "Providers", icon: "dns", tone: "bg-violet-600 text-white" },
+  { href: "/dashboard/usage", label: "Usage", icon: "bar_chart", tone: "bg-rose-600 text-white" },
+  { href: "/dashboard/cli-tools", label: "CLI Tools", icon: "terminal", tone: "bg-blue-600 text-white" },
+];
+
+function isAdminRouteActive(pathname, href, exact) {
+  if (exact) return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`) || pathname.startsWith(`${href}?`);
+}
 
 export default function Sidebar({ onClose, allowedHrefs }) {
   if (allowedHrefs) return <SidebarFrame allowedHrefs={allowedHrefs} onClose={onClose} />;
   return <AdminSidebar onClose={onClose} />;
 }
 
-function SidebarFrame({ onClose, allowedHrefs, updateNotice, children }) {
-  const pathname = usePathname();
-  const items = allowedHrefs ? navItems.filter((item) => allowedHrefs.includes(item.href)) : navItems;
-  const isActive = (href) =>
-    allowedHrefs
-      ? (pathname === "/dashboard" ? "/dashboard/endpoint" : pathname) === href
-      : isAdminRouteActive(pathname, href);
+function SectionLabel({ children }) {
   return (
-    <aside className="flex w-72 flex-col border-r border-border-subtle bg-vibrancy backdrop-blur-xl transition-colors duration-300 min-h-full">
-      {/* Traffic lights */}
-      <div className="flex items-center gap-2 px-6 pt-5 pb-2">
-        <div className="w-3 h-3 rounded-full bg-[#FF5F56]" />
-        <div className="w-3 h-3 rounded-full bg-[#FFBD2E]" />
-        <div className="w-3 h-3 rounded-full bg-[#27C93F]" />
-      </div>
+    <p className="px-2.5 pt-4 pb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-text-subtle">
+      {children}
+    </p>
+  );
+}
 
-      {/* Logo */}
-      <div className="px-6 py-4 flex flex-col gap-2">
-        <Link
-          href="/dashboard"
-          onClick={allowedHrefs ? onClose : undefined}
-          className="flex items-center gap-3"
-        >
-          <div className="flex items-center justify-center size-9 rounded-[10px] bg-gradient-to-br from-brand-500 to-brand-700 shadow-[var(--shadow-warm)]">
-            <span className="material-symbols-outlined text-white text-[20px]">hub</span>
-          </div>
-          <div className="flex flex-col">
-            <h1 className="text-lg font-semibold tracking-tight text-text-main">{APP_CONFIG.name}</h1>
-            {!allowedHrefs && <span className="text-xs text-text-muted">v{APP_CONFIG.version}</span>}
-          </div>
-        </Link>
-        {updateNotice}
-      </div>
+function NavItem({ href, icon, label, active, onClick, trailing, external }) {
+  const cls = cn(
+    "group flex h-8 items-center gap-2.5 rounded-[8px] px-2.5 text-[13px] transition-colors",
+    active ? "nav-active" : "text-text-muted hover:bg-surface-2 hover:text-text-main",
+  );
+  const inner = (
+    <>
+      <span
+        className={cn(
+          "material-symbols-outlined text-[17px]",
+          active ? "text-text-main" : "text-text-subtle group-hover:text-text-main",
+        )}
+      >
+        {icon}
+      </span>
+      <span className="flex-1 truncate">{label}</span>
+      {trailing}
+    </>
+  );
+  if (external) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer" onClick={onClick} className={cls}>
+        {inner}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} onClick={onClick} aria-current={active ? "page" : undefined} className={cls}>
+      {inner}
+    </Link>
+  );
+}
 
-      {/* Navigation */}
-      <nav className="flex-1 px-4 py-2 space-y-0.5 overflow-y-auto custom-scrollbar">
-        {items.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onClose}
-            aria-current={allowedHrefs && isActive(item.href) ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
-              isActive(item.href)
-                ? "bg-primary/10 text-primary"
-                : "text-text-muted hover:bg-surface-2 hover:text-text-main",
-            )}
-          >
-            <span
+function Rail({ onClose, allowedHrefs }) {
+  const pathname = usePathname();
+  const { isDark, toggleTheme } = useTheme();
+  const mod = useModKey();
+  const items = allowedHrefs
+    ? railItems.filter((i) => allowedHrefs.includes(i.href))
+    : railItems;
+  return (
+    <div className="flex w-[52px] shrink-0 flex-col items-center border-r border-border bg-rail py-3">
+      <Link
+        href="/dashboard"
+        onClick={onClose}
+        data-tip={APP_CONFIG.name}
+        aria-label={APP_CONFIG.name}
+        className="flex size-8 items-center justify-center rounded-[8px] bg-white text-black shadow-sm"
+      >
+        <span className="material-symbols-outlined text-[20px]">asterisk</span>
+      </Link>
+      <div className="mt-4 flex flex-col items-center gap-2.5">
+        {items.map((item) => {
+          const active = isAdminRouteActive(pathname, item.href, item.exact);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onClose}
+              data-tip={item.label}
+              aria-label={item.label}
               className={cn(
-                "material-symbols-outlined text-[18px]",
-                isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors",
+                "flex size-9 items-center justify-center rounded-[10px] p-[3px] transition-all",
+                active ? "ring-1 ring-border bg-surface-2" : "hover:bg-surface-2",
               )}
             >
-              {item.icon}
+              <span
+                className={cn(
+                  "flex size-full items-center justify-center rounded-[7px] shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]",
+                  item.tone,
+                )}
+              >
+                <span className="material-symbols-outlined text-[16px]">{item.icon}</span>
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+      <div className="mt-auto flex flex-col items-center gap-1">
+        <a
+          href="https://github.com/decolua/9router"
+          target="_blank"
+          rel="noreferrer"
+          data-tip="Help & Support"
+          aria-label="Help & Support"
+          className="flex size-8 items-center justify-center rounded-[8px] text-text-subtle hover:bg-surface-2 hover:text-text-main"
+        >
+          <span className="material-symbols-outlined text-[18px]">support</span>
+        </a>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          data-tip={`${isDark ? "Light" : "Dark"} mode  ⇧${mod}L`}
+          aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
+          className="flex size-8 items-center justify-center rounded-[8px] text-text-subtle hover:bg-surface-2 hover:text-text-main"
+        >
+          <span className="material-symbols-outlined text-[18px]">{isDark ? "light_mode" : "dark_mode"}</span>
+        </button>
+        {!allowedHrefs && (
+          <Link
+            href="/dashboard/profile"
+            onClick={onClose}
+            data-tip={`Settings  ${mod},`}
+            aria-label="Settings"
+            className="flex size-8 items-center justify-center rounded-[8px] text-text-subtle hover:bg-surface-2 hover:text-text-main"
+          >
+            <span className="material-symbols-outlined text-[18px]">settings</span>
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function UserCard() {
+  const status = useDashboardRole();
+  const name = status?.displayName || (status?.role === "admin" ? "Administrator" : "Viewer");
+  const sub = status?.loginMethod
+    ? `${status.role === "admin" ? "Admin" : "Viewer"} · ${status.loginMethod}`
+    : status?.role === "admin" ? "Operations" : "Read-only";
+  const initial = (name || "?").trim().charAt(0).toUpperCase();
+  return (
+    <div className="flex items-center gap-2.5 rounded-[10px] border border-border bg-surface/70 p-2">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br from-brand-400 to-brand-700 text-[13px] font-semibold text-white">
+        {initial}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[13px] text-text-main" title={name}>{name}</p>
+        <p className="truncate text-[11px] text-text-subtle">{sub}</p>
+      </div>
+      <span className="material-symbols-outlined text-[16px] text-text-subtle">unfold_more</span>
+    </div>
+  );
+}
+
+function SidebarFrame({ onClose, allowedHrefs, updateNotice, children, footer }) {
+  const pathname = usePathname();
+  const collapsed = useUiStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useUiStore((s) => s.toggleSidebar);
+  // Mobile drawer (onClose set) is never collapsed; desktop honours the persisted toggle.
+  const isCollapsed = !onClose && collapsed;
+  const mod = useModKey();
+  const items = allowedHrefs ? navItems.filter((item) => allowedHrefs.includes(item.href)) : navItems;
+  const isActive = (href) => (pathname === "/dashboard" ? "/dashboard/endpoint" : pathname) === href;
+  return (
+    <aside className="app-chrome flex h-full min-h-full">
+      <Rail onClose={onClose} allowedHrefs={allowedHrefs} />
+      <div
+        className={cn(
+          "overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          isCollapsed ? "w-0" : "w-[236px]",
+        )}
+        aria-hidden={isCollapsed || undefined}
+        inert={isCollapsed || undefined}
+      >
+      <div className="sidebar-glow flex h-full w-[236px] flex-col border-r border-border">
+        {/* Workspace header */}
+        <div className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border px-3">
+          <Link
+            href="/dashboard"
+            onClick={onClose}
+            className="flex min-w-0 flex-1 items-center gap-2.5"
+          >
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-brand-500 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
+              <span className="material-symbols-outlined text-[17px]">hub</span>
             </span>
-            <span className="text-[13px] font-medium">
-              {allowedHrefs ? (viewerPage(item.href)?.title ?? item.label) : item.label}
+            <span className="truncate text-[16px] font-medium tracking-tight text-text-main" title={allowedHrefs ? undefined : `v${APP_CONFIG.version}`}>
+              {APP_CONFIG.name}
             </span>
           </Link>
-        ))}
+          {(
+            <button
+              type="button"
+              onClick={onClose || toggleSidebar}
+              aria-label={onClose ? "Close sidebar" : "Collapse sidebar"}
+              data-tip={onClose ? undefined : `Collapse  ${mod}B`}
+              data-tip-pos="bottom"
+              className="flex size-6 items-center justify-center rounded-[6px] text-text-subtle hover:bg-surface-2 hover:text-text-main"
+            >
+              <span className="material-symbols-outlined text-[18px]">keyboard_double_arrow_left</span>
+            </button>
+          )}
+        </div>
+        {updateNotice && <div className="px-3 pt-3">{updateNotice}</div>}
 
-        {children}
-      </nav>
+        {/* Navigation */}
+        <nav className="flex-1 overflow-y-auto custom-scrollbar px-2 pb-3">
+          {allowedHrefs ? (
+            <>
+              <SectionLabel>Overview</SectionLabel>
+              <div className="space-y-0.5">
+                {items.map((item) => (
+                  <NavItem
+                    key={item.href}
+                    href={item.href}
+                    icon={item.icon}
+                    label={viewerPage(item.href)?.title ?? item.label}
+                    active={isActive(item.href)}
+                    onClick={onClose}
+                  />
+                ))}
+              </div>
+            </>
+          ) : (
+            children
+          )}
+        </nav>
+
+        <div className="shrink-0 px-2 pb-3">
+          {footer}
+          <UserCard />
+        </div>
+      </div>
+      </div>
     </aside>
   );
 }
 
-function isAdminRouteActive(pathname, href) {
-  if (href === "/dashboard/endpoint") {
-    return pathname === "/dashboard" || pathname.startsWith("/dashboard/endpoint");
-  }
-  return pathname.startsWith(href);
-}
-
 function AdminSidebar({ onClose }) {
   const pathname = usePathname();
-  const isActive = (href) => isAdminRouteActive(pathname, href);
-  const [mediaOpen, setMediaOpen] = useState(false);
+  const mod = useModKey();
+  const isActive = (href, exact) => isAdminRouteActive(pathname, href, exact);
+  const [mediaOpen, setMediaOpen] = useState(() => pathname.startsWith("/dashboard/media-providers"));
   const [isDisconnected, setIsDisconnected] = useState(false);
   const [updateInfo, setUpdateInfo] = useState(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
@@ -194,218 +369,160 @@ function AdminSidebar({ onClose }) {
     setShutdownCountdown(0);
   };
 
-  // Note: legacy updater poll removed. New flow: copy install cmd + shutdown server,
-  // user runs the command manually in another terminal.
+  const mediaActive = pathname.startsWith("/dashboard/media-providers");
+  const mediaLinks = [
+    ...MEDIA_PROVIDER_KINDS.filter((k) => VISIBLE_MEDIA_KINDS.includes(k.id)).map((kind) => ({
+      id: kind.id,
+      label: kind.label,
+      icon: kind.icon,
+      href: `/dashboard/media-providers/${kind.id}`,
+    })),
+    COMBINED_WEB_ITEM,
+  ];
 
   return (
     <>
       <SidebarFrame
         onClose={onClose}
         updateNotice={
-          <>
-            {updateInfo?.managedUpdate && (
-              <p className="text-xs text-pretty text-text-muted">
-                Managed installation. Run <code>update</code> inside the container during a maintenance
-                window.
-              </p>
-            )}
-            {updateInfo?.hasUpdate && !updateInfo.managedUpdate && (
-              <div className="flex flex-col gap-1.5 rounded p-1 -m-1">
-                <span className="text-xs font-semibold text-green-600 dark:text-amber-500">
-                  ↑ New version available: v{updateInfo.latestVersion}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setShowUpdateModal(true)}
-                    className="px-2 py-1 rounded bg-green-600 hover:bg-green-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white text-[11px] font-semibold transition-colors cursor-pointer"
-                  >
-                    Update now
-                  </button>
-                  <button
-                    onClick={() => copy(INSTALL_CMD)}
-                    title="Copy install command"
-                    className="flex-1 text-left hover:opacity-80 transition-opacity cursor-pointer min-w-0"
-                  >
-                    <code className="block text-[10px] text-green-600/80 dark:text-amber-400/70 font-mono truncate">
-                      {copied ? "✓ copied!" : INSTALL_CMD}
-                    </code>
-                  </button>
-                </div>
+          updateInfo?.managedUpdate ? (
+            <p className="rounded-[8px] border border-border bg-surface/60 px-2.5 py-2 text-[11px] text-pretty text-text-muted">
+              Managed installation. Run <code className="font-mono">update</code> inside the container during a
+              maintenance window.
+            </p>
+          ) : updateInfo?.hasUpdate ? (
+            <div className="banner-amber flex flex-col gap-1.5 rounded-[8px] px-2.5 py-2">
+              <span className="text-[11px] font-medium text-brand-300">
+                New version available · v{updateInfo.latestVersion}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowUpdateModal(true)}
+                  className="h-6 shrink-0 rounded-[6px] bg-brand-500 px-2 text-[11px] font-medium text-white hover:bg-brand-400"
+                >
+                  Update now
+                </button>
+                <button
+                  onClick={() => copy(INSTALL_CMD)}
+                  title="Copy install command"
+                  className="min-w-0 flex-1 text-left hover:opacity-80"
+                >
+                  <code className="block truncate font-mono text-[10px] text-brand-300/80">
+                    {copied ? "✓ copied!" : INSTALL_CMD}
+                  </code>
+                </button>
               </div>
-            )}
+            </div>
+          ) : null
+        }
+        footer={
+          <>
+            <div className="flex items-baseline justify-between gap-2 pr-2.5">
+              <SectionLabel>Monitor</SectionLabel>
+              <span className="truncate font-mono text-[10px] text-text-subtle" title={`v${APP_CONFIG.version}`}>
+                v{APP_CONFIG.version}
+              </span>
+            </div>
+            <div className="mb-3 space-y-0.5">
+              {monitorItems
+                .filter((item) => item.flag !== "translator" || enableTranslator)
+                .map((item) => (
+                  <NavItem
+                    key={item.href}
+                    href={item.href}
+                    icon={item.icon}
+                    label={item.label}
+                    active={isActive(item.href)}
+                    onClick={onClose}
+                    trailing={
+                      item.keys ? (
+                        <span className="flex gap-0.5">
+                          {item.keys.map((k) => (
+                            <span key={k} className="kbd">{k === "mod" ? mod : k}</span>
+                          ))}
+                        </span>
+                      ) : null
+                    }
+                  />
+                ))}
+            </div>
           </>
         }
       >
-        {/* System section */}
-        <div className="pt-3 mt-2 space-y-0.5">
-          <p className="px-4 text-xs font-semibold text-text-muted/60 uppercase tracking-wider mb-2">
-            System
-          </p>
+        <SectionLabel>Overview</SectionLabel>
+        <div className="space-y-0.5">
+          {overviewItems.map((item) => (
+            <NavItem
+              key={item.href}
+              href={item.href}
+              icon={item.icon}
+              label={item.label}
+              active={isActive(item.href, item.exact)}
+              onClick={onClose}
+            />
+          ))}
+        </div>
+
+        <SectionLabel>Manage</SectionLabel>
+        <div className="space-y-0.5">
+          {manageItems.map((item) => (
+            <NavItem
+              key={item.href}
+              href={item.href}
+              icon={item.icon}
+              label={item.label}
+              active={isActive(item.href)}
+              onClick={onClose}
+            />
+          ))}
 
           {/* Media Providers accordion */}
           <button
+            type="button"
             onClick={() => setMediaOpen((v) => !v)}
+            aria-expanded={mediaOpen}
             className={cn(
-              "w-full flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
-              pathname.startsWith("/dashboard/media-providers")
-                ? "bg-primary/10 text-primary"
-                : "text-text-muted hover:bg-surface-2 hover:text-text-main",
+              "group flex h-8 w-full items-center gap-2.5 rounded-[8px] px-2.5 text-[13px] transition-colors",
+              mediaActive && !mediaOpen ? "nav-active" : "text-text-muted hover:bg-surface-2 hover:text-text-main",
             )}
           >
-            <span className="material-symbols-outlined text-[18px]">perm_media</span>
-            <span className="text-[13px] font-medium flex-1 text-left">Media Providers</span>
+            <span className="material-symbols-outlined text-[17px] text-text-subtle group-hover:text-text-main">perm_media</span>
+            <span className="flex-1 text-left">Media Providers</span>
             <span
-              className="material-symbols-outlined text-[14px] transition-transform"
+              className="material-symbols-outlined text-[16px] text-text-subtle transition-transform"
               style={{ transform: mediaOpen ? "rotate(180deg)" : "rotate(0deg)" }}
             >
               expand_more
             </span>
           </button>
           {mediaOpen && (
-            <div className="pl-4">
-              {MEDIA_PROVIDER_KINDS.filter((k) => VISIBLE_MEDIA_KINDS.includes(k.id)).map((kind) => (
-                <Link
-                  key={kind.id}
-                  href={`/dashboard/media-providers/${kind.id}`}
+            <div className="ml-[19px] space-y-0.5 border-l border-dashed border-border pl-2">
+              {mediaLinks.map((item) => (
+                <NavItem
+                  key={item.id}
+                  href={item.href}
+                  icon={item.icon}
+                  label={item.label}
+                  active={pathname.startsWith(item.href)}
                   onClick={onClose}
-                  className={cn(
-                    "flex items-center gap-3 px-4 py-1 rounded-lg transition-all group",
-                    pathname.startsWith(`/dashboard/media-providers/${kind.id}`)
-                      ? "bg-primary/10 text-primary"
-                      : "text-text-muted hover:bg-surface-2 hover:text-text-main",
-                  )}
-                >
-                  <span className="material-symbols-outlined text-[16px]">{kind.icon}</span>
-                  <span className="text-sm">{kind.label}</span>
-                </Link>
+                />
               ))}
-              <Link
-                key={COMBINED_WEB_ITEM.id}
-                href={COMBINED_WEB_ITEM.href}
-                onClick={onClose}
-                className={cn(
-                  "flex items-center gap-3 px-4 py-1 rounded-lg transition-all group",
-                  pathname.startsWith(COMBINED_WEB_ITEM.href)
-                    ? "bg-primary/10 text-primary"
-                    : "text-text-muted hover:bg-surface-2 hover:text-text-main",
-                )}
-              >
-                <span className="material-symbols-outlined text-[16px]">{COMBINED_WEB_ITEM.icon}</span>
-                <span className="text-sm">{COMBINED_WEB_ITEM.label}</span>
-              </Link>
             </div>
           )}
 
-          {systemItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={onClose}
-              className={cn(
-                "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
-                isActive(item.href)
-                  ? "bg-primary/10 text-primary"
-                  : "text-text-muted hover:bg-surface-2 hover:text-text-main",
-              )}
-            >
-              <span
-                className={cn(
-                  "material-symbols-outlined text-[18px]",
-                  isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors",
-                )}
-              >
-                {item.icon}
-              </span>
-              <span className="text-[13px] font-medium">{item.label}</span>
-            </Link>
-          ))}
-
-          {/* Debug items (inside System section, before Settings) */}
-          {debugItems.map((item) => {
-            const show = item.href !== "/dashboard/translator" || enableTranslator;
-            return show ? (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onClose}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
-                  isActive(item.href)
-                    ? "bg-primary/10 text-primary"
-                    : "text-text-muted hover:bg-surface-2 hover:text-text-main",
-                )}
-              >
-                <span
-                  className={cn(
-                    "material-symbols-outlined text-[18px]",
-                    isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors",
-                  )}
-                >
-                  {item.icon}
-                </span>
-                <span className="text-[13px] font-medium">{item.label}</span>
-              </Link>
-            ) : null;
-          })}
-
-          {/* Remote */}
-          <a
+          <NavItem
             href="https://9remote.cc"
-            target="_blank"
-            rel="noreferrer"
+            icon="computer"
+            label="9Remote"
+            external
             onClick={onClose}
-            className={cn(
-              "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group w-full",
-              "text-text-muted hover:bg-surface-2 hover:text-text-main",
-            )}
-          >
-            <span className="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">
-              computer
-            </span>
-            <span className="text-[13px] font-medium">9Remote</span>
-            <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-[3px] bg-orange-500/15 text-orange-400">
-              HOT
-            </span>
-          </a>
-
-          {/* 9English */}
-          <a
-            href="https://9english.net/"
-            target="_blank"
-            rel="noreferrer"
-            onClick={onClose}
-            className={cn(
-              "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group w-full",
-              "text-text-muted hover:bg-surface-2 hover:text-text-main",
-            )}
-          >
-            <span className="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">
-              translate
-            </span>
-            <span className="text-[13px] font-medium">9English</span>
-          </a>
-
-          {/* Settings */}
-          <Link
-            href="/dashboard/profile"
-            onClick={onClose}
-            className={cn(
-              "flex items-center gap-3 px-3 py-1 rounded-lg transition-all group",
-              isActive("/dashboard/profile")
-                ? "bg-primary/10 text-primary"
-                : "text-text-muted hover:bg-surface-2 hover:text-text-main",
-            )}
-          >
-            <span
-              className={cn(
-                "material-symbols-outlined text-[18px]",
-                isActive("/dashboard/profile") ? "fill-1" : "group-hover:text-primary transition-colors",
-              )}
-            >
-              settings
-            </span>
-            <span className="text-[13px] font-medium">Settings</span>
-          </Link>
+            trailing={
+              <span className="rounded-[4px] bg-brand-500/15 px-1.5 py-px text-[10px] font-medium text-brand-300">
+                HOT
+              </span>
+            }
+          />
+          <NavItem href="https://9english.net/" icon="school" label="9English" external onClick={onClose} />
         </div>
       </SidebarFrame>
 
@@ -468,7 +585,7 @@ function ManualUpdatePanel({
 }) {
   const isCountingDown = countdown > 0;
   return (
-    <div className="w-full max-w-lg rounded-xl bg-neutral-900/95 border border-white/10 p-6 text-white">
+    <div className="w-full max-w-lg rounded-[12px] bg-surface border border-border p-6 text-text-main shadow-[var(--shadow-elev)]">
       <div className="flex items-center gap-3 mb-4">
         <div className="flex items-center justify-center size-11 rounded-full bg-amber-500/20 text-amber-400">
           <span className="material-symbols-outlined text-[24px]">content_copy</span>

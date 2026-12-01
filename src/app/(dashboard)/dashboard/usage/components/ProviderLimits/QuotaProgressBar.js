@@ -1,33 +1,34 @@
 "use client";
 
 import { cn } from "@/shared/utils/cn";
+import { SegmentBar } from "@/shared/components/charts";
 import { formatResetTime } from "./utils";
 
 // Calculate color based on remaining percentage
 const getColorClasses = (remainingPercentage) => {
   if (remainingPercentage > 70) {
     return {
-      text: "text-green-500",
-      bg: "bg-green-500",
-      bgLight: "bg-green-500/10",
+      text: "text-success",
+      bg: "bg-success",
+      bgLight: "bg-success/10",
       emoji: "🟢"
     };
   }
   
   if (remainingPercentage >= 30) {
     return {
-      text: "text-yellow-500",
-      bg: "bg-yellow-500",
-      bgLight: "bg-yellow-500/10",
+      text: "text-brand-500",
+      bg: "bg-brand-500",
+      bgLight: "bg-brand-500/10",
       emoji: "🟡"
     };
   }
   
   // 0-29% including 0% (out of quota) - show red
   return {
-    text: "text-red-500",
-    bg: "bg-red-500",
-    bgLight: "bg-red-500/10",
+    text: "text-danger",
+    bg: "bg-danger",
+    bgLight: "bg-danger/10",
     emoji: "🔴"
   };
 };
@@ -86,32 +87,28 @@ export default function QuotaProgressBar({
   return (
     <div className="space-y-2">
       {/* Label and percentage */}
-      <div className="flex items-center justify-between text-sm">
-        <span className="font-semibold text-text-primary">
+      <div className="flex items-center justify-between text-[13px]">
+        <span className="font-medium text-text-main">
           {label}
         </span>
         <div className="flex items-center gap-1.5">
-          <span className="text-xs">{colors.emoji}</span>
-          <span className={cn("font-medium", colors.text)}>
+          <span className={cn("size-1.5 rounded-full", colors.bg)} />
+          <span className={cn("metric-value", colors.text)}>
             {remaining}%
           </span>
+          <span className="text-[11px] text-text-subtle">left</span>
         </div>
       </div>
 
       {/* Progress bar */}
-      {!unlimited && (
-        <div className={cn("h-2 rounded-full overflow-hidden", colors.bgLight)}>
-          <div
-            className={cn("h-full transition-all duration-300", colors.bg)}
-            style={{ width: `${Math.min(remaining, 100)}%` }}
-          />
-        </div>
-      )}
+      {!unlimited && <SegmentBar value={remaining} />}
 
       {/* Usage details and countdown */}
-      <div className="flex items-center justify-between text-xs text-text-muted">
+      <div className="flex items-center justify-between text-[12px] text-text-muted">
         <span>
-          {used.toLocaleString()} / {total.toLocaleString()} requests
+          <span className="metric-value text-text-main">{used.toLocaleString()}</span>
+          <span className="text-text-subtle"> / </span>
+          <span className="metric-value">{total.toLocaleString()}</span> requests
         </span>
         {countdown !== "-" && (
           <div className="flex items-center gap-1">
@@ -123,7 +120,7 @@ export default function QuotaProgressBar({
 
       {/* Reset time display */}
       {resetDisplay && (
-        <div className="text-xs text-text-muted/70">
+        <div className="text-[12px] text-text-muted/70">
           {resetWord} at {resetDisplay}
         </div>
       )}

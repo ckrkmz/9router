@@ -50,11 +50,11 @@ function pathFor(from, to, y1, y2) {
   return `M ${from} ${y1} C ${bend} ${y1}, ${bend} ${y2}, ${to} ${y2}`;
 }
 
-function NodeMeta({ node, kind, reveal, now }) {
+function NodeMeta({ node, kind, reveal, now, color }) {
   if (kind === "account") {
     return (
       <>
-        <span className="block truncate text-xs font-semibold text-text-main">
+        <span className="block truncate text-[12.5px] text-text-main">
           {maskEmail(node.label, reveal)}
         </span>
         <span className="block truncate font-mono text-[10px] text-text-muted">
@@ -69,7 +69,7 @@ function NodeMeta({ node, kind, reveal, now }) {
       : "";
     return (
       <>
-        <span className="block truncate text-xs font-semibold text-text-main">{node.label}{node.version ? ` ${node.version}` : ""}</span>
+        <span className="block truncate text-[12.5px] text-text-main">{node.label}{node.version ? ` ${node.version}` : ""}</span>
         <span className="block truncate font-mono text-[10px] text-text-muted" data-i18n-skip>
           {[node.ip, `${node.sessions} ${translate(node.sessions === 1 ? "session" : "sessions")}`].filter(Boolean).join(" · ")}
           {idle}
@@ -78,8 +78,9 @@ function NodeMeta({ node, kind, reveal, now }) {
     );
   }
   return (
-    <span className={`block truncate font-mono text-[11px] ${node.status === "running" ? "text-text-main" : "text-text-muted"}`}>
-      {node.label}
+    <span className={`flex min-w-0 items-center gap-1.5 font-mono text-[11.5px] ${node.status === "running" ? "text-text-main" : "text-text-muted"}`}>
+      {color && <i className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
+      <span className="truncate">{node.label}</span>
     </span>
   );
 }
@@ -89,7 +90,7 @@ function NodeRow({ node, kind, reveal, active, color, now, onSelect, onHover }) 
     return (
       <button
         type="button"
-        className="flex h-[34px] w-full items-center justify-between border-b border-border-subtle/60 px-2 text-left text-xs text-text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+        className="flex h-[34px] w-full items-center justify-between border-b border-border-subtle/60 px-2 text-left text-[12px] text-text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
         onClick={() => onSelect?.(null)}
         onMouseEnter={event => onHover?.({ kind, node }, event)}
         onMouseLeave={() => onHover?.(null)}
@@ -103,12 +104,12 @@ function NodeRow({ node, kind, reveal, active, color, now, onSelect, onHover }) 
   const isClient = kind === "client";
   const isSession = kind === "session";
   const base = isAccount
-    ? "flex h-[34px] w-full items-center gap-2 rounded-lg border border-border-subtle px-2 text-left"
-    : "flex h-[34px] w-full items-center gap-2 px-2 text-left";
+    ? "flex h-[34px] w-full items-center gap-2 rounded-[8px] border border-border bg-surface px-2 text-left transition-colors"
+    : "flex h-[34px] w-full items-center gap-2 rounded-[7px] px-2 text-left transition-colors";
   return (
     <button
       type="button"
-      className={`${base} ${active ? "bg-primary/10 ring-1 ring-primary/50" : "hover:bg-surface-2/50"} focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${node.status !== "running" && isSession ? "text-text-muted" : ""}`}
+      className={`${base} ${active ? "nav-active" : "hover:bg-surface-2/70"} focus-ring ${node.status !== "running" && isSession ? "text-text-muted" : ""}`}
       onClick={() => onSelect?.({ kind, id: node.id })}
       onMouseEnter={event => onHover?.({ kind, node }, event)}
       onMouseLeave={() => onHover?.(null)}
@@ -124,19 +125,25 @@ function NodeRow({ node, kind, reveal, active, color, now, onSelect, onHover }) 
     >
       {isAccount && (
         <span
-          className="grid size-7 shrink-0 place-items-center rounded-full border border-primary/50 text-[10px] font-mono text-primary"
-          style={{ background: `conic-gradient(var(--color-primary) ${(node.inProgress / Math.max(1, node.requests)) * 360}deg, transparent 0)` }}
+          className="grid size-7 shrink-0 place-items-center rounded-full text-[10px] font-mono text-brand-300"
+          style={{ background: `conic-gradient(var(--color-primary) ${(node.inProgress / Math.max(1, node.requests)) * 360}deg, var(--color-surface-3) 0)` }}
         >
-          <span className="grid size-5 place-items-center rounded-full bg-surface">{node.inProgress}</span>
+          <span className="grid size-[22px] place-items-center rounded-full bg-surface">{node.inProgress}</span>
         </span>
       )}
       {isAccount && <ProviderIcon providerId={node.provider} size={18} alt="" fallbackText="" className="shrink-0" />}
       {isClient && <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
       <span className={`min-w-0 flex-1 ${isSession ? "text-right" : ""}`}>
-        <NodeMeta node={node} kind={kind} reveal={reveal} now={now} />
+        <NodeMeta node={node} kind={kind} reveal={reveal} now={now} color={kind === "model" ? color : undefined} />
       </span>
-      <span className="shrink-0 text-[10px] tabular-nums text-text-muted">
-        ×{node.requests} <span className="text-primary">●{node.inProgress}</span>
+      <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] tabular-nums text-text-subtle">
+        ×{node.requests}
+        {node.inProgress > 0 && (
+          <span className="inline-flex items-center gap-1 text-brand-300">
+            <i className="size-1.5 animate-pulse rounded-full bg-brand-500" />
+            {node.inProgress}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -144,10 +151,15 @@ function NodeRow({ node, kind, reveal, active, color, now, onSelect, onHover }) 
 
 function ModelHub({ nodes, modelIds, title, filter, onSelect, onHover }) {
   return (
-    <div className="rounded-xl border-2 border-border bg-surface/90 p-2 shadow-[var(--shadow-soft)]">
-      <div className="mb-1 flex h-5 items-center justify-between px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-        <span>{title}</span>
-        <span>{nodes.reduce((sum, node) => sum + (node.kind === "more" ? node.moreCount : 1), 0)}</span>
+    <div className="rounded-[10px] border-2 border-border bg-surface p-2 shadow-[var(--shadow-elev)]">
+      <div className="mb-1 flex h-5 items-center justify-between px-1 text-[11.5px] text-text-subtle">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="material-symbols-outlined text-[14px] text-brand-400">deployed_code</span>
+          <span className="truncate">{title}</span>
+        </span>
+        <span className="rounded-[4px] border border-border px-1 font-mono text-[10px]">
+          {nodes.reduce((sum, node) => sum + (node.kind === "more" ? node.moreCount : 1), 0)}
+        </span>
       </div>
       {nodes.map(node => (
         <div key={node.id} className="h-[34px]">
@@ -169,7 +181,7 @@ function MapColumn({ kind, title, alignRight = false, children }) {
   const { left, right } = COLUMN_X[kind];
   return (
     <div className="absolute inset-y-0" style={{ left: `${left / 10}%`, width: `${(right - left) / 10}%` }}>
-      <div className={`h-7 px-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted ${alignRight ? "text-right" : ""}`}>
+      <div className={`h-7 px-2 text-[12px] text-text-subtle ${alignRight ? "text-right" : ""}`}>
         {title}
       </div>
       {children}
@@ -212,7 +224,7 @@ export default function RouteMap({ summary, reveal, filter, onFilter }) {
     if (event) setPointer({ x: event.clientX, y: event.clientY });
   };
   const edgeOpacity = edge => {
-    if (!hover) return 0.5;
+    if (!hover) return 0.38;
     if (hover.edge === edge) return 0.92;
     if (hover.node?.id && [edge.account, edge.model, edge.client, edge.session].includes(hover.node.id)) return 0.92;
     if (hover.node?.kind === "more") {
@@ -247,14 +259,29 @@ export default function RouteMap({ summary, reveal, filter, onFilter }) {
         onMouseLeave={() => handleHover(null)}
       >
         <path d={pathFor(from, to, y1, y2)} />
-        {edge.inProgress > 0 && <path className="route-live-flow" d={pathFor(from, to, y1, y2)} strokeWidth={Math.max(1, width * 0.28)} strokeDasharray="4 8" />}
+        {edge.inProgress > 0 && (
+          <path
+            className="route-live-flow"
+            d={pathFor(from, to, y1, y2)}
+            stroke="#fff"
+            strokeOpacity={Math.min(0.75, selected + 0.25)}
+            strokeWidth={Math.max(1.25, width * 0.22)}
+            strokeDasharray="3 9"
+          />
+        )}
       </g>
     );
   };
 
   return (
-    <div className="overflow-x-auto overflow-y-hidden rounded-xl border border-border-subtle bg-surface/70">
-      <div className="relative min-w-[900px] p-3" style={{ height }} onMouseMove={event => hover && setPointer({ x: event.clientX, y: event.clientY })}>
+    <div className="overflow-x-auto overflow-y-hidden rounded-[10px] border border-border bg-bg-alt">
+      <div
+        className="relative min-w-[900px] p-3"
+        style={{
+          height,
+          backgroundImage: "radial-gradient(var(--color-border) 1px, transparent 1px)",
+          backgroundSize: "16px 16px",
+        }} onMouseMove={event => hover && setPointer({ x: event.clientX, y: event.clientY })}>
         <svg aria-hidden="true" className="pointer-events-auto absolute inset-3 z-0 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)] overflow-visible" viewBox={`0 0 1000 ${height - 24}`} preserveAspectRatio="none">
           {summary.accountModel?.map(edge => renderEdge(edge, "accountModel"))}
           {summary.modelClient?.map(edge => renderEdge(edge, "modelClient"))}
@@ -286,9 +313,17 @@ export default function RouteMap({ summary, reveal, filter, onFilter }) {
           </MapColumn>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle px-3 py-2 text-[10px] text-text-muted">
-        <span>{summary.records.length ? "Follow · now" : "Waiting for traffic"}</span>
-        {summary.models.slice(0, 8).map(model => <span key={model.id} className="inline-flex items-center gap-1"><i className="size-2 rounded-full" style={{ backgroundColor: modelColor(model.id, modelIds) }} />{model.id}</span>)}
+      <div className="flex flex-wrap items-center gap-2 border-t border-border bg-surface px-3 py-2 text-[11.5px] text-text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <i className={`size-1.5 rounded-full ${summary.records.length ? "animate-pulse bg-brand-500" : "bg-text-subtle"}`} />
+          {summary.records.length ? "Following · now" : "Waiting for traffic"}
+        </span>
+        {summary.models.slice(0, 8).map(model => (
+          <span key={model.id} className="inline-flex items-center gap-1.5 rounded-[5px] border border-border px-1.5 py-px font-mono text-[11px]">
+            <i className="size-1.5 rounded-full" style={{ backgroundColor: modelColor(model.id, modelIds) }} />
+            {model.id}
+          </span>
+        ))}
       </div>
       {recordForHover && <RouteTooltip record={recordForHover} x={pointer.x} y={pointer.y} reveal={reveal} now={summary.asOf} />}
       <style jsx>{`

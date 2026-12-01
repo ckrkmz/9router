@@ -40,7 +40,7 @@ export default function LiveRoutes() {
     [enriched, window, filter, clock],
   );
   const statusLabel = status === "connected" ? "Connected · Live" : status === "paused" ? "Paused" : "Reconnecting…";
-  const statusColor = status === "connected" ? "bg-success" : status === "paused" ? "bg-text-muted" : "bg-warning";
+  const statusColor = status === "connected" ? "bg-success" : status === "paused" ? "bg-text-muted" : "bg-brand-500";
   const animationSpeed = speed === "0.5x" ? "3.6s" : speed === "2x" ? "0.9s" : "1.8s";
 
   return (
@@ -48,8 +48,8 @@ export default function LiveRoutes() {
       <Card padding="sm" className="overflow-hidden border-border-subtle bg-surface/90">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-3">
-            <h2 className="text-lg font-bold tracking-tight text-text-main">Live Routes</h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-text-muted">
+            <h2 className="text-[15px] font-medium tracking-tight text-text-main">Live Routes</h2>
+            <span className="inline-flex items-center gap-1.5 rounded-[5px] border border-border-subtle bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-text-muted">
               <i className={`size-1.5 rounded-full ${statusColor}`} />
               {statusLabel}
             </span>
@@ -69,7 +69,7 @@ export default function LiveRoutes() {
       <LiveStats summary={summary} />
       <Card padding="sm" className="overflow-hidden border-border-subtle bg-surface/90">
         {filter && (
-          <button type="button" className="mb-3 flex w-fit items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={() => setFilter(null)}>
+          <button type="button" className="mb-3 flex w-fit items-center gap-1 rounded-[8px] border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-[12px] font-medium text-brand-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => setFilter(null)}>
             <span>Filtered:</span> {filter.id} <span aria-hidden="true">×</span>
           </button>
         )}

@@ -527,7 +527,7 @@ export default function TokenSaverClient() {
     <div className="space-y-6 p-6">
       <Card id="rtk">
         <div className="flex items-center justify-between mb-2">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
+          <h2 className="text-[15px] font-medium flex items-center gap-2">
             <span className="material-symbols-outlined text-primary">
               bolt
             </span>
@@ -536,14 +536,14 @@ export default function TokenSaverClient() {
         </div>
         <label htmlFor="compression-profile" className="flex flex-wrap items-center justify-between gap-2 py-3">
           Compression profile
-          <select id="compression-profile" name="compressionProfile" aria-describedby="compression-help" className="rounded border border-border bg-surface p-2" value={profile}
+          <select id="compression-profile" name="compressionProfile" aria-describedby="compression-help" className="rounded-[8px] border border-border bg-bg-alt px-2.5 py-1.5 text-[13px] text-text-main focus:border-brand-500/60 focus:ring-2 focus:ring-brand-500/20 focus:outline-none" value={profile}
             disabled={profileBusy} onChange={e => selectProfile(e.target.value)}>
             {["custom", ...Object.keys(COMPRESSION_PROFILES)].map(value => (
               <option key={value} value={value}>{value === "custom" ? translate("Custom") : value}</option>
             ))}
           </select>
         </label>
-        <p id="compression-help" className="text-sm text-text-muted">{profileHelp[profile]}</p>
+        <p id="compression-help" className="text-[13px] text-text-muted">{profileHelp[profile]}</p>
         {profileError && <p role="alert">{profileError}</p>}
         <div className="flex items-center justify-between pt-2 pb-4 border-b border-border gap-4">
           <div className="min-w-0 flex-1">
@@ -558,7 +558,7 @@ export default function TokenSaverClient() {
                 (RTK)
               </a>
             </p>
-            <p className="text-sm text-text-muted">
+            <p className="text-[13px] text-text-muted">
               git/grep/ls/tree/logs → 60-90% fewer input tokens
             </p>
           </div>
@@ -595,7 +595,7 @@ export default function TokenSaverClient() {
                 {headroomRunning ? "Manage" : "Setup"}
               </button>
             </div>
-            <p className="text-sm text-text-muted mt-1">
+            <p className="text-[13px] text-text-muted mt-1">
               Compress prompts via /v1/compress before routing to the model
             </p>
           </div>
@@ -625,7 +625,7 @@ export default function TokenSaverClient() {
                   return (
                     <div
                       key={extra}
-                      className="flex items-center gap-1.5 text-xs px-2 py-1 rounded border border-success/40 bg-success/5 text-text"
+                      className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-[8px] border border-success/40 bg-success/5 text-text-main"
                       title={extraTitle}
                     >
                       <Toggle
@@ -639,7 +639,7 @@ export default function TokenSaverClient() {
                         type="button"
                         onClick={() => handleRemoveExtra(extra)}
                         disabled={removingExtra === extra}
-                        className="ml-1 text-error underline hover:opacity-80 disabled:opacity-50"
+                        className="ml-1 text-danger underline hover:opacity-80 disabled:opacity-50"
                         title={`Uninstall [${extra}]`}
                       >
                         {removingExtra === extra ? "Uninstalling…" : "Uninstall"}
@@ -651,9 +651,9 @@ export default function TokenSaverClient() {
                 return (
                   <label
                     key={extra}
-                    className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded border cursor-pointer transition-colors ${
+                    className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded-[8px] border cursor-pointer transition-colors ${
                       pending
-                        ? "border-primary bg-primary/10 text-primary"
+                        ? "border-brand-500 bg-brand-500/15 text-primary"
                         : "border-border text-text-muted hover:bg-surface-2"
                     }`}
                     title={extraTitle}
@@ -673,7 +673,7 @@ export default function TokenSaverClient() {
                 <button
                   onClick={handleInstallExtras}
                   disabled={extrasActionLoading}
-                  className="text-xs px-2.5 py-1 rounded bg-primary text-white hover:opacity-90 disabled:opacity-50"
+                  className="h-8 rounded-[8px] bg-brand-500 px-3 text-[13px] font-medium text-white hover:bg-brand-400 disabled:opacity-50"
                 >
                   {extrasActionLoading
                     ? "Installing…"
@@ -682,13 +682,13 @@ export default function TokenSaverClient() {
               )}
             </div>
             {extrasActionError && (
-              <p className="text-xs text-error mt-1">{extrasActionError}</p>
+              <p className="text-xs text-danger mt-1">{extrasActionError}</p>
             )}
             {restartingProxy && (
               <p className="text-xs text-text-muted mt-1">Restarting proxy…</p>
             )}
             {(extrasActionLoading || removingExtra) && installLog && (
-              <pre className="mt-2 max-h-32 overflow-auto rounded bg-surface-2 p-2 text-[10px] leading-tight text-text-muted whitespace-pre-wrap">
+              <pre className="mt-2 max-h-32 overflow-auto rounded-[8px] bg-surface-2 p-2 text-[10px] leading-tight text-text-muted whitespace-pre-wrap">
                 {installLog}
               </pre>
             )}
@@ -716,7 +716,7 @@ export default function TokenSaverClient() {
                 (Caveman)
               </a>
             </p>
-            <p className="text-sm text-text-muted">
+            <p className="text-[13px] text-text-muted">
               Terse-style system prompt → ~65% fewer output tokens (up to 87%)
             </p>
           </div>
@@ -728,9 +728,9 @@ export default function TokenSaverClient() {
                     <button
                       key={lvl.id}
                       onClick={() => handleCavemanLevel(lvl.id)}
-                      className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors ${
+                      className={`h-8 rounded-[8px] border px-3 text-[13px] font-medium transition-colors ${
                         cavemanLevel === lvl.id
-                          ? "bg-primary text-white border-primary"
+                          ? "bg-brand-500 text-white border-brand-500"
                           : "bg-transparent border-border text-text-muted hover:bg-surface-2"
                       }`}
                       title={lvl.desc}
@@ -766,7 +766,7 @@ export default function TokenSaverClient() {
                 (Ponytail)
               </a>
             </p>
-            <p className="text-sm text-text-muted">
+            <p className="text-[13px] text-text-muted">
               Bias the model toward minimal code: YAGNI, reuse stdlib,
               deletion over addition
             </p>
@@ -779,9 +779,9 @@ export default function TokenSaverClient() {
                     <button
                       key={lvl.id}
                       onClick={() => handlePonytailLevel(lvl.id)}
-                      className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors ${
+                      className={`h-8 rounded-[8px] border px-3 text-[13px] font-medium transition-colors ${
                         ponytailLevel === lvl.id
-                          ? "bg-primary text-white border-primary"
+                          ? "bg-brand-500 text-white border-brand-500"
                           : "bg-transparent border-border text-text-muted hover:bg-surface-2"
                       }`}
                       title={lvl.desc}
@@ -807,7 +807,7 @@ export default function TokenSaverClient() {
         <div className="flex items-center justify-between pt-4 mt-4 border-t border-border gap-4 flex-wrap">
           <div className="min-w-0 flex-1">
             <p className="font-medium">Custom system prompt</p>
-            <p className="text-sm text-text-muted">
+            <p className="text-[13px] text-text-muted">
               Appends your own instruction to every request, independently of
               the savers above
             </p>
@@ -827,7 +827,7 @@ export default function TokenSaverClient() {
               onBlur={handleCustomPromptBlur}
               rows={4}
               placeholder="e.g. Prefer editing existing files over creating new ones."
-              className="w-full rounded border border-border bg-transparent p-2 text-xs"
+              className="w-full rounded-[8px] border border-border bg-bg-alt p-2 text-[13px] text-text-main focus:border-brand-500/60 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
             />
             <p className="text-xs text-text-muted mt-1">
               Applied to every provider and model. Sent as-is to upstream; an
@@ -848,7 +848,7 @@ export default function TokenSaverClient() {
                 morluto/rea
               </a>
             </p>
-            <p className="text-sm text-text-muted">
+            <p className="text-[13px] text-text-muted">
               Replaces the built-in security-policy paragraphs with REA
               reverse-engineering guidance and injects it into requests that
               carry none
@@ -892,7 +892,7 @@ export default function TokenSaverClient() {
                 Dashboard
               </a>
             </div>
-            <p className="text-sm text-text-muted mt-1">
+            <p className="text-[13px] text-text-muted mt-1">
               Transforms large textual context into optimized images before
               sending to the LLM. Ideal for huge prompts, tool outputs and long
               conversations.
@@ -926,13 +926,13 @@ export default function TokenSaverClient() {
               href="/api/headroom/proxy/dashboard"
               target="_blank"
               rel="noreferrer"
-              className="w-full rounded border border-border px-4 py-2 text-center text-sm hover:bg-surface-2"
+              className="w-full rounded-[8px] border border-border px-3 py-2 text-center text-sm hover:bg-surface-2"
             >
               Open Headroom Dashboard
             </a>
           )}
           <div className="flex flex-col gap-1">
-            <p className="text-sm font-medium">Proxy URL</p>
+            <p className="text-[13px] font-medium">Proxy URL</p>
             <Input
               value={headroomUrl}
               onChange={(e) => setHeadroomUrl(e.target.value)}
@@ -945,7 +945,7 @@ export default function TokenSaverClient() {
             </p>
           </div>
           <div className="flex flex-col gap-1">
-            <p className="text-sm font-medium">Timeout (ms)</p>
+            <p className="text-[13px] font-medium">Timeout (ms)</p>
             <Input
               disabled={!manual}
               value={String(headroomTimeoutMs)}
@@ -998,9 +998,9 @@ export default function TokenSaverClient() {
             </p>
           ) : (
             <div className="flex flex-col gap-1">
-              <p className="text-sm font-medium">Install then click Start:</p>
+              <p className="text-[13px] font-medium">Install then click Start:</p>
               <div className="flex items-center gap-2">
-                <pre className="flex-1 rounded bg-black/5 dark:bg-white/5 p-2 text-xs font-mono overflow-x-auto">
+                <pre className="flex-1 rounded-[8px] bg-surface-2/50 dark:bg-surface-2/50 p-2 text-xs font-mono overflow-x-auto">
                   {`pip install "headroom-ai[proxy]"`}
                 </pre>
                 <Button
@@ -1042,7 +1042,7 @@ export default function TokenSaverClient() {
         onClose={() => setShowPxpipeModal(false)}
       >
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-text-muted">
+          <p className="text-[13px] text-text-muted">
             Compress prompts using multimodal encoding. Runs in-process — no
             extra server or environment variables required.
           </p>
@@ -1054,8 +1054,8 @@ export default function TokenSaverClient() {
             </span>
           </div>
           {pxpipeHealth?.checks?.length > 0 && (
-            <div className="flex flex-col gap-1 rounded border border-border p-3">
-              <p className="text-sm font-medium mb-1">Health check</p>
+            <div className="flex flex-col gap-1 rounded-[8px] border border-border p-3">
+              <p className="text-[13px] font-medium mb-1">Health check</p>
               {pxpipeHealth.checks.map((check) => (
                 <div key={check.id} className="flex items-center justify-between text-xs">
                   <span className={check.ok ? "text-success" : "text-warning"}>
@@ -1107,14 +1107,14 @@ export default function TokenSaverClient() {
               </Button>
               <a
                 href="/dashboard/pxpipe#logs"
-                className="col-span-2 rounded border border-border px-4 py-2 text-center text-sm hover:bg-surface-2"
+                className="col-span-2 rounded-[8px] border border-border px-3 py-2 text-center text-sm hover:bg-surface-2"
               >
                 Open Logs
               </a>
             </div>
           )}
           <div className="flex flex-col gap-1">
-            <p className="text-sm font-medium">Minimum prompt size (chars)</p>
+            <p className="text-[13px] font-medium">Minimum prompt size (chars)</p>
             <Input
               value={String(pxpipeMinChars)}
               onChange={(e) => setPxpipeMinChars(e.target.value)}

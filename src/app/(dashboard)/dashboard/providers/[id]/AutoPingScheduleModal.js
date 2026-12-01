@@ -87,7 +87,7 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-text-muted">
+        <p className="text-[13px] text-text-muted">
           Configure automated quota pings{connection?.name ? ` for ${connection.name}` : ""} — pick one mode.
         </p>
 
@@ -100,9 +100,9 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
                 type="button"
                 onClick={() => update({ mode: option.value })}
                 className={cn(
-                  "flex h-9 items-center justify-center gap-1.5 rounded-[8px] px-3 text-sm font-medium transition-all",
+                  "flex h-9 items-center justify-center gap-1.5 rounded-[8px] px-3 text-[13px] font-medium transition-all",
                   isSelected
-                    ? "bg-surface text-text-main shadow-sm"
+                    ? "bg-surface text-text-main shadow-none"
                     : "text-text-muted hover:text-text-main"
                 )}
               >
@@ -116,14 +116,14 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
         </div>
 
         {form.mode === "reset" && (
-          <p className="text-xs text-text-muted">
+          <p className="text-[12px] text-text-muted">
             Pings right after the 5h quota window resets, so a new window starts immediately.
           </p>
         )}
 
         {form.mode === "schedule" && (
           <div className="flex flex-col gap-4">
-            <p className="text-xs text-text-muted">
+            <p className="text-[12px] text-text-muted">
               Pings at fixed local times so the 5h windows align with your workday.
             </p>
 
@@ -134,7 +134,7 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
                 value={form.anchor}
                 onChange={(e) => update({ anchor: e.target.value })}
                 error={anchorValid ? "" : "Use HH:MM"}
-                inputClassName="ring-1 ring-black/10 dark:ring-white/15"
+                inputClassName="ring-1 ring-border "
               />
               <Input
                 label="Window (hours)"
@@ -145,7 +145,7 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
                 value={form.windowHours}
                 onChange={(e) => update({ windowHours: e.target.value })}
                 error={windowValid ? "" : "0.5 – 24"}
-                inputClassName="ring-1 ring-black/10 dark:ring-white/15"
+                inputClassName="ring-1 ring-border "
               />
               <Input
                 label="Pings per day"
@@ -157,17 +157,17 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
                 onChange={(e) => update({ slotsPerDay: e.target.value })}
                 error={slotsValid ? "" : `1 – ${slotsMax}`}
                 hint={slotsValid ? `Max ${slotsMax}` : ""}
-                inputClassName="ring-1 ring-black/10 dark:ring-white/15"
+                inputClassName="ring-1 ring-border "
               />
             </div>
 
             {previewSlots.length > 0 && (
               <div className="rounded-[10px] bg-surface-2 px-3 py-2.5">
-                <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
+                <p className="text-[12px] font-medium text-text-muted">
                   Daily slots ({form.timezone})
                 </p>
-                <p className="mt-1 text-sm font-medium text-text-main">{previewSlots.join("  →  ")}</p>
-                <p className="mt-1 text-xs text-text-muted">
+                <p className="mt-1 text-[13px] font-medium text-text-main">{previewSlots.join("  →  ")}</p>
+                <p className="mt-1 text-[12px] text-text-muted">
                   Covers {previewSlots[0]} – {coverageEnd}, then pauses until {previewSlots[0]} next day.
                 </p>
               </div>

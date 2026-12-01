@@ -2,16 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react";
 import PropTypes from "prop-types";
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
 import Card from "@/shared/components/Card";
+import { StepChart, StatTabs, ChartEmpty, CHART } from "@/shared/components/charts";
 import { fmtCompactTokens } from "./tokenDisplay";
 
 const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
@@ -23,12 +15,12 @@ const VIEW_MODES = [
   { value: "cost", label: "Cost" },
 ];
 
-export const REQUEST_COLOR = "#14b8a6";
+export const REQUEST_COLOR = "#e5b33a";
 
 const VIEW_CONFIG = {
-  tokens:   { dataKey: "tokens",   color: "#6366f1", gradId: "gradTokens",   formatter: fmtCompactTokens, label: "Tokens" },
-  requests: { dataKey: "requests", color: REQUEST_COLOR, gradId: "gradRequests", formatter: fmtRequests, label: "Requests" },
-  cost:     { dataKey: "cost",     color: "#f59e0b", gradId: "gradCost",     formatter: fmtCost,     label: "Cost" },
+  tokens:   { dataKey: "tokens",   color: CHART.amber,  formatter: fmtCompactTokens, label: "Tokens" },
+  requests: { dataKey: "requests", color: REQUEST_COLOR, formatter: fmtRequests, label: "Requests" },
+  cost:     { dataKey: "cost",     color: CHART.indigo, formatter: fmtCost,     label: "Cost" },
 };
 
 export default function UsageChart({ period = "7d" }) {
@@ -57,80 +49,40 @@ export default function UsageChart({ period = "7d" }) {
 
   const cfg = VIEW_CONFIG[viewMode];
   const hasData = data.some((d) => (d[cfg.dataKey] || 0) > 0);
+  const totalOf = (key) => data.reduce((sum, d) => sum + (Number(d[key]) || 0), 0);
 
   return (
-    <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
-      <div
-        className="grid w-full items-center gap-1 rounded-lg border border-border bg-bg-subtle p-1 sm:w-auto sm:self-start"
-        style={{ gridTemplateColumns: `repeat(${VIEW_MODES.length}, minmax(0, 1fr))` }}
-      >
-        {VIEW_MODES.map((m) => (
-          <button
-            key={m.value}
-            onClick={() => setViewMode(m.value)}
-            className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${viewMode === m.value ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text hover:bg-bg-hover"}`}
-          >
-            {m.label}
-          </button>
-        ))}
+    <Card className="flex min-w-0 flex-col gap-4 p-3 sm:p-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-[15px] font-medium tracking-tight text-text-main">Usage over time</h3>
+        {loading && <span className="material-symbols-outlined animate-spin text-[16px] text-text-subtle">progress_activity</span>}
       </div>
+      <StatTabs
+        items={VIEW_MODES.map((m) => ({
+          key: m.value,
+          label: m.label,
+          value:
+            m.value === "cost"
+              ? "$" + totalOf("cost").toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+              : VIEW_CONFIG[m.value].formatter(totalOf(VIEW_CONFIG[m.value].dataKey)),
+          color: VIEW_CONFIG[m.value].color,
+        }))}
+        active={viewMode}
+        onChange={setViewMode}
+      />
 
-      {loading ? (
-        <div className="h-48 flex items-center justify-center text-text-muted text-sm">Loading...</div>
+      {loading && !data.length ? (
+        <div className="skeleton h-[240px] w-full rounded-[8px]" />
       ) : !hasData ? (
-        <div className="h-48 flex items-center justify-center text-text-muted text-sm">No data for this period</div>
+        <ChartEmpty height={240}>No {cfg.label.toLowerCase()} recorded for this period</ChartEmpty>
       ) : (
-        <ResponsiveContainer width="100%" height={220}>
-          <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-            <defs>
-              <linearGradient id="gradTokens" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#6366f1" stopOpacity={0.25} />
-                <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
-              </linearGradient>
-              <linearGradient id="gradRequests" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor={REQUEST_COLOR} stopOpacity={0.25} />
-                <stop offset="95%" stopColor={REQUEST_COLOR} stopOpacity={0} />
-              </linearGradient>
-              <linearGradient id="gradCost" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.25} />
-                <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.1} />
-            <XAxis
-              dataKey="label"
-              tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
-              tickLine={false}
-              axisLine={false}
-              interval="preserveStartEnd"
-            />
-            <YAxis
-              tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={cfg.formatter}
-              width={50}
-            />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: "var(--color-bg)",
-                border: "1px solid var(--color-border)",
-                borderRadius: "8px",
-                fontSize: "12px",
-              }}
-              formatter={(value) => [cfg.formatter(value), cfg.label]}
-            />
-            <Area
-              type="monotone"
-              dataKey={cfg.dataKey}
-              stroke={cfg.color}
-              strokeWidth={2}
-              fill={`url(#${cfg.gradId})`}
-              dot={false}
-              activeDot={{ r: 4 }}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
+        <StepChart
+          data={data}
+          height={240}
+          series={[{ key: cfg.dataKey, name: cfg.label, color: cfg.color, area: true }]}
+          formatter={cfg.formatter}
+          showAvgOf={cfg.dataKey}
+        />
       )}
     </Card>
   );

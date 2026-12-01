@@ -18,16 +18,16 @@ export default function Card({
     none: "",
     xs: "p-3",
     sm: "p-4",
-    md: "p-6",
-    lg: "p-8",
+    md: "p-4",
+    lg: "p-6",
   };
 
   return (
     <div
       className={cn(
-        "bg-surface border border-border-subtle",
-        elev ? "rounded-[14px] shadow-[var(--shadow-elev)]" : "rounded-[14px] shadow-[var(--shadow-soft)]",
-        hover && "hover:shadow-[var(--shadow-warm)] hover:border-brand-500/30 transition-all cursor-pointer",
+        "bg-surface border border-border rounded-[10px]",
+        elev && "shadow-[var(--shadow-elev)]",
+        hover && "hover:border-brand-500/40 hover:bg-surface-2/40 transition-colors cursor-pointer",
         paddings[padding],
         className
       )}
@@ -37,16 +37,16 @@ export default function Card({
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             {icon && (
-              <div className="p-2 rounded-[10px] bg-bg text-text-muted">
-                <span className="material-symbols-outlined text-[20px]">{icon}</span>
+              <div className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface-2 text-text-muted">
+                <span className="material-symbols-outlined text-[18px]">{icon}</span>
               </div>
             )}
             <div>
               {title && (
-                <h3 className="text-text-main font-semibold">{title}</h3>
+                <h3 className="text-[15px] font-medium tracking-tight text-text-main">{title}</h3>
               )}
               {subtitle && (
-                <p className="text-sm text-text-muted">{subtitle}</p>
+                <p className="text-xs text-text-subtle">{subtitle}</p>
               )}
             </div>
           </div>
@@ -62,8 +62,8 @@ Card.Section = function CardSection({ children, className, ...props }) {
   return (
     <div
       className={cn(
-        "p-4 rounded-[10px]",
-        "bg-bg border border-border-subtle",
+        "p-4 rounded-[8px]",
+        "bg-bg-alt border border-border",
         className
       )}
       {...props}

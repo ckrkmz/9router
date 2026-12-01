@@ -48,9 +48,9 @@ function UsageContent() {
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
-      {/* Tabs + period selector on same row */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex min-w-0 flex-col gap-4 px-1 sm:px-0">
+      {/* Tabs (underline) + period selector on the same row, sharing one hairline */}
+      <div className="flex flex-col gap-2 border-b border-border sm:flex-row sm:items-end sm:justify-between">
         <SegmentedControl
           options={[
             { value: "overview", label: "Overview" },
@@ -59,7 +59,8 @@ function UsageContent() {
           ]}
           value={activeTab}
           onChange={handleTabChange}
-          className="w-full sm:w-auto"
+          variant="underline"
+          className="border-b-0"
         />
         {activeTab === "overview" && (
           <SegmentedControl
@@ -67,7 +68,7 @@ function UsageContent() {
             value={period}
             onChange={setPeriod}
             size="sm"
-            className="w-full sm:w-auto"
+            className="mb-2 w-full sm:w-auto"
           />
         )}
       </div>

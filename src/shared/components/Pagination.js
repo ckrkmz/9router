@@ -43,7 +43,7 @@ export default function Pagination({
     >
       {/* Info text */}
       {totalItems > 0 && (
-        <div className="text-sm text-text-muted">
+        <div className="text-[13px] text-text-muted">
           Showing <span className="font-medium text-text-main">{startItem}</span> to{" "}
           <span className="font-medium text-text-main">{endItem}</span> of{" "}
           <span className="font-medium text-text-main">{totalItems}</span> results
@@ -54,13 +54,13 @@ export default function Pagination({
         {/* Page size selector */}
         {onPageSizeChange && (
           <div className="flex items-center gap-2">
-            <span className="text-sm text-text-muted">Rows:</span>
+            <span className="text-[13px] text-text-muted">Rows:</span>
             <select
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
               className={cn(
-                "h-9 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
-                "text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20",
+                "h-8 rounded-[8px] border border-border bg-bg-alt px-2",
+                "text-[13px] text-text-main focus:outline-none focus:ring-2 focus:ring-brand-500/20",
                 "cursor-pointer"
               )}
               style={{ colorScheme: 'auto' }}

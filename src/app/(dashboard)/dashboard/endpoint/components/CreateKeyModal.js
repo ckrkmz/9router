@@ -106,7 +106,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
           />
           <OwnershipFields />
           <fieldset disabled={busy} className="space-y-1">
-            <label className="inline-flex min-h-11 items-center gap-2 text-sm font-medium">
+            <label className="inline-flex min-h-11 items-center gap-2 text-[13px] font-medium">
               <input
                 type="checkbox"
                 checked={restricted}
@@ -117,7 +117,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
             {restricted && (
               <>
                 {allow.length === 0 && (
-                  <p className="text-xs text-orange-500">
+                  <p className="text-xs text-warning">
                     No combos or models allowed — this key can call nothing.
                   </p>
                 )}
@@ -128,7 +128,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
                         type="button"
                         onClick={() => setAllow((list) => list.filter((item) => item !== value))}
                         aria-label={`Remove ${value}`}
-                        className="rounded border border-border px-2 py-1 text-sm"
+                        className="rounded-[8px] border border-border px-2 py-1 text-sm"
                       >
                         <code>{value}</code> ×
                       </button>
@@ -139,7 +139,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
                   type="button"
                   ref={pickerButton}
                   onClick={openPicker}
-                  className="min-h-11 text-sm font-medium text-primary"
+                  className="min-h-11 text-[13px] font-medium text-primary"
                 >
                   Add combo or model
                 </button>
@@ -147,7 +147,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
             )}
           </fieldset>
           <fieldset disabled={busy} className="space-y-2">
-            <legend className="text-sm font-medium text-text-main">Allowed accounts</legend>
+            <legend className="text-[13px] font-medium text-text-main">Allowed accounts</legend>
             <p className="text-xs text-text-muted">
               Only selected accounts are used; a provider with every account off is disabled for this key.
             </p>
@@ -163,7 +163,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
             />
           </fieldset>
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Request quotas</legend>
+            <legend className="text-[13px] font-medium">Request quotas</legend>
             <p id={id + "-limits"} className="text-xs text-text-muted">
               Leave a limit blank for unlimited requests. Periods reset in UTC.
             </p>
@@ -200,7 +200,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
               <span>{zone}</span> · <span>Leave blank for no expiry.</span>
             </p>
           </div>
-          <p hidden={!error} role="alert" className="text-sm text-red-600">
+          <p hidden={!error} role="alert" className="text-sm text-danger">
             {error}
           </p>
           <div className="flex gap-2">

@@ -181,7 +181,7 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }) {
     <Modal isOpen={isOpen} title={translate("Bulk Add Grok CLI Accounts")} onClose={handleClose}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-text-muted">
+          <p className="text-[12px] text-text-muted">
             {translate("Upload multiple .json files or paste JSON array / object.")}
           </p>
           <input
@@ -208,14 +208,14 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }) {
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`relative rounded border transition-colors ${
+          className={`relative rounded-[8px] border transition-colors ${
             isDragging
-              ? "border-primary bg-primary/10 ring-2 ring-primary/30"
-              : "border-accent/30 bg-sidebar"
+              ? "border-primary bg-brand-500/10 ring-2 ring-primary/30"
+              : "border-brand-500/30 bg-bg-alt"
           }`}
         >
           <textarea
-            className="w-full rounded bg-transparent p-2.5 text-sm font-mono resize-y min-h-[240px] focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-full rounded-[8px] bg-bg-alt p-2.5 text-[13px] font-mono resize-y min-h-[240px] focus:outline-none focus:ring-1 focus:ring-primary"
             placeholder={PLACEHOLDER}
             value={jsonText}
             onChange={(e) => {
@@ -226,9 +226,9 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }) {
           />
 
           {isDragging && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-sidebar/90 rounded pointer-events-none backdrop-blur-xs">
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-bg-alt/90 rounded-[8px] pointer-events-none backdrop-blur-xs">
               <span className="material-symbols-outlined text-3xl text-primary mb-1">upload_file</span>
-              <span className="text-sm font-medium text-primary">
+              <span className="text-[13px] font-medium text-primary">
                 {translate("Drop .json files here")}
               </span>
             </div>
@@ -236,8 +236,8 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }) {
         </div>
 
         {fileCountInfo && (
-          <div className="flex items-center gap-1.5 text-xs text-green-400 font-medium bg-green-500/10 border border-green-500/20 px-2.5 py-1.5 rounded">
-            <span className="material-symbols-outlined text-sm">check_circle</span>
+          <div className="flex items-center gap-1.5 text-[12px] text-success font-medium bg-emerald-500/12 border border-emerald-500/20 px-2.5 py-1.5 rounded">
+            <span className="material-symbols-outlined text-[13px]">check_circle</span>
             <span>
               {translate("Loaded")} {fileCountInfo.accountsCount} {translate("account(s) from")}{" "}
               {fileCountInfo.filesCount} {translate("file(s)")}
@@ -246,18 +246,18 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }) {
         )}
 
         {parseError && (
-          <p className="text-xs text-red-500 break-words">{parseError}</p>
+          <p className="text-[12px] text-danger break-words">{parseError}</p>
         )}
 
         {result && result.failed > 0 && (
           <div className="flex flex-col gap-2">
-            <div className="text-sm font-medium text-yellow-400">
+            <div className="text-[13px] font-medium text-brand-300">
               ✗ {result.failed} {translate("failed")}
             </div>
             {failedItems.length > 0 && (
-              <ul className="rounded border border-accent/20 bg-sidebar/50 p-2 text-xs font-mono max-h-40 overflow-y-auto">
+              <ul className="rounded-[8px] border border-brand-500/20 bg-bg-alt/50 p-2 text-[12px] font-mono max-h-40 overflow-y-auto">
                 {failedItems.map((item) => (
-                  <li key={item.index} className="text-red-400">
+                  <li key={item.index} className="text-danger">
                     [{item.index}] {item.error}
                   </li>
                 ))}

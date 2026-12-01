@@ -65,7 +65,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
           {access.allow.map((entry) => (
             <span
               key={entry}
-              className="flex items-center gap-1 rounded-xl border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-xs text-text-main"
+              className="flex items-center gap-1 rounded-[5px] border border-brand-500/30 bg-brand-500/15 px-1.5 py-0.5 font-mono text-[11px] text-text-main"
             >
               {entry}
               <button
@@ -82,7 +82,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
           ))}
           <button
             onClick={openPicker}
-            className="flex items-center gap-0.5 rounded-xl border border-dashed border-border px-2 py-0.5 text-xs font-medium text-primary hover:border-primary/50"
+            className="flex items-center gap-0.5 rounded-[5px] border border-dashed border-border px-1.5 py-0.5 text-[11px] font-medium text-primary hover:border-brand-500/50"
           >
             <span className="material-symbols-outlined leading-none" style={{ fontSize: "14px" }}>
               add

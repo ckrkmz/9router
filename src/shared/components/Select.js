@@ -19,7 +19,7 @@ export default function Select({
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {label && (
-        <label className="text-sm font-medium text-text-main">
+        <label className="text-[13px] font-medium text-text-muted">
           {label}
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
@@ -30,9 +30,9 @@ export default function Select({
           onChange={onChange}
           disabled={disabled}
           className={cn(
-            "w-full py-2.5 px-3 pr-10 text-sm text-text-main",
-            "bg-surface-2 border border-transparent rounded-[10px] appearance-none",
-            "focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500/40",
+            "w-full py-2 px-3 pr-10 text-sm text-text-main",
+            "bg-bg-alt border border-border rounded-[8px] appearance-none",
+            "focus:outline-none focus-ring hover:border-text-subtle/40",
             "transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed",
             "text-[16px] sm:text-sm",
             error && "ring-1 ring-red-500 focus:ring-2 focus:ring-red-500/40 border-red-500/40",

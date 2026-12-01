@@ -772,14 +772,14 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                 <button
                   type="button"
                   onClick={() => { setAuthMode("browser"); setError(null); setStep("waiting"); startOAuthFlow(); }}
-                  className={`flex-1 rounded-lg border px-3 py-2 text-sm transition-colors ${authMode === "browser" ? "border-primary bg-primary/10 text-primary" : "border-border text-text-muted hover:text-primary"}`}
+                  className={`flex-1 rounded-[8px] border px-3 py-2 text-[13px] transition-colors ${authMode === "browser" ? "border-primary bg-brand-500/10 text-primary" : "border-border text-text-muted hover:text-primary"}`}
                 >
                   🌐 Sign in with browser
                 </button>
                 <button
                   type="button"
                   onClick={() => { setAuthMode("paste-token"); setError(null); setStep("input"); }}
-                  className={`flex-1 rounded-lg border px-3 py-2 text-sm transition-colors ${authMode === "paste-token" ? "border-primary bg-primary/10 text-primary" : "border-border text-text-muted hover:text-primary"}`}
+                  className={`flex-1 rounded-[8px] border px-3 py-2 text-[13px] transition-colors ${authMode === "paste-token" ? "border-primary bg-brand-500/10 text-primary" : "border-border text-text-muted hover:text-primary"}`}
                 >
                   🔑 Paste token
                 </button>
@@ -789,21 +789,21 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
             {authMode === "browser" && (
               <>
                 {step === "waiting" && (
-                  <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-sidebar/50">
+                  <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-[8px] bg-bg-alt/50">
                     <span className="material-symbols-outlined text-base text-primary animate-spin">progress_activity</span>
-                    <span className="text-sm">Waiting for browser authorization…</span>
+                    <span className="text-[13px]">Waiting for browser authorization…</span>
                   </div>
                 )}
                 {step === "input" && (
                   <div className="space-y-3">
-                    <p className="text-sm text-text-muted">
+                    <p className="text-[13px] text-text-muted">
                       Popup was blocked. After authorizing in the browser, paste the full callback URL here:
                     </p>
                     <Input
                       value={callbackUrl}
                       onChange={(e) => setCallbackUrl(e.target.value)}
                       placeholder="http://127.0.0.1:.../callback?..."
-                      className="font-mono text-xs"
+                      className="font-mono text-[12px]"
                     />
                     <div className="flex gap-2">
                       <Button onClick={handleManualSubmit} fullWidth disabled={!callbackUrl}>Connect</Button>
@@ -817,19 +817,19 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
             {authMode === "paste-token" && PASTE_TOKEN_PROVIDERS[provider] && (
               <div className="space-y-3">
                 {ideStatus && !ideStatus.installed && (
-                  <div className={`px-3 py-2 rounded-lg text-sm ${PASTE_TOKEN_PROVIDERS[provider].ideOptional ? "bg-blue-500/10 text-blue-700 dark:text-blue-300" : "bg-yellow-500/10 text-yellow-700 dark:text-yellow-300"}`}>
+                  <div className={`px-3 py-2 rounded-[8px] text-[13px] ${PASTE_TOKEN_PROVIDERS[provider].ideOptional ? "bg-brand-500/10 text-brand-500 " : "bg-brand-500/10 text-brand-300"}`}>
                     {PASTE_TOKEN_PROVIDERS[provider].ideName} IDE not detected.
                     {PASTE_TOKEN_PROVIDERS[provider].ideOptional
                       ? " You can still grab the token from DevTools."
                       : ` Install ${PASTE_TOKEN_PROVIDERS[provider].ideName} IDE to get the token, or use "Sign in with browser".`}
                   </div>
                 )}
-                <p className="text-sm text-text-muted">{PASTE_TOKEN_PROVIDERS[provider].instructions}</p>
+                <p className="text-[13px] text-text-muted">{PASTE_TOKEN_PROVIDERS[provider].instructions}</p>
                 <Input
                   value={pasteToken}
                   onChange={(e) => setPasteToken(e.target.value)}
                   placeholder={PASTE_TOKEN_PROVIDERS[provider].placeholder}
-                  className="font-mono text-xs"
+                  className="font-mono text-[12px]"
                 />
                 <div className="flex gap-2">
                   <Button onClick={handleManualSubmit} fullWidth disabled={!pasteToken}>Connect</Button>
@@ -844,11 +844,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         {(step === "waiting" || step === "input") && !isDeviceCode && !PROXY_OAUTH_PROVIDERS.has(provider) && (
           <>
             {/* Option A: Auto via popup */}
-            <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-sidebar/50">
+            <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-[8px] bg-bg-alt/50">
               <span className="material-symbols-outlined text-base text-primary animate-spin">
                 progress_activity
               </span>
-              <span className="text-sm">
+              <span className="text-[13px]">
                 {isXaiProvider ? "Waiting for Grok Build OAuth…" : "Waiting for popup authorization…"}
               </span>
             </div>
@@ -856,18 +856,18 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
             {/* Divider */}
             <div className="flex items-center gap-3 my-1">
               <div className="flex-1 h-px bg-border" />
-              <span className="text-xs text-text-muted uppercase tracking-wider">Or paste callback URL manually</span>
+              <span className="text-[12px] text-text-muted ">Or paste callback URL manually</span>
               <div className="flex-1 h-px bg-border" />
             </div>
 
             {/* Option B: Manual paste */}
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-medium mb-2">
+                <p className="text-[13px] font-medium mb-2">
                   Step 1: Open this {isXaiProvider ? "Grok Build OAuth URL" : "URL"} in your browser
                 </p>
                 <div className="flex gap-2">
-                  <Input value={authData?.authUrl || ""} readOnly className="flex-1 font-mono text-xs" />
+                  <Input value={authData?.authUrl || ""} readOnly className="flex-1 font-mono text-[12px]" />
                   <Button variant="secondary" icon={copied === "auth_url" ? "check" : "content_copy"} onClick={() => copy(authData?.authUrl, "auth_url")} disabled={!authData?.authUrl}>
                     Copy
                   </Button>
@@ -875,10 +875,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
               </div>
 
               <div>
-                <p className="text-sm font-medium mb-2">
+                <p className="text-[13px] font-medium mb-2">
                   Step 2: Paste the {provider === "xai" ? "callback URL or copied code" : isKimchiProvider ? "callback URL or copied token" : "callback URL"} here
                 </p>
-                <p className="text-xs text-text-muted mb-2">
+                <p className="text-[12px] text-text-muted mb-2">
                   {provider === "xai"
                     ? "If xAI shows a code instead of redirecting, paste that code here."
                     : isKimchiProvider
@@ -889,7 +889,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                   value={callbackUrl}
                   onChange={(e) => setCallbackUrl(e.target.value)}
                   placeholder={manualPlaceholder}
-                  className="font-mono text-xs"
+                  className="font-mono text-[12px]"
                 />
               </div>
             </div>
@@ -909,13 +909,13 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         {step === "waiting" && isDeviceCode && deviceData && (
           <>
             <div className="text-center py-4">
-              <p className="text-sm text-text-muted mb-4">
+              <p className="text-[13px] text-text-muted mb-4">
                 Visit the login URL below and authorize:
               </p>
-              <div className="bg-sidebar p-4 rounded-lg mb-4">
-                <p className="text-xs text-text-muted mb-1">Login URL</p>
+              <div className="bg-bg-alt p-4 rounded-[8px] mb-4">
+                <p className="text-[12px] text-text-muted mb-1">Login URL</p>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 text-sm break-all">{deviceLoginUrl}</code>
+                  <code className="flex-1 text-[13px] break-all">{deviceLoginUrl}</code>
                   <Button
                     size="sm"
                     variant="ghost"
@@ -935,10 +935,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                 </div>
               </div>
               {deviceData.user_code && (
-                <div className="bg-primary/10 p-4 rounded-lg">
-                  <p className="text-xs text-text-muted mb-1">Your Code</p>
+                <div className="bg-brand-500/10 p-4 rounded-[8px]">
+                  <p className="text-[12px] text-text-muted mb-1">Your Code</p>
                   <div className="flex items-center justify-center gap-2">
-                    <p className="text-2xl font-mono font-bold text-primary">{deviceData.user_code}</p>
+                    <p className="text-2xl font-mono font-medium text-primary">{deviceData.user_code}</p>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -950,7 +950,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
               )}
             </div>
             {polling && (
-              <div className="flex items-center justify-center gap-2 text-sm text-text-muted">
+              <div className="flex items-center justify-center gap-2 text-[13px] text-text-muted">
                 <span className="material-symbols-outlined animate-spin">progress_activity</span>
                 Waiting for authorization...
               </div>
@@ -961,11 +961,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         {/* Success Step */}
         {step === "success" && (
           <div className="text-center py-6">
-            <div className="size-16 mx-auto mb-4 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-              <span className="material-symbols-outlined text-3xl text-green-600">check_circle</span>
+            <div className="size-16 mx-auto mb-4 rounded-full bg-emerald-500/12 flex items-center justify-center">
+              <span className="material-symbols-outlined text-3xl text-success">check_circle</span>
             </div>
-            <h3 className="text-lg font-semibold mb-2">Connected Successfully!</h3>
-            <p className="text-sm text-text-muted mb-4">
+            <h3 className="text-[15px] font-medium mb-2">Connected Successfully!</h3>
+            <p className="text-[13px] text-text-muted mb-4">
               Your {providerInfo.name} account has been connected.
             </p>
             <Button onClick={handleClose} fullWidth>
@@ -977,11 +977,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         {/* Error Step */}
         {step === "error" && (
           <div className="text-center py-6">
-            <div className="size-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
-              <span className="material-symbols-outlined text-3xl text-red-600">error</span>
+            <div className="size-16 mx-auto mb-4 rounded-full bg-rose-500/12 flex items-center justify-center">
+              <span className="material-symbols-outlined text-3xl text-danger">error</span>
             </div>
-            <h3 className="text-lg font-semibold mb-2">Connection Failed</h3>
-            <p className="text-sm text-red-600 mb-4">{error}</p>
+            <h3 className="text-[15px] font-medium mb-2">Connection Failed</h3>
+            <p className="text-[13px] text-danger mb-4">{error}</p>
             <div className="flex gap-2">
               <Button onClick={startOAuthFlow} variant="secondary" fullWidth>
                 Try Again

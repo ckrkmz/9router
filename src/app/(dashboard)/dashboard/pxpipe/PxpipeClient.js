@@ -1,15 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+import { StepChart, ChartEmpty, CHART } from "@/shared/components/charts";
 import { Card, Button } from "@/shared/components";
 
 const fmtTokens = (n) => {
@@ -51,9 +43,9 @@ const REASON_LABELS = {
 function SummaryCard({ label, value, sub, tone }) {
   return (
     <Card className="p-4">
-      <p className="text-xs text-text-muted uppercase tracking-wide">{label}</p>
-      <p className={`text-xl font-semibold mt-1 ${tone || ""}`}>{value}</p>
-      {sub && <p className="text-xs text-text-muted mt-0.5">{sub}</p>}
+      <p className="text-[12px] text-text-muted tracking-tight">{label}</p>
+      <p className={`metric-value text-[20px] font-medium mt-1 ${tone || ""}`}>{value}</p>
+      {sub && <p className="text-[12px] text-text-muted mt-0.5">{sub}</p>}
     </Card>
   );
 }
@@ -104,12 +96,12 @@ export default function PxpipeClient() {
   return (
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h2 className="text-lg font-semibold flex items-center gap-2">
-          <span className="material-symbols-outlined text-primary">image</span>
+        <h2 className="text-[15px] font-medium flex items-center gap-2">
+          <span className="material-symbols-outlined text-brand-500">image</span>
           PXPIPE Dashboard
         </h2>
         <div className="flex items-center gap-2">
-          <a href="/dashboard/token-saver" className="text-xs text-primary underline hover:opacity-80">
+          <a href="/dashboard/token-saver" className="text-[12px] text-brand-500 underline hover:opacity-80">
             Token Saver settings
           </a>
           <Button size="sm" variant="ghost" onClick={refresh} disabled={loading}>
@@ -122,7 +114,7 @@ export default function PxpipeClient() {
         <SummaryCard
           label="Status"
           value={statusLabel}
-          tone={health?.healthy ? "text-success" : status?.installed ? "text-warning" : "text-text-muted"}
+          tone={health?.healthy ? "text-success" : status?.installed ? "text-brand-400" : "text-text-muted"}
           sub={status?.enabled ? "Enabled in pipeline" : "Disabled in pipeline"}
         />
         <SummaryCard label="Version" value={status?.version ? `v${status.version}` : "—"} sub="pxpipe-proxy" />
@@ -135,15 +127,15 @@ export default function PxpipeClient() {
       <Card className="p-4">
         <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
           <h3 className="font-medium">Token savings (estimated)</h3>
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-bg-subtle p-1">
+          <div className="flex items-center gap-1 rounded-[8px] border border-border bg-surface-2 p-1">
             {WINDOW_TABS.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setWindowId(tab.id)}
-                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                className={`px-3 py-1 rounded-[8px] text-[12px] font-medium transition-colors ${
                   windowId === tab.id
-                    ? "bg-primary text-white shadow-sm"
-                    : "text-text-muted hover:text-text hover:bg-bg-hover"
+                    ? "bg-brand-500 text-white "
+                    : "text-text-muted hover:text-text-main hover:bg-surface-2"
                 }`}
               >
                 {tab.label}
@@ -153,23 +145,23 @@ export default function PxpipeClient() {
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
           <div>
-            <p className="text-xs text-text-muted">Original tokens</p>
-            <p className="text-lg font-semibold">{w ? fmtTokens(w.tokensBeforeEst) : "—"}</p>
+            <p className="text-[12px] text-text-muted">Original tokens</p>
+            <p className="metric-value text-[15px] font-medium">{w ? fmtTokens(w.tokensBeforeEst) : "—"}</p>
           </div>
           <div>
-            <p className="text-xs text-text-muted">After PXPIPE</p>
-            <p className="text-lg font-semibold">{w ? fmtTokens(w.tokensAfterEst) : "—"}</p>
+            <p className="text-[12px] text-text-muted">After PXPIPE</p>
+            <p className="metric-value text-[15px] font-medium">{w ? fmtTokens(w.tokensAfterEst) : "—"}</p>
           </div>
           <div>
-            <p className="text-xs text-text-muted">Saved</p>
-            <p className="text-lg font-semibold text-success">{w ? fmtTokens(w.tokensSavedEst) : "—"}</p>
+            <p className="text-[12px] text-text-muted">Saved</p>
+            <p className="metric-value text-[15px] font-medium text-success">{w ? fmtTokens(w.tokensSavedEst) : "—"}</p>
           </div>
           <div>
-            <p className="text-xs text-text-muted">Reduction</p>
-            <p className="text-lg font-semibold text-success">{w ? `${w.savedPct}%` : "—"}</p>
+            <p className="text-[12px] text-text-muted">Reduction</p>
+            <p className="metric-value text-[15px] font-medium text-success">{w ? `${w.savedPct}%` : "—"}</p>
           </div>
         </div>
-        <p className="text-xs text-text-muted mt-3">
+        <p className="text-[12px] text-text-muted mt-3">
           Estimates from body size before/after imaging; billed usage per request
           (recorded on the Usage page) remains the ground truth. Images generated:{" "}
           {w ? w.imagesGenerated.toLocaleString() : "—"} · avg compression time:{" "}
@@ -178,36 +170,31 @@ export default function PxpipeClient() {
       </Card>
 
       <Card className="p-4">
-        <h3 className="font-medium mb-3">Tokens saved — last 30 days</h3>
+        <h3 className="mb-3 text-[15px] font-medium tracking-tight text-text-main">Tokens saved <span className="text-[12.5px] font-normal text-text-subtle">· last 30 days</span></h3>
         {stats?.timeline?.some((d) => d.tokensSavedEst > 0) ? (
-          <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={stats.timeline} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="gradPxpipe" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.25} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.2} />
-              <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={(d) => d.slice(5)} />
-              <YAxis tick={{ fontSize: 11 }} tickFormatter={fmtTokens} width={48} />
-              <Tooltip formatter={(v) => [fmtTokens(v), "Tokens saved"]} labelFormatter={(d) => d} />
-              <Area type="monotone" dataKey="tokensSavedEst" stroke="#10b981" fill="url(#gradPxpipe)" strokeWidth={2} />
-            </AreaChart>
-          </ResponsiveContainer>
+          <StepChart
+            data={stats.timeline}
+            xKey="date"
+            height={220}
+            series={[{ key: "tokensSavedEst", name: "Tokens saved", color: CHART.amber, area: true }]}
+            formatter={fmtTokens}
+            xTickFormatter={(d) => String(d).slice(5)}
+            labelFormatter={(d) => d}
+            showAvgOf="tokensSavedEst"
+          />
         ) : (
-          <div className="h-32 flex items-center justify-center text-text-muted text-sm">
+          <ChartEmpty height={180} icon="savings">
             No savings recorded yet — enable PXPIPE in the Token Saver and route a large Claude-format request.
-          </div>
+          </ChartEmpty>
         )}
       </Card>
 
       <Card className="p-4">
         <h3 className="font-medium mb-3">History</h3>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead>
-              <tr className="text-left text-xs text-text-muted border-b border-border">
+              <tr className="text-left text-[12px] text-text-muted border-b border-border">
                 <th className="py-2 pr-3">Time</th>
                 <th className="py-2 pr-3">Model</th>
                 <th className="py-2 pr-3 text-right">Original</th>
@@ -220,34 +207,34 @@ export default function PxpipeClient() {
             </thead>
             <tbody>
               {(stats?.recent || []).slice(0, 50).map((ev, i) => (
-                <tr key={`${ev.ts}-${i}`} className="border-b border-border/50">
+                <tr key={`${ev.ts}-${i}`} className="border-b border-border">
                   <td className="py-1.5 pr-3 whitespace-nowrap text-text-muted">
                     {new Date(ev.ts).toLocaleString()}
                   </td>
-                  <td className="py-1.5 pr-3 font-mono text-xs">{ev.provider ? `${ev.provider}/${ev.model}` : ev.model || "—"}</td>
-                  <td className="py-1.5 pr-3 text-right font-mono text-xs">
+                  <td className="py-1.5 pr-3 font-mono text-[12px]">{ev.provider ? `${ev.provider}/${ev.model}` : ev.model || "—"}</td>
+                  <td className="py-1.5 pr-3 text-right font-mono text-[12px]">
                     {ev.applied ? fmtTokens(ev.tokensBeforeEst) : "—"}
                   </td>
-                  <td className="py-1.5 pr-3 text-right font-mono text-xs">
+                  <td className="py-1.5 pr-3 text-right font-mono text-[12px]">
                     {ev.applied ? fmtTokens(ev.tokensAfterEst) : "—"}
                   </td>
-                  <td className="py-1.5 pr-3 text-right font-mono text-xs text-success">
+                  <td className="py-1.5 pr-3 text-right font-mono text-[12px] text-success">
                     {ev.applied ? fmtTokens(ev.tokensSavedEst) : "—"}
                   </td>
-                  <td className="py-1.5 pr-3 text-right font-mono text-xs">
+                  <td className="py-1.5 pr-3 text-right font-mono text-[12px]">
                     {ev.applied ? `${ev.savedPct}%` : "—"}
                   </td>
-                  <td className="py-1.5 pr-3 text-right font-mono text-xs">
+                  <td className="py-1.5 pr-3 text-right font-mono text-[12px]">
                     {ev.durationMs != null ? `${ev.durationMs}ms` : "—"}
                   </td>
                   <td className="py-1.5">
                     <span
-                      className={`text-xs px-2 py-0.5 rounded ${
+                      className={`text-[12px] px-2 py-0.5 rounded-[8px] ${
                         ev.applied
-                          ? "bg-success/15 text-success"
+                          ? "bg-emerald-500/12 text-success"
                           : ev.reason === "transform_error" || ev.reason === "timeout"
-                            ? "bg-danger/15 text-danger"
-                            : "bg-warning/15 text-warning"
+                            ? "bg-rose-500/12 text-danger"
+                            : "bg-brand-500/15 text-brand-400"
                       }`}
                       title={ev.detail || ""}
                     >
@@ -258,7 +245,7 @@ export default function PxpipeClient() {
               ))}
               {(!stats?.recent || stats.recent.length === 0) && (
                 <tr>
-                  <td colSpan={8} className="py-6 text-center text-text-muted text-sm">
+                  <td colSpan={8} className="py-6 text-center text-text-muted text-[13px]">
                     No PXPIPE activity yet
                   </td>
                 </tr>
@@ -271,11 +258,11 @@ export default function PxpipeClient() {
       <Card className="p-4" id="logs">
         <h3 className="font-medium mb-3">PXPIPE Logs</h3>
         {logs?.installLog ? (
-          <pre className="rounded bg-black/5 dark:bg-white/5 p-3 text-xs font-mono overflow-x-auto max-h-64 overflow-y-auto whitespace-pre-wrap">
+          <pre className="rounded-[8px] bg-surface-2 p-3 text-[12px] font-mono overflow-x-auto max-h-64 overflow-y-auto whitespace-pre-wrap">
             {logs.installLog}
           </pre>
         ) : (
-          <p className="text-sm text-text-muted">No install log yet.</p>
+          <p className="text-[13px] text-text-muted">No install log yet.</p>
         )}
       </Card>
     </div>

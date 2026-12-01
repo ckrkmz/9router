@@ -13,12 +13,12 @@ export function SettingsCard({ icon, title, heading: Heading = "h3", children })
   return (
     <Card>
       <div className="mb-4 flex items-center gap-3">
-        <div className="shrink-0 rounded-lg bg-primary/10 p-2 text-primary">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-border bg-surface-2 text-brand-400">
           <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
             {icon}
           </span>
         </div>
-        <Heading className="text-base sm:text-lg font-semibold">{title}</Heading>
+        <Heading className="text-[15px] font-medium tracking-tight text-text-main">{title}</Heading>
       </div>
       {children}
     </Card>
@@ -66,7 +66,7 @@ export default function SessionSettings({ settings }) {
 
   return (
     <SettingsCard icon="admin_panel_settings" title="Dashboard access">
-      <p className="my-3 text-sm text-text-muted">
+      <p className="my-3 text-[13px] text-text-muted">
         Other SSO users have read-only access. Separate entries with commas.
       </p>
       <form onSubmit={save} className="grid items-end gap-4 sm:grid-cols-2">
@@ -86,12 +86,12 @@ export default function SessionSettings({ settings }) {
           Save access rules
         </Button>
       </form>
-      <div className="mt-4 border-t border-border pt-4">
+      <div className="mt-4 border-t border-border-subtle pt-4">
         <Button variant="danger" disabled={busy} onClick={() => setConfirm(true)}>
           End all sessions
         </Button>
       </div>
-      <p role="status" className="mt-2 text-sm">
+      <p role="status" className="mt-2 text-[13px] text-text-muted">
         {message}
       </p>
       <ConfirmModal

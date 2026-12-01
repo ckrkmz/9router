@@ -55,14 +55,14 @@ export default function PricingSettingsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Pricing Settings</h1>
+          <h1 className="text-[24px] font-medium">Pricing Settings</h1>
           <p className="text-text-muted mt-1">
             Configure pricing rates for cost tracking and calculations
           </p>
         </div>
         <button
           onClick={() => setShowModal(true)}
-          className="px-4 py-2 bg-primary text-white rounded hover:bg-primary/90 transition-colors"
+          className="h-8 rounded-[8px] bg-brand-500 px-3 text-[13px] font-medium text-white hover:bg-brand-400 transition-colors"
         >
           Edit Pricing
         </button>
@@ -71,26 +71,26 @@ export default function PricingSettingsPage() {
       {/* Quick Stats */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card className="p-4">
-          <div className="text-text-muted text-sm uppercase font-semibold">
+          <div className="text-[12px] font-medium text-text-subtle">
             Total Models
           </div>
-          <div className="text-2xl font-bold mt-1">
+          <div className="metric-value text-[24px] mt-1">
             {loading ? "..." : getModelCount()}
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-text-muted text-sm uppercase font-semibold">
+          <div className="text-[12px] font-medium text-text-subtle">
             Providers
           </div>
-          <div className="text-2xl font-bold mt-1">
+          <div className="metric-value text-[24px] mt-1">
             {loading ? "..." : getProviders().length}
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-text-muted text-sm uppercase font-semibold">
+          <div className="text-[12px] font-medium text-text-subtle">
             Status
           </div>
-          <div className="text-2xl font-bold mt-1 text-success">
+          <div className="metric-value text-[24px] mt-1 text-success">
             {loading ? "..." : "Active"}
           </div>
         </Card>
@@ -98,8 +98,8 @@ export default function PricingSettingsPage() {
 
       {/* Info Section */}
       <Card className="p-6">
-        <h2 className="text-xl font-semibold mb-4">How Pricing Works</h2>
-        <div className="space-y-3 text-sm text-text-muted">
+        <h2 className="text-[18px] font-medium mb-4">How Pricing Works</h2>
+        <div className="space-y-3 text-[13px] text-text-muted">
           <p>
             <strong>Cost Calculation:</strong> Costs are calculated based on token usage and pricing rates.
             Each request&apos;s cost is determined by: (input_tokens × input_rate) + (output_tokens × output_rate) + (cached_tokens × cached_rate)
@@ -128,10 +128,10 @@ export default function PricingSettingsPage() {
       {/* Current Pricing Preview */}
       <Card className="p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold">Current Pricing Overview</h2>
+          <h2 className="text-[18px] font-medium">Current Pricing Overview</h2>
           <button
             onClick={() => setShowModal(true)}
-            className="text-primary hover:underline text-sm"
+            className="text-[13px] font-medium text-primary hover:underline"
           >
             View Full Details
           </button>
@@ -150,7 +150,7 @@ export default function PricingSettingsPage() {
               </div>
             ))}
             {Object.keys(currentPricing).length > 5 && (
-              <div className="text-sm text-text-muted">
+              <div className="text-[13px] text-text-muted">
                 + {Object.keys(currentPricing).length - 5} more providers
               </div>
             )}

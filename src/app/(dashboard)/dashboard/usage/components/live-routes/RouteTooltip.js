@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { maskEmail } from "@/shared/utils/liveRoutes";
 
-const STATUS_CLASS = { ok: "text-success", running: "text-warning", error: "text-danger", aborted: "text-text-muted" };
+const STATUS_CLASS = { ok: "text-success", running: "text-brand-500", error: "text-danger", aborted: "text-text-muted" };
 const OFFSET = 12;
 const MARGIN = 8;
 
@@ -46,10 +46,10 @@ export default function RouteTooltip({ record, x = 0, y = 0, reveal = false, now
     <div
       ref={ref}
       role="tooltip"
-      className="pointer-events-none fixed z-50 w-72 rounded-xl border border-border bg-surface p-3 text-xs shadow-xl"
+      className="pointer-events-none fixed z-50 w-72 rounded-[10px] border border-border bg-surface p-3 text-[12px]"
       style={position}
     >
-      <div className="mb-2 flex items-center justify-between gap-2 font-semibold text-text-main">
+      <div className="mb-2 flex items-center justify-between gap-2 font-medium text-text-main">
         <span className="truncate" data-i18n-skip>{record.model || record.requestedModel || "Unknown model"}</span>
         <span className={STATUS_CLASS[record.status] || "text-text-muted"}>{record.status}</span>
       </div>

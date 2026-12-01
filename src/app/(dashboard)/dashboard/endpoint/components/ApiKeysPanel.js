@@ -109,7 +109,7 @@ export default function ApiKeysPanel({
   return (
     <Card id="require-api-key" padding="none" className="-mx-2 min-w-0 p-4 lg:mx-0 lg:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
+        <h2 className="flex items-center gap-2 text-[15px] font-medium">
           <span aria-hidden="true" className="material-symbols-outlined text-primary">
             vpn_key
           </span>
@@ -121,7 +121,7 @@ export default function ApiKeysPanel({
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <div className="flex min-w-0 items-center gap-3">
             <div>
-              <p className="text-sm font-medium">Require API key</p>
+              <p className="text-[13px] font-medium">Require API key</p>
               <p className="text-xs text-text-muted">Requests without a valid key will be rejected</p>
             </div>
             <Toggle
@@ -147,11 +147,11 @@ export default function ApiKeysPanel({
       )}
       {!keys.length ? (
         <div className="py-12 text-center">
-          <span aria-hidden="true" className="mb-4 inline-grid size-16 place-items-center rounded-full bg-primary/10 text-primary">
+          <span aria-hidden="true" className="mb-4 inline-grid size-16 place-items-center rounded-[8px] bg-brand-500/15 text-primary">
             <span className="material-symbols-outlined block text-[32px] leading-none">vpn_key</span>
           </span>
           <p className="font-medium">No API keys yet</p>
-          <p className="mb-4 text-sm text-text-muted">Create your first API key to get started</p>
+          <p className="mb-4 text-[13px] text-text-muted">Create your first API key to get started</p>
           <Button icon="add" onClick={onCreate}>
             Create Key
           </Button>

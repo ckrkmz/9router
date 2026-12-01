@@ -6,30 +6,33 @@ import Card from "@/shared/components/Card";
 const fmt = (n) => new Intl.NumberFormat().format(n || 0);
 const fmtCost = (n) => `$${(n || 0).toFixed(2)}`;
 
+function Kpi({ label, value, tone, sub }) {
+  return (
+    <Card padding="none" className="flex min-w-0 flex-col p-4">
+      <span className="text-[13px] text-text-main">{label}</span>
+      <span className={`metric-value mt-3 w-full truncate text-[24px] leading-none ${tone || "text-text-main"}`} title={value}>
+        {value}
+      </span>
+      <span className="mt-1.5 text-[11px] text-text-subtle">{sub}</span>
+    </Card>
+  );
+}
+
+Kpi.propTypes = {
+  label: PropTypes.string,
+  value: PropTypes.string,
+  tone: PropTypes.string,
+  sub: PropTypes.string,
+};
+
 export default function OverviewCards({ stats }) {
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:gap-4">
-      <Card className="flex min-w-0 flex-col items-center text-center gap-1 px-3 py-3 sm:px-4">
-        <span className="text-text-muted text-xs uppercase font-semibold sm:text-sm">Total Requests</span>
-        <span className="w-full truncate text-lg font-bold xl:text-xl" title={fmt(stats.totalRequests)}>{fmt(stats.totalRequests)}</span>
-      </Card>
-      <Card className="flex min-w-0 flex-col items-center text-center gap-1 px-3 py-3 sm:px-4">
-        <span className="text-text-muted text-xs uppercase font-semibold sm:text-sm">Total Input Tokens</span>
-        <span className="w-full truncate text-lg font-bold text-primary xl:text-xl" title={fmt(stats.totalPromptTokens)}>{fmt(stats.totalPromptTokens)}</span>
-      </Card>
-      <Card className="flex min-w-0 flex-col items-center text-center gap-1 px-3 py-3 sm:px-4">
-        <span className="text-text-muted text-xs uppercase font-semibold sm:text-sm">Cached Tokens</span>
-        <span className="w-full truncate text-lg font-bold text-info xl:text-xl" title={fmt(stats.totalCachedTokens)}>{fmt(stats.totalCachedTokens)}</span>
-      </Card>
-      <Card className="flex min-w-0 flex-col items-center text-center gap-1 px-3 py-3 sm:px-4">
-        <span className="text-text-muted text-xs uppercase font-semibold sm:text-sm">Output Tokens</span>
-        <span className="w-full truncate text-lg font-bold text-success xl:text-xl" title={fmt(stats.totalCompletionTokens)}>{fmt(stats.totalCompletionTokens)}</span>
-      </Card>
-      <Card className="flex min-w-0 flex-col items-center text-center gap-1 px-3 py-3 sm:px-4">
-        <span className="text-text-muted text-xs uppercase font-semibold sm:text-sm">Est. Cost</span>
-        <span className="w-full truncate text-lg font-bold text-warning xl:text-xl" title={`~${fmtCost(stats.totalCost)}`}>~{fmtCost(stats.totalCost)}</span>
-        <span className="text-[10px] text-text-muted">Estimated, not actual billing</span>
-      </Card>
+    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+      <Kpi label="Total Requests" value={fmt(stats.totalRequests)} sub="selected period" />
+      <Kpi label="Input Tokens" value={fmt(stats.totalPromptTokens)} sub="prompt" />
+      <Kpi label="Cached Tokens" value={fmt(stats.totalCachedTokens)} tone="text-indigo-300" sub="cache reads" />
+      <Kpi label="Output Tokens" value={fmt(stats.totalCompletionTokens)} tone="text-[#e5b33a]" sub="completion" />
+      <Kpi label="Est. Cost" value={`~${fmtCost(stats.totalCost)}`} tone="text-brand-400" sub="estimated, not billing" />
     </div>
   );
 }

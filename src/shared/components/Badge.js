@@ -3,18 +3,18 @@
 import { cn } from "@/shared/utils/cn";
 
 const variants = {
-  default: "bg-surface-2 text-text-muted",
-  primary: "bg-brand-500/10 text-brand-600 dark:text-brand-300",
-  success: "bg-green-500/10 text-green-600 dark:text-green-400",
-  warning: "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400",
-  error: "bg-red-500/10 text-red-600 dark:text-red-400",
-  info: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+  default: "bg-surface-2 text-text-muted border border-border",
+  primary: "bg-brand-500/15 text-brand-700 dark:text-brand-300 border border-brand-500/20",
+  success: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20",
+  warning: "bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/20",
+  error: "bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/20",
+  info: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20",
 };
 
 const sizes = {
-  sm: "px-2 py-0.5 text-[10px]",
-  md: "px-2.5 py-1 text-xs",
-  lg: "px-3 py-1.5 text-sm",
+  sm: "px-1.5 py-px text-[10px]",
+  md: "px-2 py-0.5 text-xs",
+  lg: "px-2.5 py-1 text-[13px]",
 };
 
 export default function Badge({
@@ -23,14 +23,16 @@ export default function Badge({
   size = "md",
   dot = false,
   icon,
+  mono = false,
   className,
 }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full font-semibold",
+        "inline-flex items-center gap-1.5 rounded-[5px] font-medium",
         variants[variant],
         sizes[size],
+        mono && "font-mono font-normal tracking-tight",
         className
       )}
     >
@@ -38,12 +40,12 @@ export default function Badge({
         <span
           className={cn(
             "size-1.5 rounded-full",
-            variant === "success" && "bg-green-500",
-            variant === "warning" && "bg-yellow-500",
-            variant === "error" && "bg-red-500",
-            variant === "info" && "bg-blue-500",
+            variant === "success" && "bg-emerald-400",
+            variant === "warning" && "bg-amber-400",
+            variant === "error" && "bg-rose-500",
+            variant === "info" && "bg-indigo-400",
             variant === "primary" && "bg-brand-500",
-            variant === "default" && "bg-gray-500"
+            variant === "default" && "bg-text-subtle"
           )}
         />
       )}

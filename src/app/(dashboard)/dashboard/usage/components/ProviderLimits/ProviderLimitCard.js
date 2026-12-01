@@ -61,21 +61,21 @@ export default function ProviderLimitCard({
         <div className="flex items-center gap-3">
           {/* Provider Logo */}
           <div
-            className="size-10 rounded-lg flex items-center justify-center p-1.5"
+            className="size-10 rounded-[8px] flex items-center justify-center p-1.5"
             style={{ backgroundColor: `${providerColor}15` }}
           >
             <ProviderIcon
               src={`/providers/${provider}.png`}
               alt={provider || "Provider"}
               size={40}
-              className="object-contain rounded-lg"
+              className="object-contain rounded-[8px]"
               fallbackText={provider?.slice(0, 2).toUpperCase() || "PR"}
               fallbackColor={providerColor}
             />
           </div>
 
           <div>
-            <h3 className="font-semibold text-text-primary">
+            <h3 className="font-medium text-text-main">
               {name || provider}
             </h3>
             {plan && (
@@ -93,13 +93,11 @@ export default function ProviderLimitCard({
         <button
           onClick={handleRefresh}
           disabled={refreshing || loading}
-          className="p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main disabled:cursor-not-allowed disabled:opacity-50"
           title="Refresh quota"
         >
           <span
-            className={`material-symbols-outlined text-[20px] text-text-muted ${
-              refreshing || loading ? "animate-spin" : ""
-            }`}
+            className={`material-symbols-outlined text-[20px] text-text-muted ${ refreshing || loading ? "animate-spin" : "" }`}
           >
             refresh
           </span>
@@ -110,36 +108,36 @@ export default function ProviderLimitCard({
       {loading && (
         <div className="space-y-4">
           <div className="space-y-2">
-            <div className="h-4 bg-black/5 dark:bg-white/5 rounded animate-pulse" />
-            <div className="h-2 bg-black/5 dark:bg-white/5 rounded animate-pulse" />
+            <div className="h-4 bg-surface-2 rounded animate-pulse" />
+            <div className="h-2 bg-surface-2 rounded animate-pulse" />
           </div>
           <div className="space-y-2">
-            <div className="h-4 bg-black/5 dark:bg-white/5 rounded animate-pulse" />
-            <div className="h-2 bg-black/5 dark:bg-white/5 rounded animate-pulse" />
+            <div className="h-4 bg-surface-2 rounded animate-pulse" />
+            <div className="h-2 bg-surface-2 rounded animate-pulse" />
           </div>
         </div>
       )}
 
       {/* Error State */}
       {!loading && error && (
-        <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/20">
+        <div className="p-4 rounded-[8px] bg-danger/10 border border-danger/20">
           <div className="flex items-start gap-2">
-            <span className="material-symbols-outlined text-red-500 text-[20px]">
+            <span className="material-symbols-outlined text-danger text-[20px]">
               error
             </span>
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            <p className="text-[13px] text-danger">{error}</p>
           </div>
         </div>
       )}
 
       {/* Info Message (for providers without API) */}
       {!loading && !error && message && (
-        <div className="p-4 rounded-lg bg-blue-500/10 border border-blue-500/20">
+        <div className="p-4 rounded-[8px] bg-indigo-500/10 border border-indigo-500/20">
           <div className="flex items-start gap-2">
-            <span className="material-symbols-outlined text-blue-500 text-[20px]">
+            <span className="material-symbols-outlined text-indigo-300 text-[20px]">
               info
             </span>
-            <p className="text-sm text-blue-600 dark:text-blue-400">
+            <p className="text-[13px] text-indigo-300">
               {message}
             </p>
           </div>
@@ -179,7 +177,7 @@ export default function ProviderLimitCard({
           <span className="material-symbols-outlined text-[48px] opacity-20">
             data_usage
           </span>
-          <p className="text-sm mt-2">No quota data available</p>
+          <p className="text-[13px] mt-2">No quota data available</p>
         </div>
       )}
     </Card>

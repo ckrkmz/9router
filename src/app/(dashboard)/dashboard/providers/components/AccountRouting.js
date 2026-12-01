@@ -8,7 +8,7 @@ const strategyOptions = [
   { value: "global", label: "Use global strategy" },
   ...Object.entries(ACCOUNT_STRATEGIES).map(([value, label]) => ({ value, label })),
 ];
-const compactInput = "h-7 py-0! sm:text-xs!";
+const compactInput = "h-7 py-0! sm:text-[12px]!";
 
 function useSave() {
   const [saving, setSaving] = useState(false);
@@ -52,9 +52,9 @@ export function StrategyForm({ providerId, initial, sticky, onSaved }) {
   }
 
   return (
-    <form className="flex flex-wrap items-end gap-2 text-xs" onSubmit={save}>
+    <form className="flex flex-wrap items-end gap-2 text-[12px]" onSubmit={save}>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={id} className="text-sm font-medium">
+        <label htmlFor={id} className="text-[13px] font-medium">
           Account selection
         </label>
         <Select
@@ -107,7 +107,7 @@ export function WeightForm({ connection, onSaved }) {
   }
 
   return (
-    <form className="flex flex-wrap items-end gap-2 px-2 pb-2 text-xs" onSubmit={save}>
+    <form className="flex flex-wrap items-end gap-2 px-2 pb-2 text-[12px]" onSubmit={save}>
       <Input
         id={id}
         label="Connection weight"

@@ -58,7 +58,7 @@ function Editor({ keyId, saved, zone, onSaved, onCancel }) {
 
   return (
     <form
-      className="space-y-3 text-sm"
+      className="space-y-3 text-[13px]"
       method="post"
       onSubmit={(event) => {
         event.preventDefault();

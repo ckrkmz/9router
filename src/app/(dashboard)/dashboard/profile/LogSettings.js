@@ -98,9 +98,9 @@ export default function LogSettings({ settings }) {
   return (
     <>
       <SettingsCard icon="policy" title="Body logging (debug)">
-        <p className="my-2 text-sm text-text-muted">{warning}</p>
+        <p className="my-2 text-[13px] text-text-muted">{warning}</p>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm font-medium" role="status">
+          <p className="text-[13px] font-medium text-text-main" role="status">
             {active ? (
               <>
                 Capture ends at <time dateTime={until}>{new Date(until).toLocaleString()}</time>
@@ -168,18 +168,18 @@ export default function LogSettings({ settings }) {
           </Button>
         </form>
         {result?.error ? (
-          <p role="alert">Could not load audit log.</p>
+              <p role="alert" className="text-[13px] text-danger">Could not load audit log.</p>
         ) : !result ? (
-          <p role="status">Loading…</p>
+          <p role="status" className="text-[13px] text-text-muted">Loading…</p>
         ) : !result.entries.length ? (
-          <p>No matching events.</p>
+          <p className="text-[13px] text-text-muted">No matching events.</p>
         ) : (
           <div className="overflow-x-auto" role="region" aria-labelledby="audit-caption" tabIndex={0}>
-            <table className="w-full min-w-max border-collapse text-left text-xs">
+            <table className="w-full min-w-max border-collapse text-left text-[12px]">
               <caption id="audit-caption" className="sr-only">
                 Audit log
               </caption>
-              <thead className="bg-bg">
+              <thead className="bg-bg-alt text-[12px] font-medium text-text-subtle">
                 <tr className="border-b border-border">
                   {[
                     "Time",
@@ -191,13 +191,13 @@ export default function LogSettings({ settings }) {
                     "Peer IP",
                     "Changed fields",
                   ].map((h) => (
-                    <th className="px-3 py-2 font-semibold text-text-muted" scope="col" key={h}>
+                    <th className="px-3 py-2 font-medium text-text-subtle" scope="col" key={h}>
                       {h}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/50">
+              <tbody className="divide-y divide-border-subtle">
                 {result.entries.map((r) => (
                   <tr className="transition-colors hover:bg-surface-2/50" key={r.id}>
                     {[
@@ -233,7 +233,7 @@ export default function LogSettings({ settings }) {
             Next
           </Button>
         </div>
-        <p role="status">{message}</p>
+        <p role="status" className="text-[13px] text-text-muted">{message}</p>
       </SettingsCard>
     </>
   );

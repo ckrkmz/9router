@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -65,6 +66,45 @@ function getPolicyBadgeLabel(strategy = {}) {
   }
   return "Smart (≥80%)";
 }
+
+
+// Word shown between models in a combo's chain, per strategy.
+const CHAIN_CONNECTOR = { fallback: "fallback", "round-robin": "rotate", roundrobin: "rotate", smart: "or", fusion: "+" };
+
+const COMBO_STRATEGIES = [
+  {
+    name: "Fallback",
+    icon: "low_priority",
+    tone: "bg-brand-500/15 text-brand-300",
+    summary: "Tries models in order and moves to the next one on failure.",
+    chips: [{ label: "Sequential" }],
+  },
+  {
+    name: "Round Robin",
+    icon: "autorenew",
+    tone: "bg-emerald-500/12 text-emerald-300",
+    summary: "Rotates models across requests to spread the load.",
+    chips: [{ label: "Load spread" }],
+  },
+  {
+    name: "Smart Router",
+    icon: "neurology",
+    tone: "bg-indigo-500/15 text-indigo-300",
+    summary: "A System One decision model picks the best model before generation, keeping prompt cache warm.",
+    chips: [
+      { label: "Smart Switch", title: "Adaptive hysteresis" },
+      { label: "Strict Lock", title: "1 task = 1 session, +0ms latency" },
+      { label: "Per-Turn", title: "Decide on every turn" },
+    ],
+  },
+  {
+    name: "Fusion",
+    icon: "merge",
+    tone: "bg-rose-500/12 text-rose-300",
+    summary: "Queries every model in parallel, then a judge synthesizes one answer. Best quality.",
+    chips: [{ label: "N+1 calls", title: "Every request bills all panel models + the judge", warn: true }],
+  },
+];
 
 export default function CombosPage() {
   const [combos, setCombos] = useState([]);
@@ -390,26 +430,21 @@ export default function CombosPage() {
 
   return (
     <div className="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      {/* Header — toolbar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm text-text-muted mt-1">
-            Group models under one name, then pick a strategy per combo:
+          <h2 className="text-[15px] font-medium tracking-tight text-text-main">Combos</h2>
+          <p className="mt-0.5 text-[12.5px] text-text-subtle">
+            Group models under one name, then pick a routing strategy per combo.
           </p>
-          <ul className="text-sm text-text-muted mt-2 flex flex-col gap-1">
-            <li><span className="font-medium text-text-main">Fallback</span> — tries models in order (next on failure)</li>
-            <li><span className="font-medium text-text-main">Round Robin</span> — rotates models across requests to spread load</li>
-            <li><span className="font-medium text-text-main">Smart Router</span> — queries a System One decision model to pick the optimal model before generation; supports Smart Switch (adaptive hysteresis), Strict Lock (1 task = 1 session, +0ms latency), and Per-Turn modes to maximize prompt-cache retention</li>
-            <li><span className="font-medium text-text-main">Fusion</span> — queries all models in parallel, then a judge synthesizes one answer. Best quality, but costs the most: every request bills all panel models + the judge (N+1 calls)</li>
-          </ul>
           <p className="hidden text-xs text-text-muted mt-3 max-w-2xl">
             <span className="font-medium text-text-main">Cursor / Claude Default</span> create combos named exactly like those clients&apos; model IDs (e.g. <code className="font-mono">composer-2.5</code>, <code className="font-mono">opus</code>), seeded with the matching <code className="font-mono">cu/…</code> or <code className="font-mono">cc/…</code> route so traffic can hit 9router without the prefix.
             {" "}Note: Cursor IDE itself often blocks built-in Composer / Grok from Override OpenAI Base URL (&quot;model does not support custom API&quot;); add them via Cursor&apos;s <span className="font-medium text-text-main">Add Custom Model</span> using the combo name, or pick a model Cursor allows through the custom endpoint.
           </p>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-stretch">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <div className="relative w-full sm:w-64">
-            <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">
+            <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-text-subtle">
               search
             </span>
             <input
@@ -418,14 +453,14 @@ export default function CombosPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search combos…"
               aria-label="Search combos"
-              className="w-full rounded-[10px] border border-transparent bg-surface-2 py-2 pl-10 pr-9 text-sm text-text-main transition-all duration-150 ease-out placeholder-text-muted/70 focus:border-brand-500/40 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+              className="focus-ring h-8 w-full rounded-[8px] border border-border bg-surface pl-8 pr-8 text-[13px] text-text-main transition-colors placeholder:text-text-subtle hover:border-text-subtle/40 focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted transition-colors hover:text-text-main"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[7px] p-1 text-text-muted transition-colors hover:text-text-main"
               >
                 <span className="material-symbols-outlined text-[16px]">close</span>
               </button>
@@ -461,15 +496,43 @@ export default function CombosPage() {
         </div>
       </div>
 
+      {/* Routing strategies — legend before the list */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {COMBO_STRATEGIES.map((st) => (
+          <div key={st.name} className="flex min-w-0 flex-col gap-2 rounded-[10px] border border-border bg-surface p-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className={`flex size-7 shrink-0 items-center justify-center rounded-[7px] ${st.tone}`}>
+                <span className="material-symbols-outlined text-[16px]">{st.icon}</span>
+              </span>
+              <span className="text-[13.5px] font-medium text-text-main">{st.name}</span>
+            </div>
+            <p className="text-[12.5px] leading-relaxed text-text-muted text-pretty">{st.summary}</p>
+            {st.chips && (
+              <div className="mt-auto flex flex-wrap gap-1 pt-0.5">
+                {st.chips.map((c) => (
+                  <span
+                    key={c.label}
+                    title={c.title}
+                    className={`rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium ${c.warn ? "bg-brand-500/15 text-brand-300" : "border border-border bg-surface-2 text-text-muted"}`}
+                  >
+                    {c.label}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
       {/* Combos List */}
       {combos.length === 0 ? (
         <Card>
           <div className="text-center py-12">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-4">
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-brand-500/15 text-primary mb-4">
               <span className="material-symbols-outlined text-[32px]">layers</span>
             </div>
             <p className="text-text-main font-medium mb-1">No combos yet</p>
-            <p className="text-sm text-text-muted mb-4">Create model combos with fallback support</p>
+            <p className="text-[13px] text-text-muted mb-4">Create model combos with fallback support</p>
             <Button icon="add" onClick={() => setShowCreateModal(true)} className="w-full sm:w-auto">
               Create Combo
             </Button>
@@ -478,7 +541,7 @@ export default function CombosPage() {
       ) : (
         <div className="flex flex-col gap-3">
           {/* Selection toolbar */}
-          <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-black/5 bg-black/[0.015] px-3 py-2 dark:border-white/5 dark:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-2 rounded-[8px] border border-border-subtle bg-surface-2/50 px-3 py-2 dark:border-border-subtle dark:bg-surface-2/50 sm:flex-row sm:items-center sm:justify-between">
             <label className="flex cursor-pointer items-center gap-2 text-xs text-text-muted hover:text-primary select-none">
               <input
                 type="checkbox"
@@ -487,7 +550,7 @@ export default function CombosPage() {
                   if (el) el.indeterminate = someSelected && !allSelected;
                 }}
                 onChange={toggleSelectAll}
-                className="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary"
+                className="h-3.5 w-3.5 rounded-[8px] border-border text-primary focus:ring-primary"
               />
               <span>
                 {someSelected
@@ -549,7 +612,7 @@ export default function CombosPage() {
                   <Card>
                     <div className="text-center py-10">
                       <p className="text-text-main font-medium mb-1">No combos match “{searchQuery.trim()}”</p>
-                      <p className="text-sm text-text-muted mb-4">Try a shorter query, or clear the search to see all {combos.length} combos.</p>
+                      <p className="text-[13px] text-text-muted mb-4">Try a shorter query, or clear the search to see all {combos.length} combos.</p>
                       <Button variant="secondary" onClick={() => setSearchQuery("")}>
                         Clear search
                       </Button>
@@ -670,8 +733,8 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
   const comboCaps = aggregateComboCapabilities(combo.models, comboByName, getCaps);
 
   return (
-    <Card padding="sm" className={`group ${selected ? "ring-1 ring-primary/40 bg-primary/[0.03]" : ""}`}>
-      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <Card padding="sm" className={`group transition-colors ${selected ? "border-brand-500/40 bg-brand-500/[0.07]" : "hover:border-text-subtle/30"}`}>
+      <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
           <label className="flex shrink-0 items-center pt-1 sm:pt-0 cursor-pointer" title="Select combo">
             <input
@@ -679,48 +742,63 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
               checked={selected}
               onChange={onToggleSelect}
               onClick={(e) => e.stopPropagation()}
-              className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+              className="h-4 w-4 rounded-[8px] border-border text-primary focus:ring-primary"
               aria-label={`Select ${combo.name}`}
             />
           </label>
-          <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-primary text-[18px]">layers</span>
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-border bg-surface-2">
+            <span className="material-symbols-outlined text-[17px] text-brand-400">layers</span>
           </div>
           <div className="min-w-0 flex-1">
-            <code className="block truncate font-mono text-sm font-medium">{combo.name}</code>
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
-              {combo.models.length === 0 ? (
-                <span className="text-xs text-text-muted italic">No models</span>
-              ) : (
-                combo.models.slice(0, 3).map((model, index) => (
-                  <code key={index} className="inline-flex items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 font-mono text-xs text-text-muted dark:bg-white/5">
-                    <span>{model}</span>
-                    <CapacityBadges caps={
-                      comboByName[model]
-                        ? aggregateComboCapabilities(comboByName[model], comboByName, getCaps)
-                        : getCaps?.(model)
-                    } />
-                  </code>
-                ))
-              )}
-              {combo.models.length > 3 && (
-                <span className="text-[10px] text-text-muted">+{combo.models.length - 3} more</span>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-[14px] font-medium tracking-tight text-text-main">{combo.name}</span>
+              {comboCaps && (
+                <span className="hidden shrink-0 items-center gap-1 sm:inline-flex">
+                  <span className="rounded-[5px] border border-border px-1.5 py-px font-mono text-[10.5px] text-text-subtle" title="Context window">
+                    ctx {fmtK(comboCaps.contextWindow)}
+                  </span>
+                  <span className="rounded-[5px] border border-border px-1.5 py-px font-mono text-[10.5px] text-text-subtle" title="Max output tokens">
+                    out {fmtK(comboCaps.maxOutput)}
+                  </span>
+                </span>
               )}
             </div>
-            {comboCaps && (
-              <div className="mt-1 flex items-center gap-2 text-[10px] text-text-muted">
-                <span>ctx {fmtK(comboCaps.contextWindow)}</span>
-                <span className="opacity-40">·</span>
-                <span>max {fmtK(comboCaps.maxOutput)}</span>
-              </div>
-            )}
+            {/* Chain — the strategy shown inline between models */}
+            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+              {combo.models.length === 0 ? (
+                <span className="text-[12px] text-text-subtle">No models yet</span>
+              ) : (
+                combo.models.slice(0, 4).map((model, index) => (
+                  <span key={index} className="inline-flex min-w-0 items-center gap-1.5">
+                    {index > 0 && (
+                      <span className="rounded-[5px] bg-brand-500/15 px-1.5 py-px text-[10.5px] font-medium text-brand-300">
+                        {CHAIN_CONNECTOR[current] || "then"}
+                      </span>
+                    )}
+                    <span className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap" title={model}>
+                      <span className="max-w-[220px] truncate font-mono text-[12px] text-text-muted">{model}</span>
+                      <CapacityBadges caps={
+                        comboByName[model]
+                          ? aggregateComboCapabilities(comboByName[model], comboByName, getCaps)
+                          : getCaps?.(model)
+                      } />
+                    </span>
+                  </span>
+                ))
+              )}
+              {combo.models.length > 4 && (
+                <span className="rounded-[5px] border border-border px-1.5 py-px text-[10.5px] text-text-subtle">
+                  +{combo.models.length - 4}
+                </span>
+              )}
+            </div>
             {/* Fusion: judge picker (Auto = first model) */}
             {isFusion && (
               <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-medium text-text-muted">Judge</span>
                 <button
                   onClick={() => setShowJudgeSelect(true)}
-                  className="inline-flex max-w-full items-center gap-1 rounded border border-dashed border-primary/40 px-1.5 py-0.5 font-mono text-[11px] text-primary hover:border-primary hover:bg-primary/5 transition-colors"
+                  className="inline-flex max-w-full items-center gap-1 rounded-[8px] border border-dashed border-brand-500/40 px-1.5 py-0.5 font-mono text-[11px] text-primary hover:border-brand-500 hover:bg-brand-500/10 transition-colors"
                   title="Pick the model that fuses panel answers"
                 >
                   <span className="material-symbols-outlined text-[13px]">gavel</span>
@@ -729,7 +807,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                 {judge && (
                   <button
                     onClick={() => onSetStrategy({ judgeModel: "" })}
-                    className="p-0.5 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                    className="flex size-7 items-center justify-center rounded-[7px] text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
                     title="Reset judge to Auto"
                   >
                     <span className="material-symbols-outlined text-[13px]">close</span>
@@ -746,7 +824,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                   <span className="text-[11px] font-medium text-text-muted">Router</span>
                   <button
                     onClick={() => setShowRouterSelect(true)}
-                    className="inline-flex max-w-full items-center gap-1 rounded border border-dashed border-primary/40 px-1.5 py-0.5 font-mono text-[11px] text-primary hover:border-primary hover:bg-primary/5 transition-colors"
+                    className="inline-flex max-w-full items-center gap-1 rounded-[8px] border border-dashed border-brand-500/40 px-1.5 py-0.5 font-mono text-[11px] text-primary hover:border-brand-500 hover:bg-brand-500/10 transition-colors"
                     title="Pick the System One model that decides model routing"
                   >
                     <span className="material-symbols-outlined text-[13px]">psychology</span>
@@ -768,7 +846,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                   )}
                   <button
                     onClick={() => setShowPolicyModal(true)}
-                    className="inline-flex items-center gap-1 rounded border border-border/70 bg-black/[0.02] dark:bg-white/[0.02] px-2 py-0.5 text-[11px] text-text-main hover:border-primary/50 hover:bg-primary/5 transition-colors"
+                    className="inline-flex items-center gap-1 rounded-[8px] border border-border/70 bg-surface-2/50 dark:bg-surface-2/50 px-2 py-0.5 text-[11px] text-text-main hover:border-brand-500/50 hover:bg-brand-500/10 transition-colors"
                     title="Configure routing policy and prompt cache retention"
                   >
                     <span className="material-symbols-outlined text-[13px] text-text-muted">tune</span>
@@ -777,7 +855,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                   {routerModel && (
                     <button
                       onClick={() => onSetStrategy({ routerModel: "" })}
-                      className="p-0.5 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                      className="flex size-7 items-center justify-center rounded-[7px] text-text-muted hover:text-danger hover:bg-danger/10 transition-colors"
                       title="Reset router to Auto"
                     >
                       <span className="material-symbols-outlined text-[13px]">close</span>
@@ -790,43 +868,46 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
         </div>
 
         {/* Actions */}
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3 sm:shrink-0">
+        <div className="flex w-full items-center gap-2 pl-[52px] lg:w-auto lg:shrink-0 lg:pl-0">
           {/* Strategy selector — always visible */}
-          <div className="w-full sm:w-[200px]">
+          <div className="min-w-0 flex-1 lg:w-[230px] lg:flex-none">
             <Select
               options={STRATEGY_OPTIONS}
               value={current}
               onChange={(e) => onSetStrategy({ fallbackStrategy: e.target.value })}
-              selectClassName="py-1.5 text-xs"
+              selectClassName="h-8 py-0 text-[13px] sm:text-[13px]"
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-1 sm:flex">
+          <div className="flex gap-1.5">
             <button
               onClick={(e) => { e.stopPropagation(); onCopy(combo.name, `combo-${combo.id}`); }}
-              className="flex flex-col items-center rounded px-2 py-1 text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
-              title="Copy combo name"
+              className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+              data-tip={copied === `combo-${combo.id}` ? "Copied" : "Copy name"}
+              data-tip-pos="bottom"
+              aria-label="Copy combo name"
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span className={`material-symbols-outlined text-[16px] ${copied === `combo-${combo.id}` ? "text-success" : ""}`}>
                 {copied === `combo-${combo.id}` ? "check" : "content_copy"}
               </span>
-              <span className="text-[10px] leading-tight">Copy</span>
             </button>
             <button
               onClick={onEdit}
-              className="flex flex-col items-center rounded px-2 py-1 text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
-              title="Edit"
+              className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
+              data-tip="Edit"
+              data-tip-pos="bottom"
+              aria-label="Edit"
             >
-              <span className="material-symbols-outlined text-[18px]">edit</span>
-              <span className="text-[10px] leading-tight">Edit</span>
+              <span className="material-symbols-outlined text-[16px]">edit</span>
             </button>
             <button
               onClick={onDelete}
-              className="flex flex-col items-center rounded px-2 py-1 text-red-500 transition-colors hover:bg-red-500/10"
-              title="Delete"
+              className="flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface text-text-muted transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-400"
+              data-tip="Delete"
+              data-tip-pos="bottom"
+              aria-label="Delete"
             >
-              <span className="material-symbols-outlined text-[18px]">delete</span>
-              <span className="text-[10px] leading-tight">Delete</span>
+              <span className="material-symbols-outlined text-[16px]">delete</span>
             </button>
           </div>
         </div>
@@ -879,8 +960,8 @@ function CapacityAdapterSection({ capacityAdapter, onChange, activeProviders, ge
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm font-medium">Vision Adapter</p>
-          <p className="text-xs text-text-muted mt-0.5">
+          <h2 className="text-[15px] font-medium tracking-tight text-text-main">Vision Adapter</h2>
+          <p className="mt-0.5 text-[12.5px] text-text-subtle">
             Your model can&apos;t read image/audio? Auto-switches to a model in the pool below.
           </p>
         </div>
@@ -942,12 +1023,12 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
             onChange={(v) => patch({ enabled: v })}
             aria-label={`Enable ${cap.label} adapter`}
           />
-          <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+          <div className="size-8 rounded-[8px] bg-brand-500/15 flex items-center justify-center shrink-0">
             <span className="material-symbols-outlined text-primary text-[18px]">{cap.icon}</span>
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <code className="font-mono text-sm font-medium">{cap.label}</code>
+              <code className="font-mono text-[13px] font-medium">{cap.label}</code>
               <span className="text-[10px] text-text-muted">— {cap.desc}</span>
             </div>
           </div>
@@ -979,14 +1060,16 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
 
       {/* Model pool list/table */}
       {models.length === 0 ? (
-        <div className="mt-3 py-2 text-center text-xs text-text-muted italic">
-          No models in pool (will fallback to {DEFAULT_FALLBACK_MODEL})
+        <div className="mt-3 flex items-center justify-center gap-2 rounded-[8px] border border-dashed border-border py-2.5 text-[12px] text-text-subtle">
+          <span className="material-symbols-outlined text-[15px]">inbox</span>
+          <span>Pool is empty — falls back to</span>
+          <code className="rounded-[5px] bg-surface-2 px-1.5 py-px font-mono text-[11px] text-text-muted">{DEFAULT_FALLBACK_MODEL}</code>
         </div>
       ) : (
-        <div className="mt-3 overflow-hidden rounded-lg border border-border/50">
+        <div className="mt-3 overflow-hidden rounded-[8px] border border-border/50">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-border/40 bg-black/[0.02] text-text-muted dark:bg-white/[0.02]">
+              <tr className="border-b border-border/40 bg-surface-2/50 text-text-muted dark:bg-surface-2/50">
                 <th className="w-12 px-3 py-1.5 font-medium text-center">#</th>
                 <th className="px-3 py-1.5 font-medium">Model</th>
                 <th className="w-24 px-3 py-1.5 font-medium text-center">Order</th>
@@ -995,7 +1078,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
             </thead>
             <tbody className="divide-y divide-border/30 font-mono">
               {models.map((model, index) => (
-                <tr key={`${model}-${index}`} className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors">
+                <tr key={`${model}-${index}`} className="hover:bg-surface-2/50 dark:hover:bg-surface-2/50 transition-colors">
                   <td className="px-3 py-2 text-center text-text-muted text-[11px] font-sans">
                     #{index + 1}
                   </td>
@@ -1019,7 +1102,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
                         className={`p-1 rounded transition-colors ${
                           !enabled || index === 0
                             ? "text-text-muted/20 cursor-not-allowed"
-                            : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"
+                            : "text-text-muted hover:text-primary hover:bg-surface-2/50 dark:hover:bg-surface-2/50"
                         }`}
                         title="Move up"
                       >
@@ -1032,7 +1115,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
                         className={`p-1 rounded transition-colors ${
                           !enabled || index === models.length - 1
                             ? "text-text-muted/20 cursor-not-allowed"
-                            : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"
+                            : "text-text-muted hover:text-primary hover:bg-surface-2/50 dark:hover:bg-surface-2/50"
                         }`}
                         title="Move down"
                       >
@@ -1048,7 +1131,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
                       className={`p-1 rounded transition-colors ${
                         !enabled
                           ? "text-text-muted/20 cursor-not-allowed"
-                          : "text-text-muted hover:text-red-500 hover:bg-red-500/10"
+                          : "text-text-muted hover:text-danger hover:bg-danger/10"
                       }`}
                       title="Remove model"
                     >
@@ -1105,14 +1188,14 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
     <div
       ref={setNodeRef}
       style={style}
-      className={`group flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 bg-black/[0.02] hover:bg-black/[0.04] dark:bg-white/[0.02] dark:hover:bg-white/[0.04] transition-colors ${isDragging ? "shadow-md ring-1 ring-primary/30" : ""}`}
+      className={`group flex min-w-0 items-center gap-1.5 rounded-[8px] px-2 py-1 bg-surface-2/50 hover:bg-surface-2/50 dark:bg-surface-2/50 dark:hover:bg-surface-2/50 transition-colors ${isDragging ? "shadow-none ring-1 ring-primary/30" : ""}`}
     >
       {/* Drag handle */}
       <button
         {...attributes}
         {...listeners}
         type="button"
-        className="cursor-grab touch-none p-0.5 rounded text-text-muted hover:text-primary active:cursor-grabbing shrink-0"
+        className="cursor-grab touch-none flex size-7 items-center justify-center rounded-[7px] text-text-muted hover:text-primary active:cursor-grabbing shrink-0"
         title="Drag to reorder"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
@@ -1133,11 +1216,11 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={handleKeyDown}
-          className="min-w-0 flex-1 rounded border border-primary/40 bg-white px-1.5 py-0.5 font-mono text-xs text-text-main outline-none dark:bg-black/20"
+          className="min-w-0 flex-1 rounded-[8px] border border-brand-500/40 bg-surface px-1.5 py-0.5 font-mono text-xs text-text-main outline-none dark:bg-bg-alt"
         />
       ) : (
         <div
-          className="min-w-0 flex-1 cursor-text truncate rounded px-1.5 py-0.5 font-mono text-xs text-text-main hover:bg-black/5 dark:hover:bg-white/5"
+          className="min-w-0 flex-1 cursor-text truncate rounded-[5px] px-1.5 py-0.5 font-mono text-xs text-text-main hover:bg-surface-2/50 dark:hover:bg-surface-2/50"
           onClick={() => setEditing(true)}
           title="Click to edit"
         >
@@ -1150,7 +1233,7 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
         <button
           onClick={onMoveUp}
           disabled={isFirst}
-          className={`p-0.5 rounded ${isFirst ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
+          className={`flex size-7 items-center justify-center rounded-[7px] ${isFirst ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-surface-2/50 dark:hover:bg-surface-2/50"}`}
           title="Move up"
         >
           <span className="material-symbols-outlined text-[12px]">arrow_upward</span>
@@ -1158,7 +1241,7 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
         <button
           onClick={onMoveDown}
           disabled={isLast}
-          className={`p-0.5 rounded ${isLast ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
+          className={`flex size-7 items-center justify-center rounded-[7px] ${isLast ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-surface-2/50 dark:hover:bg-surface-2/50"}`}
           title="Move down"
         >
           <span className="material-symbols-outlined text-[12px]">arrow_downward</span>
@@ -1168,7 +1251,7 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
       {/* Remove */}
       <button
         onClick={onRemove}
-        className="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all"
+        className="flex size-7 items-center justify-center rounded-[7px] text-text-muted hover:bg-danger/10 hover:text-red-500 transition-all"
         title="Remove"
       >
         <span className="material-symbols-outlined text-[12px]">close</span>
@@ -1301,10 +1384,10 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
 
           {/* Models */}
           <div>
-            <label className="text-sm font-medium mb-1.5 block">Models</label>
+            <label className="text-[13px] font-medium mb-1.5 block">Models</label>
 
             {models.length === 0 ? (
-              <div className="text-center py-4 border border-dashed border-black/10 dark:border-white/10 rounded-lg bg-black/[0.01] dark:bg-white/[0.01]">
+              <div className="text-center py-4 border border-dashed border-border dark:border-border rounded-[8px] bg-surface-2/50 dark:bg-surface-2/50">
                 <span className="material-symbols-outlined text-text-muted text-xl mb-1">layers</span>
                 <p className="text-xs text-text-muted">No models added yet</p>
               </div>
@@ -1338,7 +1421,7 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
             {/* Add Model button */}
             <button
               onClick={() => setShowModelSelect(true)}
-              className="w-full mt-2 py-2 border border-dashed border-black/10 dark:border-white/10 rounded-lg text-xs text-primary font-medium hover:text-primary hover:border-primary/50 transition-colors flex items-center justify-center gap-1"
+              className="w-full mt-2 py-2 border border-dashed border-border dark:border-border rounded-[8px] text-xs text-primary font-medium hover:text-primary hover:border-brand-500/50 transition-colors flex items-center justify-center gap-1"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
               Add Model

@@ -218,12 +218,12 @@ export default function TranslatorPage() {
   };
 
   return (
-    <div className="p-8 space-y-3">
+    <div className="space-y-3 p-4 sm:p-6">
       {/* Header */}
       <div className="flex items-center justify-between mb-2">
         <div>
-          <h1 className="text-2xl font-bold text-text-main">Translator Debug</h1>
-          <p className="text-sm text-text-muted mt-1">Replay request flow — matches log files</p>
+          <h1 className="text-[18px] font-medium tracking-tight text-text-main">Translator Debug</h1>
+          <p className="text-[13px] text-text-muted mt-1">Replay request flow — matches log files</p>
         </div>
         {meta && (
           <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -247,13 +247,13 @@ export default function TranslatorPage() {
               {/* Step header */}
               <div className="flex items-center justify-between">
                 <button onClick={() => toggle(step.id)} className="flex items-center gap-2 flex-1 text-left group">
-                  <span className="material-symbols-outlined text-[20px] text-text-muted group-hover:text-primary transition-colors">
+                  <span className="material-symbols-outlined text-[20px] text-text-muted group-hover:text-brand-500 transition-colors">
                     {isExpanded ? "expand_more" : "chevron_right"}
                   </span>
-                  <span className="text-xs font-mono text-text-muted/60 w-4">{step.id}</span>
-                  <h3 className="text-sm font-semibold text-text-main">{step.label}</h3>
-                  <span className="text-xs text-text-muted/60 font-mono">{step.file}</span>
-                  {content && <span className="text-xs text-green-500">({content.length} chars)</span>}
+                  <span className="text-[12px] font-mono text-text-muted/60 w-4">{step.id}</span>
+                  <h3 className="text-[13px] font-medium text-text-main">{step.label}</h3>
+                  <span className="text-[12px] text-text-muted/60 font-mono">{step.file}</span>
+                  {content && <span className="text-[12px] text-success">({content.length} chars)</span>}
                 </button>
                 {!isExpanded && (
                   <div className="flex gap-1 shrink-0">
@@ -266,7 +266,7 @@ export default function TranslatorPage() {
               {/* Expanded content */}
               {isExpanded && (
                 <>
-                  <div className="border border-border rounded-lg overflow-hidden">
+                  <div className="border border-border rounded-[8px] overflow-hidden">
                     <Editor
                       height="400px"
                       defaultLanguage={step.lang === "text" ? "plaintext" : "json"}
@@ -297,13 +297,13 @@ export default function TranslatorPage() {
 
 function MetaBadge({ label, value, color }) {
   const colors = {
-    blue: "bg-blue-500/10 text-blue-500",
-    orange: "bg-orange-500/10 text-orange-500",
-    green: "bg-green-500/10 text-green-500",
-    purple: "bg-purple-500/10 text-purple-500",
+    blue: "bg-indigo-500/15 text-indigo-300",
+    orange: "bg-brand-500/15 text-brand-300",
+    green: "bg-emerald-500/12 text-emerald-300",
+    purple: "bg-indigo-500/15 text-indigo-300",
   };
   return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-mono ${colors[color]}`}>
+    <span className={`inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium font-mono ${colors[color]}`}>
       <span className="text-text-muted/70 font-sans text-[10px]">{label}:</span>{value}
     </span>
   );

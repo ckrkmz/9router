@@ -259,7 +259,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
 
         {mode === "bulk" && (
           <div className="flex flex-col gap-3">
-            <p className="text-xs text-text-muted">
+            <p className="text-[12px] text-text-muted">
               {isCloudflareAi
                 ? <>One key per line. Format: <code>name|apiKey|accountId</code> or just <code>apiKey</code> (auto-named by index).</>
                 : provider === "qoder" || provider === "qoder-cn"
@@ -268,13 +268,13 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               }
             </p>
             <textarea
-              className="w-full rounded border border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[140px] focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full rounded-[8px] border border-brand-500/30 bg-bg-alt p-2 text-[13px] font-mono resize-y min-h-[140px] focus:outline-none focus:ring-1 focus:ring-primary"
               placeholder={bulkPlaceholder}
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
             />
             {bulkResult && (
-              <div className={`text-sm font-medium ${bulkResult.failed > 0 ? "text-yellow-400" : "text-green-400"}`}>
+              <div className={`text-[13px] font-medium ${bulkResult.failed > 0 ? "text-brand-300" : "text-success"}`}>
                 ✓ {bulkResult.success} added{bulkResult.failed > 0 ? `, ✗ ${bulkResult.failed} failed` : ""}
               </div>
             )}
@@ -311,11 +311,11 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           </div>
         )}
         {provider === "commandcode" && (
-          <div className="flex items-center justify-between p-3 rounded bg-accent/10 border border-accent/20">
+          <div className="flex items-center justify-between p-3 rounded-[8px] bg-brand-500/10 border border-brand-500/20">
             <div>
-              <div className="text-xs font-medium text-text">Command Code CLI detected?</div>
-              <div className="text-xs text-text-muted">Import API key directly from ~/.commandcode/auth.json</div>
-              {cliDetectError && <div className="text-xs text-red-400 mt-1">{cliDetectError}</div>}
+              <div className="text-[12px] font-medium text-text">Command Code CLI detected?</div>
+              <div className="text-[12px] text-text-muted">Import API key directly from ~/.commandcode/auth.json</div>
+              {cliDetectError && <div className="text-[12px] text-danger mt-1">{cliDetectError}</div>}
             </div>
             <Button
               size="sm"
@@ -345,12 +345,12 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           </div>
         )}
         {isXaiApiKey && (
-          <p className="text-xs text-text-muted">
+          <p className="text-[12px] text-text-muted">
             Use a direct xAI API key from console.x.ai. This is separate from Grok Build OAuth.
           </p>
         )}
         {isCookie && authHint && (
-          <p className="text-xs text-text-muted">
+          <p className="text-[12px] text-text-muted">
             {authHint}
             {website && (
               <>
@@ -379,7 +379,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           />
         )}
         {isOllamaLocal && (
-          <p className="text-xs text-text-muted">
+          <p className="text-[12px] text-text-muted">
             Leave blank to use <code>http://localhost:11434</code>. For remote Ollama, enter the full host URL (e.g. <code>http://192.168.1.10:11434</code>).
           </p>
         )}
@@ -389,30 +389,30 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           </Badge>
         )}
         {error && (
-          <p className="text-xs text-red-500 break-words">{error}</p>
+          <p className="text-[12px] text-danger break-words">{error}</p>
         )}
         {isCompatible && (
-          <p className="text-xs text-text-muted">
+          <p className="text-[12px] text-text-muted">
             Enter the model ID exactly as your compatible endpoint expects it. This model will be saved as the connection default.
           </p>
         )}
         {isCloudflareAi && (
-          <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">Cloudflare Workers AI</h3>
+          <div className="bg-bg-alt/50 p-4 rounded-[8px] border border-brand-500/20">
+            <h3 className="font-medium mb-3 text-[13px]">Cloudflare Workers AI</h3>
             <Input
               label="Account ID"
               value={cloudflareData.accountId}
               onChange={(e) => setCloudflareData({ ...cloudflareData, accountId: e.target.value })}
               placeholder="abc123def456..."
             />
-            <p className="text-xs text-text-muted mt-2">
+            <p className="text-[12px] text-text-muted mt-2">
               Find your Account ID in the right sidebar of <a href="https://dash.cloudflare.com" target="_blank" rel="noopener noreferrer" className="text-primary underline">dash.cloudflare.com</a>
             </p>
           </div>
         )}
         {usesAwsCredentialForm && (
-          <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">AWS Bedrock Credentials</h3>
+          <div className="bg-bg-alt/50 p-4 rounded-[8px] border border-brand-500/20">
+            <h3 className="font-medium mb-3 text-[13px]">AWS Bedrock Credentials</h3>
             <div className="flex flex-col gap-3">
               <Input
                 label="AWS Profile (SSO — recommended)"
@@ -427,7 +427,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
                 placeholder="us-east-1"
               />
             </div>
-            <p className="text-xs text-text-muted mt-2">
+            <p className="text-[12px] text-text-muted mt-2">
               Set a profile from <code>~/.aws/config</code> and leave the API key empty, then run
               {" "}<code>aws sso login --profile {bedrockData.profile || "my-sso-profile"}</code>.
               Credentials refresh automatically.
@@ -447,15 +447,15 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
                 placeholder="FwoGZXIvYXdz..."
               />
             </div>
-            <p className="text-xs text-text-muted mt-2">
+            <p className="text-[12px] text-text-muted mt-2">
               For static keys instead: put the AWS <strong>secret</strong> access key in the API Key
               field above and the access key id here. A profile, if set, takes precedence.
             </p>
           </div>
         )}
         {isAzure && (
-          <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">Azure OpenAI Configuration</h3>
+          <div className="bg-bg-alt/50 p-4 rounded-[8px] border border-brand-500/20">
+            <h3 className="font-medium mb-3 text-[13px]">Azure OpenAI Configuration</h3>
             <div className="flex flex-col gap-3">
               <Input
                 label="Azure Endpoint"
@@ -504,12 +504,12 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         />
 
         {(proxyPools || []).length === 0 && (
-          <p className="text-xs text-text-muted">
+          <p className="text-[12px] text-text-muted">
             No active proxy pools available. Create one in Proxy Pools page first.
           </p>
         )}
 
-        <p className="text-xs text-text-muted">
+        <p className="text-[12px] text-text-muted">
           Legacy manual proxy fields are still accepted by API for backward compatibility.
         </p>
 

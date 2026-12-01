@@ -62,14 +62,14 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
           value={modelValue}
           onChange={(e) => setModelValue(e.target.value)}
           placeholder="provider/model-id"
-          className="w-full sm:w-auto flex-1 px-3 py-2 bg-bg-secondary rounded-lg text-sm border border-border focus:outline-none focus:ring-1 focus:ring-primary/50"
+          className="w-full sm:w-auto flex-1 px-3 py-2 bg-bg-alt rounded-[8px] text-[13px] border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20"
         />
         <button
           onClick={() => setShowModelModal(true)}
           disabled={!hasActiveProviders}
-          className={`shrink-0 px-3 py-2 rounded-lg border text-sm transition-colors ${
+          className={`shrink-0 px-3 py-2 rounded-[8px] border text-[13px] transition-colors ${
             hasActiveProviders
-              ? "bg-bg-secondary border-border text-text-main hover:border-primary cursor-pointer"
+              ? "bg-bg-alt border-border text-text-main hover:border-brand-500 cursor-pointer"
               : "opacity-50 cursor-not-allowed border-border"
           }`}
         >
@@ -79,18 +79,18 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
           <>
             <button
               onClick={() => handleCopy(modelValue, "model")}
-              className="shrink-0 px-3 py-2 bg-bg-secondary hover:bg-bg-tertiary rounded-lg border border-border transition-colors"
+              className="shrink-0 px-3 py-2 bg-bg-alt hover:bg-surface-3 rounded-[8px] border border-border transition-colors"
             >
-              <span className="material-symbols-outlined text-lg">
+              <span className="material-symbols-outlined text-[15px]">
                 {copiedField === "model" ? "check" : "content_copy"}
               </span>
             </button>
             <button
               onClick={() => setModelValue("")}
-              className="p-2 text-text-muted hover:text-red-500 rounded transition-colors"
+              className="p-2 text-text-muted hover:text-danger rounded-[8px] transition-colors"
               title="Clear"
             >
-              <span className="material-symbols-outlined text-lg">close</span>
+              <span className="material-symbols-outlined text-[15px]">close</span>
             </button>
           </>
         )}
@@ -110,27 +110,27 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
           const isWarning = note.type === "warning";
           const isError = note.type === "cloudCheck" && !cloudEnabled && !tunnelEnabled;
           
-          let bgClass = "bg-blue-500/10 border-blue-500/30";
-          let textClass = "text-blue-600 dark:text-blue-400";
-          let iconClass = "text-blue-500";
+          let bgClass = "bg-brand-500/15 border-brand-500/40";
+          let textClass = "text-brand-300";
+          let iconClass = "text-brand-500";
           let icon = "info";
           
           if (isWarning) {
-            bgClass = "bg-yellow-500/10 border-yellow-500/30";
-            textClass = "text-yellow-600 dark:text-yellow-400";
-            iconClass = "text-yellow-500";
+            bgClass = "bg-brand-500/15 border-brand-500/30";
+            textClass = "text-brand-300";
+            iconClass = "text-brand-400";
             icon = "warning";
           } else if (isError) {
-            bgClass = "bg-red-500/10 border-red-500/30";
-            textClass = "text-red-600 dark:text-red-400";
-            iconClass = "text-red-500";
+            bgClass = "bg-rose-500/12 border-rose-500/30";
+            textClass = "text-danger";
+            iconClass = "text-danger";
             icon = "error";
           }
           
           return (
-            <div key={index} className={`flex items-start gap-3 p-3 rounded-lg border ${bgClass}`}>
-              <span className={`material-symbols-outlined text-lg ${iconClass}`}>{icon}</span>
-              <p className={`text-sm ${textClass}`}>{note.text}</p>
+            <div key={index} className={`flex items-start gap-3 p-3 rounded-[8px] border ${bgClass}`}>
+              <span className={`material-symbols-outlined text-[15px] ${iconClass}`}>{icon}</span>
+              <p className={`text-[13px] ${textClass}`}>{note.text}</p>
             </div>
           );
         })}
@@ -145,7 +145,7 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
   };
 
   const renderGuideSteps = () => {
-    if (!tool.guideSteps) return <p className="text-text-muted text-sm">Coming soon...</p>;
+    if (!tool.guideSteps) return <p className="text-text-muted text-[13px]">Coming soon...</p>;
 
     return (
       <div className="flex flex-col gap-4">
@@ -153,27 +153,27 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
         {canShowGuide() && tool.guideSteps.map((item) => (
           <div key={item.step} className="flex items-start gap-4">
             <div 
-              className="size-8 rounded-full flex items-center justify-center shrink-0 text-sm font-semibold text-white"
+              className="size-8 rounded-full flex items-center justify-center shrink-0 text-[13px] font-medium text-text-main"
               style={{ backgroundColor: tool.color }}
             >
               {item.step}
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-medium text-text">{item.title}</p>
-              {item.desc && <p className="text-sm text-text-muted mt-0.5">{item.desc}</p>}
+              {item.desc && <p className="text-[13px] text-text-muted mt-0.5">{item.desc}</p>}
               {item.type === "apiKeySelector" && renderApiKeySelector()}
               {item.type === "modelSelector" && renderModelSelector()}
               {item.value && (
                 <div className="mt-2 flex flex-col sm:flex-row sm:items-center gap-2">
-                  <code className="w-full sm:w-auto flex-1 px-3 py-2 bg-bg-secondary rounded-lg text-sm font-mono border border-border truncate">
+                  <code className="w-full sm:w-auto flex-1 px-3 py-2 bg-bg-alt rounded-[8px] text-[13px] font-mono border border-border truncate">
                     {replaceVars(item.value)}
                   </code>
                   {item.copyable && (
                     <button
                       onClick={() => handleCopy(item.value, `${item.step}-${item.title}`)}
-                      className="shrink-0 px-3 py-2 bg-bg-secondary hover:bg-bg-tertiary rounded-lg border border-border transition-colors"
+                      className="shrink-0 px-3 py-2 bg-bg-alt hover:bg-surface-3 rounded-[8px] border border-border transition-colors"
                     >
-                      <span className="material-symbols-outlined text-lg">
+                      <span className="material-symbols-outlined text-[15px]">
                         {copiedField === `${item.step}-${item.title}` ? "check" : "content_copy"}
                       </span>
                     </button>
@@ -187,19 +187,19 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
         {canShowGuide() && tool.codeBlock && (
           <div className="mt-2">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-text-muted uppercase tracking-wide">{tool.codeBlock.language}</span>
+              <span className="text-[12px] text-text-muted tracking-tight">{tool.codeBlock.language}</span>
               <button
                 onClick={() => handleCopy(tool.codeBlock.code, "codeblock")}
-                className="flex items-center gap-1 px-2 py-1 text-xs bg-bg-secondary hover:bg-bg-tertiary rounded border border-border transition-colors"
+                className="flex items-center gap-1 px-2 py-1 text-[12px] bg-bg-alt hover:bg-surface-3 rounded-[8px] border border-border transition-colors"
               >
-                <span className="material-symbols-outlined text-sm">
+                <span className="material-symbols-outlined text-[13px]">
                   {copiedField === "codeblock" ? "check" : "content_copy"}
                 </span>
                 {copiedField === "codeblock" ? "Copied!" : "Copy"}
               </button>
             </div>
-            <pre className="p-4 bg-bg-secondary rounded-lg border border-border overflow-x-auto">
-              <code className="text-sm font-mono whitespace-pre">{replaceVars(tool.codeBlock.code)}</code>
+            <pre className="p-4 bg-bg-alt rounded-[8px] border border-border overflow-x-auto">
+              <code className="text-[13px] font-mono whitespace-pre">{replaceVars(tool.codeBlock.code)}</code>
             </pre>
           </div>
         )}
@@ -215,7 +215,7 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
           alt={tool.name}
           width={32}
           height={32}
-          className="size-8 object-contain rounded-lg"
+          className="size-8 object-contain rounded-[8px]"
           sizes="32px"
           onError={(e) => { e.target.style.display = "none"; }}
         loading="lazy"
@@ -224,11 +224,11 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
       );
     }
     if (tool.icon) {
-      return <span className="material-symbols-outlined text-xl" style={{ color: tool.color }}>{tool.icon}</span>;
+      return <span className="material-symbols-outlined text-[20px]" style={{ color: tool.color }}>{tool.icon}</span>;
     }
     const iconSrc = getProviderIconSrc(toolId);
     if (!iconSrc) {
-      return <span className="text-xs font-bold" style={{ color: tool.color }}>{(toolId || "?").slice(0, 2).toUpperCase()}</span>;
+      return <span className="text-[12px] font-medium" style={{ color: tool.color }}>{(toolId || "?").slice(0, 2).toUpperCase()}</span>;
     }
     return (
       <Image
@@ -236,7 +236,7 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
         alt={tool.name}
         width={32}
         height={32}
-        className="size-8 object-contain rounded-lg"
+        className="size-8 object-contain rounded-[8px]"
         sizes="32px"
         onError={(e) => {
           markProviderIconMissing(toolId);
@@ -252,12 +252,12 @@ export default function DefaultToolCard({ toolId, tool, isExpanded, onToggle, ba
     <Card padding="xs" className="overflow-hidden overflow-x-hidden">
       <div className="flex items-center justify-between hover:cursor-pointer" onClick={onToggle}>
         <div className="flex items-center gap-3">
-          <div className="size-8 rounded-lg flex items-center justify-center shrink-0">
+          <div className="size-8 rounded-[8px] flex items-center justify-center shrink-0">
             {renderIcon()}
           </div>
           <div className="min-w-0">
-            <h3 className="font-medium text-sm">{tool.name}</h3>
-            <p className="text-xs text-text-muted truncate">{tool.description}</p>
+            <h3 className="font-medium text-[13px]">{tool.name}</h3>
+            <p className="text-[12px] text-text-muted truncate">{tool.description}</p>
           </div>
         </div>
         <span className={`material-symbols-outlined text-text-muted text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`}>expand_more</span>

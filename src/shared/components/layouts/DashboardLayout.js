@@ -72,7 +72,19 @@ function DashboardShell({ children }) {
   }, [role]);
 
   if (!role) {
-    return <p role="status" className="p-6">{loading ? "Loading..." : "Could not verify dashboard session"}</p>;
+    return loading ? <ShellSkeleton /> : (
+      <div className="flex h-screen items-center justify-center bg-bg">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span className="flex size-10 items-center justify-center rounded-[10px] border border-border bg-surface text-rose-400">
+            <span className="material-symbols-outlined text-[20px]">lock</span>
+          </span>
+          <p role="status" className="text-[13px] text-text-muted">Could not verify dashboard session</p>
+          <a href="/login" className="h-8 rounded-[8px] bg-brand-500 px-3 text-[13px] font-medium leading-8 text-white hover:bg-brand-400">
+            Sign in again
+          </a>
+        </div>
+      </div>
+    );
   }
   const isChat = pathname === "/dashboard/basic-chat";
   const allowedHrefs = role === "admin" ? undefined : viewerHrefs;
@@ -84,7 +96,7 @@ function DashboardShell({ children }) {
           return (
             <div
               key={n.id}
-              className={`rounded-lg border px-3 py-2 shadow-lg backdrop-blur-sm ${style.wrapper}`}
+              className={`rounded-[10px] border bg-surface px-3 py-2 shadow-[var(--shadow-elev)] ${style.wrapper}`}
             >
               <div className="flex items-start gap-2">
                 <span className="material-symbols-outlined text-[18px] leading-5">{style.icon}</span>
@@ -110,7 +122,7 @@ function DashboardShell({ children }) {
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/20 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -130,17 +142,48 @@ function DashboardShell({ children }) {
       </div>
 
       {/* Main content */}
-      <main className="flex flex-col flex-1 h-full min-w-0 relative transition-colors duration-300 isolate">
-        {/* Faint grid background */}
-        <div className="landing-grid absolute inset-0 pointer-events-none -z-10" aria-hidden="true" />
+      <main className="flex flex-col flex-1 h-full min-w-0 relative bg-bg isolate">
         <ViewerBanner role={role} />
         <Header key={pathname} onMenuClick={() => setSidebarOpen(true)} />
-        <div className={`flex-1 overflow-y-auto custom-scrollbar ${isChat ? "flex flex-col overflow-hidden" : "p-6 lg:p-10"}`}>
-          <div className={isChat ? "flex-1 w-full h-full flex flex-col" : "max-w-7xl mx-auto"}>
+        <div className={`flex-1 overflow-y-auto overscroll-contain custom-scrollbar ${isChat ? "flex flex-col overflow-hidden" : "p-4 lg:p-6"}`}>
+          <div key={pathname} className={isChat ? "flex-1 w-full h-full flex flex-col" : "route-in max-w-[1480px] mx-auto"}>
             {role === "admin" ? children : <ViewerPage key={pathname} page={viewerPage(pathname)} />}
           </div>
         </div>
       </main>
+    </div>
+  );
+}
+
+function ShellSkeleton() {
+  return (
+    <div className="flex h-screen w-full overflow-hidden bg-bg" role="status" aria-label="Loading dashboard">
+      <div className="hidden lg:flex">
+        <div className="flex w-[52px] flex-col items-center gap-2.5 border-r border-border bg-rail py-3">
+          <div className="skeleton size-8" />
+          <div className="mt-2 skeleton size-8" />
+          <div className="skeleton size-8" />
+          <div className="skeleton size-8" />
+        </div>
+        <div className="sidebar-glow flex w-[236px] flex-col gap-2 border-r border-border p-3">
+          <div className="skeleton h-7 w-32" />
+          <div className="mt-4 skeleton h-3 w-16" />
+          {Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-7 w-full" />)}
+          <div className="mt-3 skeleton h-3 w-16" />
+          {Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-7 w-full" />)}
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col">
+        <div className="flex h-[52px] items-center gap-2 border-b border-border px-4">
+          <div className="skeleton h-8 w-28" />
+          <div className="ml-auto skeleton h-8 w-[220px]" />
+        </div>
+        <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:p-6 xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-[148px] rounded-[10px]" />)}
+          <div className="skeleton h-[340px] rounded-[10px] sm:col-span-2 xl:col-span-3" />
+          <div className="skeleton h-[340px] rounded-[10px]" />
+        </div>
+      </div>
     </div>
   );
 }

@@ -47,14 +47,17 @@ function Usage({ rows, id }) {
       {metrics ? (
         <dl className="grid grid-cols-2 gap-2 xl:grid-cols-4">
           {metrics.map(([label, value]) => (
-            <div key={label} className="min-w-0 rounded-lg bg-surface-2 px-3 py-2">
-              <dt className="text-xs text-text-muted">{label}</dt>
-              <dd className="mt-1 break-words text-base font-semibold tabular-nums">{value}</dd>
+            <div key={label} className="min-w-0 rounded-[8px] border border-border bg-bg-alt px-3 py-2.5">
+              <dt className="text-[12.5px] text-text-main">{label}</dt>
+              <dd className={`metric-value mt-2 truncate text-[20px] leading-none ${label === "Error rate" && row.errorRate > 0.05 ? "text-rose-400" : "text-text-main"}`} title={value}>
+                {value}
+              </dd>
+              <span className="mt-1.5 block text-[11px] text-text-subtle">last 7 days</span>
             </div>
           ))}
         </dl>
       ) : (
-        <p role="status" className="text-sm text-text-muted">
+        <p role="status" className="text-[13px] text-text-muted">
           {rows === false
             ? "Could not load usage"
             : rows === null
@@ -91,16 +94,16 @@ export default function KeyDetail({
   const [editing, setEditing] = useState(false);
   return (
     <div className="min-w-0 space-y-3">
-      <header className="rounded-xl border border-border bg-surface p-4">
+      <header className="rounded-[10px] border border-border bg-surface p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1">
-              <h3 data-i18n-skip className="min-w-0 break-all text-lg font-semibold">
+              <h3 data-i18n-skip className="min-w-0 break-all text-[15px] font-medium">
                 {apiKey.name}
               </h3>
               {!editing && <KeyEditButton apiKey={apiKey} onEdit={() => setEditing(true)} />}
             </div>
-            <p data-i18n-skip className="break-words text-sm text-text-muted">
+            <p data-i18n-skip className="break-words text-[13px] text-text-muted">
               {[apiKey.owner, apiKey.project, apiKey.description].filter(Boolean).join(" · ")}
             </p>
             <p className="mt-1 text-xs text-text-muted">
@@ -133,7 +136,7 @@ export default function KeyDetail({
           </div>
         </div>
         {editing && <KeyEditForm apiKey={apiKey} onSaved={onSaved} onClose={() => setEditing(false)} />}
-        <div className="mt-4 flex items-center gap-1 rounded-lg border border-border bg-bg px-3 py-1">
+        <div className="mt-4 flex items-center gap-1 rounded-[8px] border border-border bg-bg px-3 py-1">
           <code className="min-w-0 flex-1 break-all text-xs">
             {showing ? apiKey.key : maskKey(apiKey.key)}
           </code>

@@ -26,7 +26,7 @@ function ProviderAccounts({ accounts, selected, blockedProviders, onChange, disa
   const name = providerName(first);
 
   return (
-    <div className="min-w-0 rounded-lg border border-border">
+    <div className="min-w-0 rounded-[8px] border border-border">
       <div className="flex items-center gap-1 px-3">
         <button
           type="button"
@@ -36,13 +36,13 @@ function ProviderAccounts({ accounts, selected, blockedProviders, onChange, disa
             if (!open) onOpen?.();
             setOpen(!open);
           }}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-3 text-start hover:text-primary"
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-[8px] py-3 text-start hover:text-primary"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-2">
+          <span className="grid size-10 shrink-0 place-items-center rounded-[8px] bg-surface-2">
             <ProviderIcon providerId={first.provider} alt="" size={26} fallbackText={name.slice(0, 2)} />
           </span>
           <span className="min-w-0 flex-1">
-            <strong data-i18n-skip className="block break-words text-sm">
+            <strong data-i18n-skip className="block break-words text-[13px]">
               {name}
             </strong>
             <Badge size="sm" variant={blocked ? "default" : restricted ? "primary" : "default"}>
@@ -107,7 +107,7 @@ function ProviderAccounts({ accounts, selected, blockedProviders, onChange, disa
             return (
               <li key={account.id} className="flex min-h-10 items-center justify-between gap-3 py-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span data-i18n-skip className="break-all text-sm">
+                  <span data-i18n-skip className="break-all text-[13px]">
                     {label}
                   </span>
                   {warning && (
@@ -153,7 +153,7 @@ export default function KeyAccountPicker({ connections, selected, blockedProvide
 
   return (
     <div className="space-y-2">
-      {!connections.length && <p className="text-sm text-text-muted">No accounts available</p>}
+      {!connections.length && <p className="text-[13px] text-text-muted">No accounts available</p>}
       {ordered.map(([provider, accounts]) => (
         <ProviderAccounts
           key={provider}
@@ -166,7 +166,7 @@ export default function KeyAccountPicker({ connections, selected, blockedProvide
         />
       ))}
       {deleted.length > 0 && (
-        <fieldset className="min-w-0 rounded-lg border border-border px-3">
+        <fieldset className="min-w-0 rounded-[8px] border border-border px-3">
           <legend className="px-1 text-xs font-semibold text-text-muted">Deleted accounts</legend>
           {deleted.map((id) => (
             <div key={id} className="flex items-center justify-between gap-2 py-1">

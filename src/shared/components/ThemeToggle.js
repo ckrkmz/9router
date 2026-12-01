@@ -8,9 +8,7 @@ export default function ThemeToggle({ className, variant = "default" }) {
 
   const variants = {
     default: cn(
-      "flex items-center justify-center size-10 rounded-full",
-      "text-text-muted hover:text-text-main",
-      "hover:bg-surface-2 transition-colors"
+      "flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors"
     ),
     card: cn(
       "flex items-center justify-center size-11 rounded-full",
@@ -31,7 +29,7 @@ export default function ThemeToggle({ className, variant = "default" }) {
     >
       <span
         className={cn(
-          "material-symbols-outlined text-[22px]",
+          variant === "card" ? "material-symbols-outlined text-[22px]" : "material-symbols-outlined text-[18px]",
           variant === "card" && "transition-transform duration-300 group-hover:rotate-12"
         )}
       >

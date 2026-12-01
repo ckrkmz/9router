@@ -17,7 +17,7 @@ export function ProjectFilter({ keys, value, onChange, stacked = false }) {
 
   return (
     <div className={stacked ? "flex min-w-0 flex-col gap-1.5" : "mb-3 flex flex-wrap items-center gap-2"}>
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="text-[13px] font-medium">
         Project
       </label>
       <Select

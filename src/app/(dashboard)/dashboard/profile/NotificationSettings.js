@@ -7,8 +7,8 @@ import { translate } from "@/i18n/runtime";
 import { EVENT_TYPES, eventLabels } from "@/shared/constants/notificationTypes";
 
 const base = "/api/notifications/";
-const field = "flex flex-col gap-1.5 text-sm font-medium";
-const row = "flex flex-wrap items-center gap-3 border-b border-border-subtle py-2 text-sm last:border-0";
+const field = "flex flex-col gap-1.5 text-[13px] font-medium text-text-muted";
+const row = "flex flex-wrap items-center gap-3 border-b border-border-subtle py-2 text-[13px] last:border-0 hover:bg-surface-2/50";
 
 function Field({ title, name, ...props }) {
   return <Input id={`notify-${name}`} name={name} label={title} required {...props} />;
@@ -70,20 +70,20 @@ export default function NotificationSettings() {
   return (
     <SettingsCard title="Notifications" icon="notifications" heading="h2">
       <div className="space-y-4">
-        {message && <p role="status">{message}</p>}
+        {message && <p role="status" className="text-[13px] text-text-muted">{message}</p>}
         {data && (
           <fieldset disabled={busy} className="space-y-5">
             <legend className="sr-only">Notifications</legend>
             <div>
-              <h3 id="notify-channels" className="mb-3 text-sm font-semibold sm:text-base">
+              <h3 id="notify-channels" className="mb-3 text-[15px] font-medium tracking-tight text-text-main">
                 Delivery channels
               </h3>
               <ul>
                 {data.channels.map((c) => (
                   <li key={c.id} className={row}>
-                    <strong>{c.kind}</strong>
-                    <code>{c.id.slice(0, 8)}</code>
-                    <span>{c.perMinute}/min</span>
+                    <strong className="font-medium">{c.kind}</strong>
+                    <code className="text-text-muted">{c.id.slice(0, 8)}</code>
+                    <span className="metric-value text-text-muted">{c.perMinute}/min</span>
                     <Button
                       type="button"
                       size="sm"
@@ -148,7 +148,7 @@ export default function NotificationSettings() {
                       required={false}
                     />
                     <div className="flex items-center justify-between gap-4">
-                      <label className="flex w-full items-center justify-between gap-4 text-sm font-medium">
+                      <label className="flex w-full items-center justify-between gap-4 text-[13px] font-medium">
                         <span>Allow HTTP to public addresses</span>
                         <Toggle checked={allowHttp} onChange={setAllowHttp} disabled={busy} />
                       </label>
@@ -167,7 +167,7 @@ export default function NotificationSettings() {
               </form>
             </div>
             <div className="border-t border-border-subtle pt-4">
-              <h3 id="notify-thresholds" className="mb-3 text-sm font-semibold sm:text-base">
+              <h3 id="notify-thresholds" className="mb-3 text-[15px] font-medium tracking-tight text-text-main">
                 Error thresholds (15 minutes)
               </h3>
               <form
@@ -199,7 +199,7 @@ export default function NotificationSettings() {
               </form>
             </div>
             <div className="border-t border-border-subtle pt-4">
-              <h3 id="notify-mutes" className="mb-3 text-sm font-semibold sm:text-base">
+              <h3 id="notify-mutes" className="mb-3 text-[15px] font-medium tracking-tight text-text-main">
                 Temporary mutes
               </h3>
               <ul>

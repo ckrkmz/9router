@@ -100,10 +100,10 @@ export default function SmartPolicyModal({
               <div
                 key={p.id}
                 onClick={() => setSelectedPolicy(p.id)}
-                className={`relative flex flex-col rounded-xl border p-3 cursor-pointer transition-all ${
+                className={`relative flex flex-col rounded-[10px] border p-3 cursor-pointer transition-all ${
                   isSelected
-                    ? "border-primary bg-primary/[0.04] shadow-sm"
-                    : "border-border/60 hover:border-border hover:bg-black/[0.01] dark:hover:bg-white/[0.01]"
+                    ? "border-brand-500 bg-brand-500/10 shadow-none"
+                    : "border-border/60 hover:border-border hover:bg-surface-2/50 dark:hover:bg-surface-2/50"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -111,22 +111,22 @@ export default function SmartPolicyModal({
                     <span
                       className={`size-4 rounded-full border flex items-center justify-center shrink-0 transition-all ${
                         isSelected
-                          ? "border-primary bg-primary text-white"
+                          ? "border-brand-500 bg-brand-500 text-white"
                           : "border-border-subtle bg-surface"
                       }`}
                     >
-                      {isSelected && <span className="size-1.5 rounded-full bg-white" />}
+                      {isSelected && <span className="size-1.5 rounded-full bg-surface" />}
                     </span>
                     <span className="size-5 rounded flex items-center justify-center shrink-0 text-text-muted">
                       <span className="material-symbols-outlined text-[15px] leading-none select-none inline-block">
                         {p.icon}
                       </span>
                     </span>
-                    <span className="text-sm font-medium text-text-main">
+                    <span className="text-[13px] font-medium text-text-main">
                       {p.title}
                     </span>
                     {p.recommended && (
-                      <span className="text-[10px] uppercase tracking-wide font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+                      <span className="text-[10px] font-semibold text-primary bg-brand-500/15 px-1.5 py-0.5 rounded">
                         Recommended
                       </span>
                     )}
@@ -158,7 +158,7 @@ export default function SmartPolicyModal({
                       step="1"
                       value={threshold}
                       onChange={(e) => setThreshold(Number(e.target.value))}
-                      className="w-full accent-primary cursor-pointer h-1.5 bg-black/10 dark:bg-white/10 rounded-lg appearance-none"
+                      className="w-full accent-brand-500 cursor-pointer h-1.5 bg-surface-2/50 dark:bg-surface-2/50 rounded-[8px] appearance-none"
                     />
 
                     <div className="flex items-center gap-1.5 pt-1">
@@ -168,10 +168,10 @@ export default function SmartPolicyModal({
                           key={pct}
                           type="button"
                           onClick={() => setThreshold(pct)}
-                          className={`px-2 py-0.5 rounded text-[11px] font-mono transition-colors ${
+                          className={`px-2 py-0.5 rounded-[5px] text-[11px] font-mono transition-colors ${
                             threshold === pct
-                              ? "bg-primary text-white font-semibold"
-                              : "bg-black/5 dark:bg-white/5 text-text-muted hover:text-text-main"
+                              ? "bg-brand-500 text-white font-semibold"
+                              : "bg-surface-2/50 dark:bg-surface-2/50 text-text-muted hover:text-text-main"
                           }`}
                         >
                           {pct}%
@@ -186,7 +186,7 @@ export default function SmartPolicyModal({
         </div>
 
         {/* Prompt Cache Benefit Callout */}
-        <div className="rounded-xl border border-primary/20 bg-primary/[0.03] p-3 text-xs flex items-start gap-2.5">
+        <div className="rounded-[10px] border border-brand-500/20 bg-brand-500/10 p-3 text-xs flex items-start gap-2.5">
           <span className="material-symbols-outlined text-primary text-[18px] shrink-0 mt-0.5">
             bolt
           </span>

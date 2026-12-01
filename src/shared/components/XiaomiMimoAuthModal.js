@@ -190,11 +190,11 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
 
   // The server-login card, shown in both the found and not-found states
   const renderServerLogin = () => (
-    <div className="bg-card p-3 rounded-lg border border-border flex flex-col gap-2">
+    <div className="bg-surface p-3 rounded-[8px] border border-border flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
           <span className="material-symbols-outlined text-primary text-base">login</span>
-          <span className="text-xs sm:text-sm font-semibold">Browser Login</span>
+          <span className="text-[12px] sm:text-[13px] font-medium">Browser Login</span>
           <span className="text-[11px] text-text-muted">No Desktop required</span>
         </div>
         <span className="text-[11px] text-text-muted">Weekly quota</span>
@@ -220,7 +220,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
           {sessBusy ? "Starting..." : "Choose cluster & sign in"}
         </Button>
       )}
-      {sessError && <p className="text-[11px] text-red-500">{translate(sessError)}</p>}
+      {sessError && <p className="text-[11px] text-danger">{translate(sessError)}</p>}
     </div>
   );
 
@@ -230,58 +230,58 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
         {/* Detecting */}
         {phase === "detecting" && (
           <div className="text-center py-6">
-            <div className="size-12 mx-auto mb-3 rounded-full bg-primary/10 flex items-center justify-center">
+            <div className="size-12 mx-auto mb-3 rounded-full bg-brand-500/10 flex items-center justify-center">
               <span className="material-symbols-outlined text-2xl text-primary animate-spin">
                 progress_activity
               </span>
             </div>
-            <p className="text-sm text-text-muted">Reading local MiMo Desktop credentials...</p>
+            <p className="text-[13px] text-text-muted">Reading local MiMo Desktop credentials...</p>
           </div>
         )}
 
         {/* Importing */}
         {phase === "importing" && (
           <div className="text-center py-6">
-            <div className="size-12 mx-auto mb-3 rounded-full bg-primary/10 flex items-center justify-center">
+            <div className="size-12 mx-auto mb-3 rounded-full bg-brand-500/10 flex items-center justify-center">
               <span className="material-symbols-outlined text-2xl text-primary animate-spin">
                 progress_activity
               </span>
             </div>
-            <p className="text-sm font-medium">Connecting...</p>
+            <p className="text-[13px] font-medium">Connecting...</p>
           </div>
         )}
 
         {/* Found local desktop credentials */}
         {phase === "found" && detectResult && (
           <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-text-muted px-0.5">
-              <span className="material-symbols-outlined text-primary text-sm">desktop_windows</span>
+            <div className="flex items-center gap-1.5 text-[12px] font-medium text-text-muted px-0.5">
+              <span className="material-symbols-outlined text-primary text-[13px]">desktop_windows</span>
               <span>Desktop Plan · Local credentials</span>
             </div>
 
             {existingConnection ? (
-              <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
+              <div className="bg-brand-500/10 p-3 rounded-[8px] border border-brand-500/20">
                 <div className="flex gap-2.5 items-start">
-                  <span className="material-symbols-outlined text-blue-600 dark:text-blue-400 text-lg mt-0.5">
+                  <span className="material-symbols-outlined text-brand-500  text-[15px] mt-0.5">
                     check_circle
                   </span>
-                  <div className="text-sm text-blue-800 dark:text-blue-200">
+                  <div className="text-[13px] text-brand-300">
                     <p className="font-medium">This account is already connected (no need to import again)</p>
-                    <p className="text-xs mt-0.5 opacity-80">
+                    <p className="text-[12px] mt-0.5 opacity-80">
                       UID: {detectResult.uid || "—"} · Status: {existingConnection.testStatus === "active" ? "Active" : "Untested"}
                     </p>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg border border-green-200 dark:border-green-800">
+              <div className="bg-emerald-500/12 p-3 rounded-[8px] border border-emerald-500/20">
                 <div className="flex gap-2.5 items-start">
-                  <span className="material-symbols-outlined text-green-600 dark:text-green-400 text-lg mt-0.5">
+                  <span className="material-symbols-outlined text-success text-[15px] mt-0.5">
                     check_circle
                   </span>
-                  <div className="text-sm text-green-800 dark:text-green-200">
+                  <div className="text-[13px] text-success">
                     <p className="font-medium">Xiaomi MiMo Desktop credentials found!</p>
-                    <p className="text-xs mt-0.5 opacity-80">
+                    <p className="text-[12px] mt-0.5 opacity-80">
                       UID: {detectResult.uid || "—"} · Source: {detectResult.source?.split(/[\\/]/).pop()}
                     </p>
                   </div>
@@ -290,8 +290,8 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
             )}
 
             {error && (
-              <div className="bg-red-50 dark:bg-red-900/20 p-2.5 rounded-lg border border-red-200 dark:border-red-800">
-                <p className="text-xs text-red-600 dark:text-red-400">{translate(error)}</p>
+              <div className="bg-rose-500/12 p-2.5 rounded-[8px] border border-rose-500/20">
+                <p className="text-[12px] text-danger">{translate(error)}</p>
               </div>
             )}
 
@@ -308,8 +308,8 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-border" />
               </div>
-              <div className="relative flex justify-center text-xs text-text-muted">
-                <span className="bg-card px-2">or</span>
+              <div className="relative flex justify-center text-[12px] text-text-muted">
+                <span className="bg-surface px-2">or</span>
               </div>
             </div>
 
@@ -320,12 +320,12 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
         {/* No local desktop credentials */}
         {phase === "not-found" && (
           <div className="flex flex-col gap-3">
-            <div className="bg-amber-50 dark:bg-amber-900/20 p-3 rounded-lg border border-amber-200 dark:border-amber-800">
+            <div className="bg-brand-500/10 p-3 rounded-[8px] border border-brand-500/20">
               <div className="flex gap-2.5 items-start">
-                <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-lg mt-0.5">info</span>
-                <div className="text-sm text-amber-800 dark:text-amber-200">
+                <span className="material-symbols-outlined text-brand-300 text-[15px] mt-0.5">info</span>
+                <div className="text-[13px] text-brand-300">
                   <p className="font-medium">No local Desktop credentials found</p>
-                  <p className="text-xs mt-0.5 opacity-80">
+                  <p className="text-[12px] mt-0.5 opacity-80">
                     You can still sign in via browser — no Desktop client needed.
                   </p>
                 </div>
@@ -344,23 +344,23 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
 
         {/* Cluster selection sub-modal */}
         {showClusterModal && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-            <div className="relative w-full max-w-sm bg-surface border border-border-subtle rounded-[14px] shadow-2xl p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-bg/80 backdrop-blur-xs animate-in fade-in duration-150">
+            <div className="relative w-full max-w-sm bg-surface border border-border-subtle rounded-[14px] shadow-none p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-primary text-lg">public</span>
-                  <h3 className="text-sm font-semibold">Select account cluster</h3>
+                  <span className="material-symbols-outlined text-primary text-[15px]">public</span>
+                  <h3 className="text-[13px] font-medium">Select account cluster</h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowClusterModal(false)}
-                  className="text-text-muted hover:text-text-primary p-1 rounded-md transition-colors cursor-pointer"
+                  className="text-text-muted hover:text-text-main p-1 rounded-[8px] transition-colors cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-lg">close</span>
+                  <span className="material-symbols-outlined text-[15px]">close</span>
                 </button>
               </div>
 
-              <p className="text-xs text-text-muted">Choose the region cluster of your Xiaomi account:</p>
+              <p className="text-[12px] text-text-muted">Choose the region cluster of your Xiaomi account:</p>
 
               <div className="flex flex-col gap-2">
                 {CLUSTERS.map((c) => (
@@ -368,14 +368,14 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
                     key={c.id}
                     type="button"
                     onClick={() => startSessionLogin(c.id)}
-                    className="p-3 rounded-lg border border-border hover:border-primary hover:bg-primary/5 transition-all text-left flex items-start gap-3 group cursor-pointer"
+                    className="p-3 rounded-[8px] border border-border hover:border-primary hover:bg-brand-500/5 transition-all text-left flex items-start gap-3 group cursor-pointer"
                   >
                     <span className="text-2xl mt-0.5">{c.flag}</span>
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm font-semibold group-hover:text-primary transition-colors">
+                      <div className="text-[13px] font-medium group-hover:text-primary transition-colors">
                         {c.name}
                       </div>
-                      <div className="text-xs text-text-muted mt-0.5">{c.host}</div>
+                      <div className="text-[12px] text-text-muted mt-0.5">{c.host}</div>
                     </div>
                   </button>
                 ))}

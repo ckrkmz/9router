@@ -113,7 +113,7 @@ export default function KeyAccounts({ apiKey, connections, reload, onSaved }) {
         </div>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
+        <p role="alert" className="mt-2 text-[13px] text-danger">
           {translate(error)}
         </p>
       )}

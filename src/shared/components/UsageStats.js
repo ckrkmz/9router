@@ -6,6 +6,7 @@ import Badge from "./Badge";
 import Card from "./Card";
 import OverviewCards from "@/app/(dashboard)/dashboard/usage/components/OverviewCards";
 import UsageTable, { fmt, fmtTime } from "@/app/(dashboard)/dashboard/usage/components/UsageTable";
+import { fmtCompactTokens } from "@/app/(dashboard)/dashboard/usage/components/tokenDisplay";
 import dynamic from "next/dynamic";
 // Live route map uses browser EventSource and SVG animation.
 const LiveRoutes = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/live-routes/LiveRoutes"), { ssr: false });
@@ -33,50 +34,86 @@ function TimeAgo({ timestamp }) {
   return <>{timeAgo(timestamp)}</>;
 }
 
-function RecentRequests({ requests = [] }) {
+/** Input vs output share as one thin bar: amber = in, white = out. */
+function TokenSplit({ input = 0, output = 0 }) {
+  const total = input + output;
+  const inPct = total ? (input / total) * 100 : 0;
   return (
-    <Card className="flex min-w-0 flex-col overflow-hidden" padding="sm" style={{ height: 480 }}>
-      {/* Header */}
-      <div className="px-1 py-2 border-b border-border shrink-0">
-        <span className="text-xs font-semibold text-text-muted uppercase tracking-wide">Recent Requests</span>
+    <span className="flex h-1 w-14 shrink-0 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+      <span className="h-full bg-brand-500" style={{ width: `${inPct}%` }} />
+      <span className="h-full bg-text-main/80" style={{ width: `${total ? 100 - inPct : 0}%` }} />
+    </span>
+  );
+}
+
+/**
+ * Compact live feed of the latest requests. Sits beside the usage chart and
+ * scrolls inside its own column instead of taking a full-width table row.
+ */
+function RecentRequests({ requests = [] }) {
+  const failed = requests.filter((r) => r.status && r.status !== "ok" && r.status !== "success").length;
+  return (
+    <section className="flex h-full min-h-[360px] min-w-0 flex-col overflow-hidden rounded-[10px] border border-border bg-surface">
+      <header className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5">
+        <div className="flex items-center gap-2">
+          <h3 className="text-[15px] font-medium tracking-tight text-text-main">Recent requests</h3>
+          <span className="inline-flex items-center gap-1 rounded-[5px] border border-border px-1.5 py-px text-[10.5px] text-text-subtle">
+            <i className="size-1.5 animate-pulse rounded-full bg-brand-500" />
+            Live
+          </span>
+        </div>
+        <span className="font-mono text-[11px] text-text-subtle">{requests.length}</span>
+      </header>
+      <div className="flex flex-wrap items-center gap-1.5 px-4 pb-2">
+        <span className="inline-flex h-6 items-center gap-1.5 rounded-[6px] border border-border px-2 text-[11.5px] text-text-muted">
+          <i className="size-1.5 rounded-full bg-success" /> Succeeded
+        </span>
+        <span className="inline-flex h-6 items-center gap-1.5 rounded-[6px] border border-border px-2 text-[11.5px] text-text-muted">
+          <i className="size-1.5 rounded-full bg-danger" /> Failed{failed ? <span className="font-mono text-rose-300">{failed}</span> : null}
+        </span>
+        <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] text-text-subtle">
+          <i className="h-1 w-2.5 rounded-full bg-brand-500" /> in
+          <i className="ml-1 h-1 w-2.5 rounded-full bg-text-main/80" /> out
+        </span>
       </div>
 
       {!requests.length ? (
-        <div className="flex-1 flex items-center justify-center text-text-muted text-sm">No requests yet.</div>
-      ) : (
-        <div className="flex-1 overflow-y-auto">
-          <table className="w-full min-w-[300px] border-collapse text-xs">
-            <thead className="sticky top-0 bg-bg z-10">
-              <tr className="border-b border-border">
-                <th className="py-1.5 text-left font-semibold text-text-muted w-2"></th>
-                <th className="py-1.5 text-left font-semibold text-text-muted">Model</th>
-                <th className="py-1.5 text-right font-semibold text-text-muted whitespace-nowrap">In / Out</th>
-                <th className="py-1.5 text-right font-semibold text-text-muted">When</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/50">
-              {requests.map((r, i) => {
-                const ok = !r.status || r.status === "ok" || r.status === "success";
-                return (
-                  <tr key={i} className="hover:bg-bg-subtle transition-colors">
-                    <td className="py-1.5">
-                      <span className={`block w-1.5 h-1.5 rounded-full ${ok ? "bg-success" : "bg-error"}`} />
-                    </td>
-                    <td className="py-1.5 font-mono truncate max-w-[120px]" title={r.model}>{r.model}</td>
-                    <td className="py-1.5 text-right whitespace-nowrap">
-                      <span className="text-primary">{fmt(r.promptTokens)}↑</span>
-                      {" "}
-                      <span className="text-success">{fmt(r.completionTokens)}↓</span>
-                    </td>
-                    <td className="py-1.5 text-right text-text-muted whitespace-nowrap"><TimeAgo timestamp={r.timestamp} /></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 border-t border-dashed border-border text-[12.5px] text-text-subtle">
+          <span className="material-symbols-outlined text-[20px]">inbox</span>
+          No requests yet
         </div>
+      ) : (
+        <ul className="divider-dashed min-h-0 flex-1 overflow-y-auto border-t border-border px-4">
+          {requests.map((r, i) => {
+            const ok = !r.status || r.status === "ok" || r.status === "success";
+            return (
+              <li key={i} className="flex items-center gap-2.5 py-2">
+                <span className={`size-1.5 shrink-0 rounded-full ${ok ? "bg-success" : "bg-danger"}`} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {r.provider && (
+                      <span className="shrink-0 rounded-[4px] border border-border bg-surface-2 px-1 py-px font-mono text-[10px] text-text-subtle">
+                        {r.provider}
+                      </span>
+                    )}
+                    <span className="truncate font-mono text-[12px] text-text-main" title={r.model}>{r.model}</span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <TokenSplit input={r.promptTokens || 0} output={r.completionTokens || 0} />
+                    <span className="truncate font-mono text-[10.5px] text-text-subtle">
+                      {fmtCompactTokens(r.promptTokens || 0)} → {fmtCompactTokens(r.completionTokens || 0)}
+                    </span>
+                  </div>
+                </div>
+                <span className="shrink-0 whitespace-nowrap text-[11px] text-text-subtle">
+                  <TimeAgo timestamp={r.timestamp} />
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -292,16 +329,16 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           renderSummaryCells: (group) => (
             <>
               <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="metric-value px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
+              <td className="metric-value px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.rawModel}</td>
+              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-brand-500" : ""}`}>{item.rawModel}</td>
               <td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{item.provider}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className="metric-value px-6 py-3 text-right">{fmt(item.requests)}</td>
+              <td className="metric-value px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -326,17 +363,17 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
             <>
               <td className="px-6 py-3 text-text-muted">—</td>
               <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="metric-value px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
+              <td className="metric-value px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.accountName || `Account ${item.connectionId?.slice(0, 8)}...`}</td>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.rawModel}</td>
+              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-brand-500" : ""}`}>{item.accountName || `Account ${item.connectionId?.slice(0, 8)}...`}</td>
+              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-brand-500" : ""}`}>{item.rawModel}</td>
               <td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{item.provider}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className="metric-value px-6 py-3 text-right">{fmt(item.requests)}</td>
+              <td className="metric-value px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -351,17 +388,17 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
             <>
               <td className="px-6 py-3 text-text-muted">—</td>
               <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="metric-value px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
+              <td className="metric-value px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className="px-6 py-3 font-medium font-mono text-xs">{item.apiKeyMasked || item.keyName}</td>
+              <td className="px-6 py-3 font-medium font-mono text-[12px]">{item.apiKeyMasked || item.keyName}</td>
               <td className="px-6 py-3">{item.rawModel}</td>
               <td className="px-6 py-3"><Badge variant="neutral" size="sm">{item.provider}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className="metric-value px-6 py-3 text-right">{fmt(item.requests)}</td>
+              <td className="metric-value px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -377,17 +414,17 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
             <>
               <td className="px-6 py-3 text-text-muted">—</td>
               <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="metric-value px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
+              <td className="metric-value px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className="px-6 py-3 font-medium font-mono text-sm">{item.endpoint}</td>
+              <td className="px-6 py-3 font-medium font-mono text-[13px]">{item.endpoint}</td>
               <td className="px-6 py-3">{item.rawModel}</td>
               <td className="px-6 py-3"><Badge variant="neutral" size="sm">{item.provider}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className="metric-value px-6 py-3 text-right">{fmt(item.requests)}</td>
+              <td className="metric-value px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -408,13 +445,13 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       {/* Period selector (hidden when controlled by parent) */}
       {!hidePeriodSelector && (
         <div className="flex w-full items-center gap-2 sm:w-auto sm:self-end">
-          <div className="grid flex-1 grid-cols-6 items-center gap-1 rounded-lg border border-border bg-bg-subtle p-1 sm:flex sm:flex-none">
+          <div className="grid flex-1 grid-cols-6 items-center gap-1 rounded-[8px] border border-border bg-bg-alt p-1 sm:flex sm:flex-none">
             {PERIODS.map((p) => (
               <button
                 key={p.value}
                 onClick={() => setPeriod(p.value)}
                 disabled={fetching}
-                className={`rounded-md px-3 py-1 text-sm font-medium transition-colors ${period === p.value ? "bg-primary text-white shadow-sm" : "text-text-muted hover:bg-bg-hover hover:text-text"}`}
+                className={`rounded-[6px] px-3 py-1 text-[13px] font-medium transition-colors ${period === p.value ? "nav-active text-text-main" : "text-text-muted hover:bg-surface-2 hover:text-text-main"}`}
               >
                 {p.label}
               </button>
@@ -429,16 +466,22 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       {/* Overview cards */}
       {loading ? spinner : <OverviewCards stats={stats} />}
 
-      {/* Live route map + Recent Requests */}
+      {/* Live route map */}
+      {loading ? spinner : <LiveRoutes />}
+
+      {/* Usage chart (2/3) + compact recent-requests feed (1/3) sharing one row */}
       {loading ? spinner : (
-        <div className="flex min-w-0 flex-col gap-4">
-          <LiveRoutes />
-          <RecentRequests requests={stats.recentRequests || []} />
+        <div className="grid min-w-0 grid-cols-1 gap-3 xl:min-h-[400px] xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2 [&>*]:h-full">
+            <UsageChart period={period} />
+          </div>
+          <div className="relative min-w-0 xl:min-h-0">
+            <div className="xl:absolute xl:inset-0">
+              <RecentRequests requests={stats.recentRequests || []} />
+            </div>
+          </div>
         </div>
       )}
-
-      {/* Token / Cost chart - sync period */}
-      {loading ? spinner : <UsageChart period={period} />}
 
       {/* Provider and model breakdown charts */}
       {!loading && (stats.byProvider || stats.byModel) && (
@@ -454,23 +497,23 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           <select
             value={tableView}
             onChange={(e) => setTableView(e.target.value)}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-main focus:outline-none focus:ring-2 focus:ring-primary/50 sm:w-auto"
+            className="w-full rounded-[8px] border border-border bg-surface px-3 py-1.5 text-[13px] font-medium text-text-main focus:outline-none focus:ring-2 focus:ring-brand-500/50 sm:w-auto"
             style={{ colorScheme: 'auto' }}
           >
             {TABLE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
           </select>
-          <div className="grid grid-cols-2 items-center gap-1 rounded-lg border border-border bg-bg-subtle p-1 sm:flex">
+          <div className="grid grid-cols-2 items-center gap-1 rounded-[8px] border border-border bg-bg-alt p-1 sm:flex">
             <button
               onClick={() => setViewMode("costs")}
-              className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${viewMode === "costs" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text hover:bg-bg-hover"}`}
+              className={`rounded-[6px] px-3 py-1 text-[13px] font-medium transition-colors ${viewMode === "costs" ? "nav-active text-text-main" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
             >
               Costs
             </button>
             <button
               onClick={() => setViewMode("tokens")}
-              className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${viewMode === "tokens" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text hover:bg-bg-hover"}`}
+              className={`rounded-[6px] px-3 py-1 text-[13px] font-medium transition-colors ${viewMode === "tokens" ? "nav-active text-text-main" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
             >
               Tokens
             </button>

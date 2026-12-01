@@ -59,13 +59,13 @@ export default function NotificationBell({ admin }) {
         type="button"
         aria-expanded={open}
         aria-label={translate("Notifications") + " (" + page.unread + ")"}
-        className="relative flex items-center justify-center rounded-lg p-2 text-text-muted transition-all hover:bg-black/5 hover:text-text-main dark:hover:bg-white/5"
+        className="relative flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors"
         onClick={() => {
           setCursor(null);
           setOpen(!open);
         }}
       >
-        <span aria-hidden="true" className="material-symbols-outlined">
+        <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
           notifications
         </span>
         {page.unread > 0 && (
@@ -87,23 +87,23 @@ export default function NotificationBell({ admin }) {
               setOpen(false);
             }
           }}
-          className="fixed right-2 sm:absolute sm:right-0 sm:top-full mt-2 w-96 max-w-[95vw] max-h-[70vh] overflow-y-auto z-50 rounded-xl border border-black/10 bg-surface py-1 shadow-2xl animate-in fade-in zoom-in-95 duration-150 dark:border-white/10"
+          className="fixed right-2 sm:absolute sm:right-0 sm:top-full mt-2 w-96 max-w-[95vw] max-h-[70vh] overflow-y-auto z-50 rounded-[10px] border border-border bg-surface py-1 animate-in fade-in zoom-in-95 duration-150"
         >
-          <h2 className="border-b border-border-subtle px-4 py-2 text-sm font-semibold">
+          <h2 className="border-b border-border-subtle px-4 py-2 text-[15px] font-medium tracking-tight text-text-main">
             Notifications
           </h2>
           {error && (
-            <p role="alert" className="px-4 py-2 text-sm">
+            <p role="alert" className="px-4 py-2 text-[13px] text-danger">
               Could not load notifications
             </p>
           )}
           {!error && !page.notifications.length && (
-            <p className="px-4 py-2 text-sm text-text-muted">No notifications</p>
+            <p className="px-4 py-2 text-[13px] text-text-muted">No notifications</p>
           )}
           <ul className="divide-y divide-border-subtle">
             {page.notifications.map((n) => (
-              <li key={n.id} className="px-4 py-2.5 text-sm">
-                <strong>{translate(eventLabels[n.type])}</strong> ·{" "}
+              <li key={n.id} className="border-b border-border-subtle px-4 py-2.5 text-[13px] last:border-0 hover:bg-surface-2/50">
+                <strong className="font-medium">{translate(eventLabels[n.type])}</strong> ·{" "}
                 <span>{translate(n.state === "open" ? "Open incident" : "Resolved")}</span>
                 <div className="break-words text-text-muted">
                   {n.label} {n.target}

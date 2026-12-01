@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import PropTypes from "prop-types";
@@ -9,9 +9,11 @@ import ProviderIcon from "@/shared/components/ProviderIcon";
 import NotificationBell from "./NotificationBell";
 import HeaderMenu from "@/shared/components/HeaderMenu";
 import HeaderLanguage from "@/shared/components/HeaderLanguage";
-import ThemeToggle from "@/shared/components/ThemeToggle";
 import DonateModal from "@/shared/components/DonateModal";
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
+import { useUiStore } from "@/store/uiStore";
+import { useModKey } from "@/shared/hooks/useModKey";
+import CommandPalette from "@/shared/components/CommandPalette";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS } from "@/shared/constants/config";
 import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
@@ -173,9 +175,9 @@ const getPageInfo = (pathname) => {
     };
   if (pathname === "/dashboard")
     return {
-      title: "Endpoint",
-      description: "API endpoint configuration",
-      icon: "api",
+      title: "Overview",
+      description: "Gateway traffic, tokens and spend at a glance",
+      icon: "home",
       breadcrumbs: [],
     };
   return { title: "", description: "", breadcrumbs: [] };
@@ -190,6 +192,17 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   // Memoize page info to prevent unnecessary recalculations
   const pageInfo = useMemo(() => getPageInfo(pathname), [pathname]);
   const { title, description, icon, breadcrumbs } = pageInfo;
+  const openPalette = useUiStore((s) => s.openPalette);
+  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useUiStore((s) => s.toggleSidebar);
+  const searchVisible = useHeaderSearchStore((s) => s.visible);
+  const mod = useModKey();
+
+  // Window title tracks the current screen, like a desktop app.
+  useEffect(() => {
+    const leaf = breadcrumbs.length ? breadcrumbs[breadcrumbs.length - 1].label : title;
+    document.title = leaf ? `${translate(leaf)} · 9Router` : "9Router";
+  }, [breadcrumbs, title]);
 
   const handleLogout = async () => {
     try {
@@ -203,115 +216,147 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
     }
   };
 
+  const crumbs = breadcrumbs.length > 0
+    ? breadcrumbs
+    : title && pathname !== "/dashboard"
+      ? [{ label: title, icon }]
+      : [];
+
   return (
-    <header className="shrink-0 flex items-center justify-between gap-3 px-4 lg:px-8 pt-3 pb-2 border-b border-border-subtle bg-surface/60 backdrop-blur-xl lg:bg-transparent lg:backdrop-blur-none z-20">
-      {/* Mobile menu button */}
-      <div className="flex items-center gap-3 lg:hidden shrink-0">
-        {showMenuButton && (
-          <button
-            onClick={onMenuClick}
-            className="text-text-main hover:text-primary transition-colors"
-          >
-            <span className="material-symbols-outlined">menu</span>
-          </button>
-        )}
-      </div>
+    <header className="app-chrome shrink-0 z-20 bg-bg">
+      {/* Row 1 — breadcrumb pills + global actions */}
+      <div className="flex h-[52px] items-center justify-between gap-3 border-b border-border px-3 lg:px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {showMenuButton && (
+            <button
+              onClick={onMenuClick}
+              className="lg:hidden flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface text-text-muted hover:text-text-main"
+              aria-label="Open menu"
+            >
+              <span className="material-symbols-outlined text-[18px]">menu</span>
+            </button>
+          )}
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              data-tip={`Show sidebar  ${mod}B`}
+              data-tip-pos="bottom"
+              aria-label="Show sidebar"
+              className="hidden lg:flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface text-text-muted hover:text-text-main hover:bg-surface-2"
+            >
+              <span className="material-symbols-outlined text-[18px]">keyboard_double_arrow_right</span>
+            </button>
+          )}
+          <Crumb href={role === "admin" ? "/dashboard" : undefined} icon="home" label="Dashboard" current={crumbs.length === 0} />
+          {crumbs.map((crumb, index) => (
+            <Crumb
+              key={`${crumb.label}-${crumb.href || "current"}`}
+              href={crumb.href && role === "admin" ? crumb.href : undefined}
+              image={crumb.image}
+              label={translate(crumb.label)}
+              current={index === crumbs.length - 1}
+              className={index < crumbs.length - 1 ? "hidden sm:inline-flex" : ""}
+            />
+          ))}
+        </div>
 
-      {/* Page title with breadcrumbs */}
-      <div className="flex flex-col min-w-0 flex-1">
-        {breadcrumbs.length > 0 ? (
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            {breadcrumbs.map((crumb, index) => (
-              <div
-                key={`${crumb.label}-${crumb.href || "current"}`}
-                className={`items-center gap-1.5 sm:gap-2 min-w-0 ${
-                  index < breadcrumbs.length - 1 ? "hidden sm:flex shrink-0" : "flex flex-1"
-                }`}
-              >
-                {index > 0 && (
-                  <span className="material-symbols-outlined text-text-muted text-base hidden sm:inline">
-                    chevron_right
-                  </span>
-                )}
-                {crumb.href && role === "admin" ? (
-                  <Link
-                    href={crumb.href}
-                    className="text-text-muted hover:text-primary transition-colors truncate"
-                  >
-                    {crumb.label}
-                  </Link>
-                ) : (
-                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                    {crumb.image && (
-                      <ProviderIcon
-                        src={crumb.image}
-                        alt={crumb.label}
-                        size={28}
-                        className="object-contain rounded max-w-[24px] max-h-[24px] sm:max-w-[28px] sm:max-h-[28px] shrink-0"
-                        fallbackText={crumb.label.slice(0, 2).toUpperCase()}
-                      />
-                    )}
-                    <h1 className="text-base lg:text-2xl font-semibold text-text-main tracking-tight truncate">
-                      {translate(crumb.label)}
-                    </h1>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : title ? (
-          <div>
-            <div className="flex items-center gap-2">
-              {icon && (
-                <span className="material-symbols-outlined text-primary text-xl lg:text-2xl">
-                  {icon}
-                </span>
-              )}
-              <h1 className="text-base lg:text-2xl font-semibold tracking-tight truncate">
-                {translate(title)}
-              </h1>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {displayName && (loginMethod === "OIDC" || loginMethod === "SAML") && (
+            <div
+              className="hidden md:flex h-8 max-w-[220px] items-center gap-1.5 rounded-[8px] border border-border bg-surface px-2.5 text-xs text-text-muted"
+              title={displayName}
+            >
+              <span className="material-symbols-outlined text-[15px] text-brand-400">person</span>
+              <span className="truncate">{displayName}</span>
+              <span className="shrink-0 rounded-[4px] bg-brand-500/15 px-1.5 py-px text-[10px] font-medium text-brand-300">
+                {loginMethod}
+              </span>
             </div>
-            {description && (
-              <p className="hidden lg:block text-sm text-text-muted truncate">
-                {translate(description)}
-              </p>
-            )}
-          </div>
-        ) : null}
+          )}
+          <HeaderSearch />
+          {!searchVisible && (
+            <button
+              type="button"
+              onClick={openPalette}
+              className="hidden sm:flex h-8 w-[220px] items-center gap-2 rounded-[8px] border border-border bg-surface pl-2.5 pr-1.5 text-[13px] text-text-subtle hover:border-text-subtle/40 hover:text-text-muted transition-colors"
+              aria-label="Open command palette"
+            >
+              <span className="material-symbols-outlined text-[16px]">search</span>
+              <span className="flex-1 text-left">Search…</span>
+              <span className="kbd">{mod}</span>
+              <span className="kbd">K</span>
+            </button>
+          )}
+          {role && <NotificationBell admin={role === "admin"} />}
+          <button
+            onClick={() => setDonateOpen(true)}
+            className="hidden sm:flex h-8 items-center gap-1.5 rounded-[8px] border border-border bg-surface px-2.5 text-[13px] text-text-main hover:bg-surface-2 transition-colors"
+            aria-label="Donate"
+          >
+            <span className="material-symbols-outlined text-[16px] text-text-muted">volunteer_activism</span>
+            <span>Donate</span>
+          </button>
+          <HeaderLanguage />
+          <HeaderMenu admin={role === "admin"} onLogout={handleLogout} />
+        </div>
       </div>
 
-      {/* Right actions */}
-      <div className="flex items-center gap-1 shrink-0">
-        {displayName && (loginMethod === "OIDC" || loginMethod === "SAML") && (
-          <div
-            className="hidden sm:flex items-center max-w-[220px] px-3 py-1.5 rounded-full border border-border bg-surface/70 text-xs text-text-muted truncate"
-            title={displayName}
-          >
-            <span className="material-symbols-outlined text-[14px] mr-1.5 text-primary">person</span>
-            <span className="truncate">{displayName}</span>
-            <span className="ml-2 shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
-              {loginMethod}
+      {/* Row 2 — consistent context bar: what you are looking at, always in the same spot */}
+      {title && pathname !== "/dashboard" && (
+        <div className="flex h-[48px] items-center gap-2 border-b border-border px-3 lg:px-4">
+          <div className="flex h-8 min-w-0 items-center gap-2 rounded-[8px] border border-border bg-surface px-2.5">
+            <span className="flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-brand-500/20 text-brand-400">
+              <span className="material-symbols-outlined text-[13px]">{icon || "hub"}</span>
             </span>
+            <span className="truncate text-[13px] text-text-main">{translate(title)}</span>
           </div>
-        )}
-        <HeaderSearch />
-        {role && <NotificationBell admin={role === "admin"} />}
-        <button
-          onClick={() => setDonateOpen(true)}
-          className="hidden sm:flex items-center gap-1.5 px-3 h-8 rounded-lg border border-pink-500/30 bg-pink-500/10 text-pink-600 dark:text-pink-400 hover:bg-pink-500/20 transition-colors text-sm font-medium"
-          aria-label="Donate"
-        >
-          <span className="material-symbols-outlined text-[18px]">volunteer_activism</span>
-          <span className="hidden sm:inline">Donate</span>
-        </button>
-        <ThemeToggle />
-        <HeaderLanguage />
-        <HeaderMenu admin={role === "admin"} onLogout={handleLogout} />
-      </div>
+          {description && (
+            <p className="hidden md:block truncate text-[12.5px] text-text-subtle">
+              {translate(description)}
+            </p>
+          )}
+        </div>
+      )}
       <DonateModal isOpen={donateOpen} onClose={() => setDonateOpen(false)} />
+      <CommandPalette admin={role === "admin"} onLogout={handleLogout} />
     </header>
   );
 }
+
+function Crumb({ href, icon, image, label, current, className = "" }) {
+  const cls = `inline-flex h-8 min-w-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[13px] transition-colors ${
+    current
+      ? "border-border bg-surface text-text-main"
+      : "border-border/70 text-text-muted hover:text-text-main hover:bg-surface-2"
+  } ${className}`;
+  const inner = (
+    <>
+      {icon && <span className="material-symbols-outlined text-[16px]">{icon}</span>}
+      {image && (
+        <ProviderIcon
+          src={image}
+          alt={label}
+          size={16}
+          className="object-contain rounded max-w-[16px] max-h-[16px] shrink-0"
+          fallbackText={String(label).slice(0, 2).toUpperCase()}
+        />
+      )}
+      <span className="truncate">{label}</span>
+    </>
+  );
+  if (href && !current) return <Link href={href} className={cls}>{inner}</Link>;
+  return <span className={cls} aria-current={current ? "page" : undefined}>{inner}</span>;
+}
+
+Crumb.propTypes = {
+  href: PropTypes.string,
+  icon: PropTypes.string,
+  image: PropTypes.string,
+  label: PropTypes.node,
+  current: PropTypes.bool,
+  className: PropTypes.string,
+};
 
 function HeaderSearch() {
   const visible = useHeaderSearchStore((s) => s.visible);
@@ -322,8 +367,8 @@ function HeaderSearch() {
   if (!visible) return null;
 
   return (
-    <div className="relative w-[160px] sm:w-[220px]">
-      <span className="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-text-muted text-[16px] pointer-events-none">
+    <div className="relative w-[160px] sm:w-[240px]">
+      <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted text-[16px] pointer-events-none">
         search
       </span>
       <input
@@ -331,7 +376,7 @@ function HeaderSearch() {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={placeholder}
-        className="w-full h-8 pl-7 pr-7 rounded-lg border border-border bg-surface/60 text-sm focus:outline-none focus:border-primary/50 transition-colors"
+        className="w-full h-8 pl-8 pr-7 rounded-[8px] border border-border bg-surface text-[13px] placeholder:text-text-subtle focus:outline-none focus:border-brand-500/60 transition-colors"
       />
       {query && (
         <button

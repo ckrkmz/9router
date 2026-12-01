@@ -4,7 +4,7 @@ export default function ViewerBanner({ role }) {
   return (
     <div
       role="status"
-      className="flex items-center gap-2 border-b border-warning/30 bg-warning/10 px-6 py-2 text-sm font-medium text-text-main"
+      className="banner-amber flex items-center gap-2 border-b px-6 py-2 text-[13px] font-medium"
     >
       <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-warning">
         visibility

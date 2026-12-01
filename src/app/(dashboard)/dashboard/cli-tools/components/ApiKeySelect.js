@@ -73,7 +73,7 @@ export default function ApiKeySelect({ value, onChange, apiKeys = [], cloudEnabl
 
   if (noKeys && !keepExisting) {
     return (
-      <span className={`min-w-0 rounded bg-surface/40 px-2 py-2 text-xs text-text-muted sm:py-1.5 ${className}`}>
+      <span className={`min-w-0 rounded-[8px] bg-bg-alt px-2 py-2 text-[12px] text-text-muted sm:py-1.5 ${className}`}>
         {cloudEnabled ? "No API keys - Create one in Keys page" : "sk_9router (default)"}
       </span>
     );
@@ -86,7 +86,7 @@ export default function ApiKeySelect({ value, onChange, apiKeys = [], cloudEnabl
           aria-label="API Key"
           value={mode}
           onChange={handleSelect}
-          className="flex-1 min-w-0 px-2 py-2 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
+          className="flex-1 min-w-0 px-2 py-2 bg-bg-alt rounded-[8px] text-[12px] border border-border focus:outline-none focus:ring-2 focus:ring-brand-500/20 sm:py-1.5"
         >
           {options.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
@@ -94,7 +94,7 @@ export default function ApiKeySelect({ value, onChange, apiKeys = [], cloudEnabl
           {canSave && <option value={SAVE_VALUE}>+ Save current as...</option>}
         </select>
         {isSaved && (
-          <button type="button" onClick={handleDeleteSaved} className="p-1 text-text-muted hover:text-red-500 rounded transition-colors shrink-0" title="Delete saved key">
+          <button type="button" onClick={handleDeleteSaved} className="p-1 text-text-muted hover:text-danger rounded-[8px] transition-colors shrink-0" title="Delete saved key">
             <span className="material-symbols-outlined text-[14px]">delete</span>
           </button>
         )}
@@ -105,7 +105,7 @@ export default function ApiKeySelect({ value, onChange, apiKeys = [], cloudEnabl
           value={inputValue}
           onChange={handleCustomInput}
           placeholder="sk-..."
-          className="w-full min-w-0 px-2 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
+          className="w-full min-w-0 px-2 py-2 bg-bg-alt rounded-[8px] border border-border text-[12px] focus:outline-none focus:ring-2 focus:ring-brand-500/20 sm:py-1.5"
         />
       )}
     </div>

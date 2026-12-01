@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { SegmentBar } from "@/shared/components/charts";
 import { Button, Input } from "@/shared/components";
 import { REQUEST_WINDOWS } from "@/shared/utils/requestWindows";
 import KeySection from "./KeySection";
@@ -37,11 +38,14 @@ export function QuotaBar({ name, used, limit }) {
       aria-valuemax={limit}
       aria-valuenow={Math.min(used, limit)}
       aria-valuetext={used + " / " + limit}
-      className="block h-1.5 overflow-hidden rounded-full bg-border"
+      className="block"
     >
-      <span
-        className={`block h-full rounded-full ${color}`}
-        style={{ width: Math.min(100, percent) + "%" }}
+      <SegmentBar
+        decorative
+        value={Math.min(100, percent)}
+        segments={28}
+        className="h-2"
+        tone={percent < 70 ? "#2dd4a7" : percent < 90 ? "#d97706" : "#f43f5e"}
       />
     </span>
   );
@@ -107,7 +111,7 @@ export default function KeyRequestQuotas({ keyId, windows, onSaved, reload }) {
           </Button>
         </div>
       ) : !windows ? (
-        <p role="status" className="text-sm text-text-muted">
+        <p role="status" className="text-[13px] text-text-muted">
           Loading quotas...
         </p>
       ) : editing ? (
@@ -156,7 +160,7 @@ export default function KeyRequestQuotas({ keyId, windows, onSaved, reload }) {
             return (
               <li key={name} className="grid grid-cols-2 items-center gap-x-4 gap-y-2 py-2 text-sm">
                 <span>{labels[name]}</span>
-                <span className="text-end tabular-nums text-text-muted">
+                <span className="metric-value text-end tabular-nums text-text-muted">
                   {limit === null ? "Unlimited" : used + " / " + limit}
                 </span>
                 {limit !== null && (

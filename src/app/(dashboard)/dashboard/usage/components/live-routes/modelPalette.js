@@ -1,5 +1,6 @@
 // Shared palette keeps route colors readable in both light and dark themes.
-export const MODEL_PALETTE = ["#0891b2", "#059669", "#db2777", "#7c3aed", "#d97706", "#2563eb", "#e11d48"];
+// Enigma palette: amber first, then gold / indigo / teal / pink / blue / lime.
+export const MODEL_PALETTE = ["#d97706", "#818cf8", "#2dd4a7", "#e5b33a", "#f472b6", "#60a5fa", "#a3e635"];
 
 export function modelColor(model, models = []) {
   const index = Math.max(0, models.indexOf(model));
