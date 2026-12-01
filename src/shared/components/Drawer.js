@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/shared/utils/cn";
 
 export default function Drawer({
@@ -36,9 +37,10 @@ export default function Drawer({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
-  return (
+  // Portalled to <body>: a transformed/filtered ancestor must never re-anchor the overlay.
+  return createPortal(
     <div className="fixed inset-0 z-50">
       {/* Overlay */}
       <div
@@ -75,6 +77,7 @@ export default function Drawer({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
