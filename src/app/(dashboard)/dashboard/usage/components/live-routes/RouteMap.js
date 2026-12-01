@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { translate } from "@/i18n/runtime";
 import { UNASSIGNED, accountKeyOf, clientKeyOf, maskEmail, sessionKeyOf, shortId } from "@/shared/utils/liveRoutes";
-import { modelColor } from "./modelPalette";
+import { modelColor, NEUTRAL } from "./modelPalette";
 import RouteTooltip from "./RouteTooltip";
 
 export const ROW = 34;
@@ -149,7 +149,7 @@ function NodeRow({ node, kind, reveal, active, color, now, onSelect, onHover }) 
   );
 }
 
-function ModelHub({ nodes, modelIds, title, filter, onSelect, onHover }) {
+function ModelHub({ nodes, title, filter, onSelect, onHover }) {
   return (
     <div className="rounded-[10px] border-2 border-border bg-surface p-2 shadow-[var(--shadow-elev)]">
       <div className="mb-1 flex h-5 items-center justify-between px-1 text-[11.5px] text-text-subtle">
@@ -166,7 +166,7 @@ function ModelHub({ nodes, modelIds, title, filter, onSelect, onHover }) {
           <NodeRow
             node={node}
             kind="model"
-            color={modelColor(node.id, modelIds)}
+            color={node.kind === "more" ? NEUTRAL : modelColor(node.id)}
             active={filter?.kind === "model" && filter.id === node.id}
             onSelect={onSelect}
             onHover={onHover}
@@ -189,10 +189,32 @@ function MapColumn({ kind, title, alignRight = false, children }) {
   );
 }
 
-export default function RouteMap({ summary, reveal, filter, onFilter }) {
+const subscribeMotion = callback => {
+  const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+  query.addEventListener("change", callback);
+  return () => query.removeEventListener("change", callback);
+};
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export default function RouteMap({ summary, reveal, filter, onFilter, speed = "1.8s" }) {
   const [hover, setHover] = useState(null);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
-  const modelIds = summary.models.map(model => model.id);
+  const reduced = useSyncExternalStore(subscribeMotion, reducedMotion, () => false);
+  // Draw in real pixels (no preserveAspectRatio="none" stretching): ports stay round,
+  // strokes keep their width and particles move at an even pace.
+  const canvasRef = useRef(null);
+  const [canvasWidth, setCanvasWidth] = useState(976);
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return undefined;
+    const observer = new ResizeObserver(([entry]) => setCanvasWidth(Math.max(1, entry.contentRect.width)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const px = x => (x / 1000) * canvasWidth;
+  // Paused (speed "0s") or reduced motion: draw a static dashed spine instead of moving particles.
+  const still = reduced || parseFloat(speed) === 0;
+  const durationSec = Math.max(0.3, parseFloat(speed) || 1.8);
   const visible = summary.visible || {
     accounts: summary.accounts,
     models: summary.models,
@@ -239,39 +261,54 @@ export default function RouteMap({ summary, reveal, filter, onFilter }) {
     const targetKind = kind === "accountModel" ? "model" : kind === "modelClient" ? "client" : "session";
     const sourceNodes = visible[`${sourceKind}s`];
     const targetNodes = visible[`${targetKind}s`];
-    const from = COLUMN_X[sourceKind].right;
-    const to = COLUMN_X[targetKind].left;
+    const from = px(COLUMN_X[sourceKind].right);
+    const to = px(COLUMN_X[targetKind].left);
     const y1 = endpointY(sourceNodes, edge[sourceKind], sourceKind);
     const y2 = endpointY(targetNodes, edge[targetKind], targetKind);
-    const color = modelColor(edge.model, modelIds);
+    const color = modelColor(edge.model);
     const edgeMax = Math.max(1, ...(summary[kind] || []).map(item => item.requests));
-    const width = 2 + 14 * (edge.requests / edgeMax);
-    const selected = edgeOpacity(edge);
+    const width = 3 + 13 * (edge.requests / edgeMax);
+    const opacity = edgeOpacity(edge);
+    const lit = opacity > 0.5;
+    const live = edge.inProgress > 0;
+    const d = pathFor(from, to, y1, y2);
+    const key = `${kind}-${edge.account || edge.client || ""}-${edge.model || ""}-${edge.session || index}`;
+    ports.push({ key: `${key}-a`, x: from, y: y1, color, opacity }, { key: `${key}-b`, x: to, y: y2, color, opacity });
     return (
       <g
-        key={`${kind}-${edge.account || edge.client || ""}-${edge.model || ""}-${edge.session || index}`}
+        key={key}
         fill="none"
-        stroke={color}
         strokeLinecap="round"
-        strokeOpacity={selected}
-        strokeWidth={width}
+        className="cursor-pointer"
         onMouseEnter={event => handleHover({ edge }, event)}
+        onMouseMove={event => setPointer({ x: event.clientX, y: event.clientY })}
         onMouseLeave={() => handleHover(null)}
       >
-        <path d={pathFor(from, to, y1, y2)} />
-        {edge.inProgress > 0 && (
-          <path
-            className="route-live-flow"
-            d={pathFor(from, to, y1, y2)}
-            stroke="#fff"
-            strokeOpacity={Math.min(0.75, selected + 0.25)}
-            strokeWidth={Math.max(1.25, width * 0.22)}
-            strokeDasharray="3 9"
-          />
+        {/* wide invisible hit area so thin bands are easy to hover */}
+        <path d={d} stroke="transparent" strokeWidth={Math.max(width, 14)} />
+        {/* soft ribbon: volume of traffic */}
+        <path d={d} stroke={color} strokeOpacity={opacity * 0.42} strokeWidth={width} className="transition-[stroke-opacity] duration-200" />
+        {/* crisp core line on the ribbon's spine */}
+        <path
+          d={d}
+          stroke={color}
+          strokeOpacity={Math.min(1, opacity + 0.3)}
+          strokeWidth={lit ? 2 : 1.25}
+          filter={lit ? "url(#route-glow)" : undefined}
+          className="transition-[stroke-opacity] duration-200"
+        />
+        {live && still && (
+          <path d={d} stroke="#fff" strokeOpacity={0.7} strokeWidth={1.5} strokeDasharray="3 7" />
         )}
+        {live && !still && [0, 1, 2].map(i => (
+          <circle key={i} r={2.6} fill="#fff" stroke={color} strokeWidth={1.5} filter="url(#route-glow)" opacity={opacity < 0.2 ? 0.35 : 1}>
+            <animateMotion dur={`${durationSec}s`} begin={`${(-i * durationSec) / 3}s`} repeatCount="indefinite" path={d} />
+          </circle>
+        ))}
       </g>
     );
   };
+  const ports = [];
 
   return (
     <div className="overflow-x-auto overflow-y-hidden rounded-[10px] border border-border bg-bg-alt">
@@ -282,10 +319,34 @@ export default function RouteMap({ summary, reveal, filter, onFilter }) {
           backgroundImage: "radial-gradient(var(--color-border) 1px, transparent 1px)",
           backgroundSize: "16px 16px",
         }} onMouseMove={event => hover && setPointer({ x: event.clientX, y: event.clientY })}>
-        <svg aria-hidden="true" className="pointer-events-auto absolute inset-3 z-0 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)] overflow-visible" viewBox={`0 0 1000 ${height - 24}`} preserveAspectRatio="none">
-          {summary.accountModel?.map(edge => renderEdge(edge, "accountModel"))}
-          {summary.modelClient?.map(edge => renderEdge(edge, "modelClient"))}
-          {summary.clientSession?.map(edge => renderEdge(edge, "clientSession"))}
+        <div ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-3" />
+        <svg aria-hidden="true" className="pointer-events-auto absolute inset-3 z-0 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)] overflow-visible" viewBox={`0 0 ${canvasWidth} ${height - 24}`}>
+          <defs>
+            <filter id="route-glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="2.2" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          {summary.accountModel?.map((edge, i) => renderEdge(edge, "accountModel", i))}
+          {summary.modelClient?.map((edge, i) => renderEdge(edge, "modelClient", i))}
+          {summary.clientSession?.map((edge, i) => renderEdge(edge, "clientSession", i))}
+          {/* connection ports where each band meets its node */}
+          {ports.map(port => (
+            <circle
+              key={port.key}
+              cx={port.x}
+              cy={port.y}
+              r={3.5}
+              fill="var(--color-bg-alt)"
+              stroke={port.color}
+              strokeWidth={1.75}
+              strokeOpacity={Math.min(1, port.opacity + 0.4)}
+              pointerEvents="none"
+            />
+          ))}
         </svg>
         {/* Columns share COLUMN_X with the SVG bands, so every band ends on its node's edge. */}
         <div className="absolute inset-3 z-10">
@@ -296,12 +357,12 @@ export default function RouteMap({ summary, reveal, filter, onFilter }) {
             ))}
           </MapColumn>
           <MapColumn kind="model" title="Model">
-            <ModelHub nodes={visible.models} modelIds={modelIds} title={summary.comboName || "Models"}
+            <ModelHub nodes={visible.models} title={summary.comboName || "Models"}
               filter={filter} onSelect={onFilter} onHover={handleHover} />
           </MapColumn>
           <MapColumn kind="client" title={`Harness / Client · ${summary.clients.length}`}>
             {visible.clients.map(node => (
-              <NodeRow key={node.id} node={node} kind="client" reveal={reveal} now={summary.asOf} color={modelColor(node.id, modelIds)}
+              <NodeRow key={node.id} node={node} kind="client" reveal={reveal} now={summary.asOf} color={NEUTRAL}
                 active={filter?.kind === "client" && filter.id === node.id} onSelect={onFilter} onHover={handleHover} />
             ))}
           </MapColumn>
@@ -320,17 +381,12 @@ export default function RouteMap({ summary, reveal, filter, onFilter }) {
         </span>
         {summary.models.slice(0, 8).map(model => (
           <span key={model.id} className="inline-flex items-center gap-1.5 rounded-[5px] border border-border px-1.5 py-px font-mono text-[11px]">
-            <i className="size-1.5 rounded-full" style={{ backgroundColor: modelColor(model.id, modelIds) }} />
+            <i className="size-1.5 rounded-full" style={{ backgroundColor: modelColor(model.id) }} />
             {model.id}
           </span>
         ))}
       </div>
       {recordForHover && <RouteTooltip record={recordForHover} x={pointer.x} y={pointer.y} reveal={reveal} now={summary.asOf} />}
-      <style jsx>{`
-        .route-live-flow { animation: route-flow var(--route-speed, 1.8s) linear infinite; }
-        @keyframes route-flow { to { stroke-dashoffset: -24; } }
-        @media (prefers-reduced-motion: reduce) { .route-live-flow { animation: none; } }
-      `}</style>
     </div>
   );
 }

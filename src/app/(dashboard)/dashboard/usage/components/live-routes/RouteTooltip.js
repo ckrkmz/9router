@@ -1,6 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { modelColor } from "./modelPalette";
 import { maskEmail } from "@/shared/utils/liveRoutes";
 
 const STATUS_CLASS = { ok: "text-success", running: "text-brand-500", error: "text-danger", aborted: "text-text-muted" };
@@ -38,19 +40,24 @@ export default function RouteTooltip({ record, x = 0, y = 0, reveal = false, now
     setPosition({ left: Math.max(MARGIN, left), top: Math.max(MARGIN, top) });
   }, [x, y, record]);
 
-  if (!record) return null;
+  if (!record || typeof document === "undefined") return null;
   const client = [record.client?.name, record.client?.version].filter(Boolean).join(" ") || "Unknown client";
   const account = record.connectionId ? maskEmail(record.accountLabel || record.connectionId, reveal) : "Unassigned";
 
-  return (
+  const model = record.model || record.requestedModel;
+  // Portalled to <body> so no transformed/filtered ancestor can re-anchor position:fixed.
+  return createPortal(
     <div
       ref={ref}
       role="tooltip"
-      className="pointer-events-none fixed z-50 w-72 rounded-[10px] border border-border bg-surface p-3 text-[12px]"
+      className="pointer-events-none fixed z-[95] w-72 rounded-[10px] border border-border bg-surface p-3 text-[12px] shadow-[var(--shadow-elev)]"
       style={position}
     >
       <div className="mb-2 flex items-center justify-between gap-2 font-medium text-text-main">
-        <span className="truncate" data-i18n-skip>{record.model || record.requestedModel || "Unknown model"}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {model && <i className="size-2 shrink-0 rounded-full" style={{ backgroundColor: modelColor(model) }} />}
+          <span className="truncate font-mono text-[12px]" data-i18n-skip>{model || "Unknown model"}</span>
+        </span>
         <span className={STATUS_CLASS[record.status] || "text-text-muted"}>{record.status}</span>
       </div>
       <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-text-muted">
@@ -63,6 +70,7 @@ export default function RouteTooltip({ record, x = 0, y = 0, reveal = false, now
         <Row label="Tokens in / out" value={`${count(record.inputTokens)} / ${count(record.outputTokens)}`} />
         {record.fallbacks > 0 && <Row label="Fallbacks" value={record.fallbacks} />}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

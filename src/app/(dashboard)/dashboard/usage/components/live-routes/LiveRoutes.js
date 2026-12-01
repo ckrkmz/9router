@@ -73,7 +73,7 @@ export default function LiveRoutes() {
             <span>Filtered:</span> {filter.id} <span aria-hidden="true">×</span>
           </button>
         )}
-        <RouteMap summary={summary} reveal={reveal} filter={filter} onFilter={setFilter} />
+        <RouteMap summary={summary} reveal={reveal} filter={filter} onFilter={setFilter} speed={paused ? "0s" : animationSpeed} />
         <div className="my-3 border-t border-border-subtle" />
         <RouteTimeline records={enriched} windowMs={LIVE_WINDOWS[window]} reveal={reveal} filter={filter} paused={paused} onFilter={setFilter} />
       </Card>

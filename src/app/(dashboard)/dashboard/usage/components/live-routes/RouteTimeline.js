@@ -76,7 +76,6 @@ export default function RouteTimeline({ records, windowMs, reveal, filter, pause
   // Bars move with time: anything still overlapping the window stays, and slides out on the left.
   const visibleRecords = timelineRecords(records, start, now);
   const groups = groupRecords(visibleRecords);
-  const models = useMemo(() => [...new Set(records.map(record => record.model).filter(Boolean))], [records]);
   const step = chooseTimelineStep(windowMs);
   const ticks = useMemo(() => {
     const values = [];
@@ -129,7 +128,7 @@ export default function RouteTimeline({ records, windowMs, reveal, filter, pause
                     <span className="absolute bottom-0 right-0 top-0 border-l border-brand-500" />
                     {lanes.map(({ record, lane }) => {
                       const { left, width } = barGeometry(record, start, now, windowMs);
-                      const color = modelColor(record.model, models);
+                      const color = modelColor(record.model);
                       const dim = filter && !(filter.kind === "account" && filter.id === account) && !(filter.kind === "model" && filter.id === record.model);
                       return (
                         <button

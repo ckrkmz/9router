@@ -777,7 +777,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
-.route-in { animation: route-in .22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+/* fill-mode "backwards" (not "both"): once finished the element keeps no transform,
+   so it never becomes the containing block of position:fixed children (tooltips). */
+.route-in { animation: route-in .22s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 
 /* Skeleton shimmer */
 @keyframes skeleton-sheen {
