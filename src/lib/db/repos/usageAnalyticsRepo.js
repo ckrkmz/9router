@@ -59,7 +59,7 @@ function usageAnalytics(db, range) {
 
     const tariffs = all(`SELECT DISTINCT json_extract(meta,'$.pricing.source') source,
       json_extract(meta,'$.pricing.version') version, json_extract(meta,'$.pricing.updatedAt') updatedAt
-      ${history} AND json_extract(meta,'$.pricing.source') IN ('user','default') AND json_extract(meta,'$.pricing.matched') IS NOT 0 ORDER BY 1,2,3`)
+      ${history} AND json_extract(meta,'$.pricing.source') IN ('user','models.dev','snapshot','default') AND json_extract(meta,'$.pricing.matched') IS NOT 0 ORDER BY 1,2,3`)
       .filter(r => [r.version, r.updatedAt].every(v => v == null || v === "legacy" || /^\d{4}-\d\d-\d\d(?:T[\d:.]+Z)?$/.test(v)));
     return { range, totals, latencyMs, costsEstimated: true, tariffs, breakdowns, timeSeries, heatmap, errorConnections: errors };
   }

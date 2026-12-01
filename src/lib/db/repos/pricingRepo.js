@@ -61,10 +61,29 @@ export async function getPricingForModel(provider, model) {
   return (await getUsageTariff(provider, model)).rates;
 }
 
-// Version is the revision date of the bundled catalog, not the request date.
-const catalog = { source: "default", version: "2026-11-23" };
-const unpriced = { ...catalog, matched: false };
+// Version is the revision date of the bundled hand-written table, not the request date.
+const builtIn = { source: "default", version: "2026-11-23" };
+const unpriced = { source: "default", version: builtIn.version, matched: false };
 
+// The hand-written table's `reasoning` column is not a real tariff (it was often
+// 1.5x output); thinking is billed at the output rate, so it is dropped here.
+function builtInRates(provider, model, resolveConst) {
+  const rates = resolveConst(provider, model);
+  if (!rates) return null;
+  const { reasoning: _reasoning, ...rest } = rates;
+  return rest;
+}
+
+/**
+ * The rates a request is billed at, and where they came from.
+ *
+ * Order (first hit wins):
+ *   1. user     — a price set in Settings → Pricing for this provider + model
+ *   2. catalog  — models.dev (daily sync, else the bundled snapshot): the
+ *                 gateway's own price for metered providers, the model vendor's
+ *                 list price for subscription providers and everything else
+ *   3. default  — the hand-written table in open-sse/providers/pricing.js
+ */
 export async function getUsageTariff(provider, model) {
   if (!provider || !model) return { rates: null, pricing: unpriced };
   const models = await pricingKv.get(provider);
@@ -72,9 +91,24 @@ export async function getUsageTariff(provider, model) {
     const { updatedAt, ...rates } = models[model];
     return { rates, pricing: updatedAt ? { source: "user", updatedAt } : { source: "user", version: "legacy" } };
   }
+
+  const { getCatalogPricing } = await import("open-sse/providers/catalogPricingFile.js");
+  const hit = getCatalogPricing(provider, model);
+  if (hit) {
+    return {
+      rates: hit.rates,
+      pricing: {
+        source: hit.source,
+        version: hit.syncedAt ? String(hit.syncedAt).slice(0, 10) : null,
+        ref: `${hit.provider}/${hit.model}`,
+        kind: hit.kind,
+      },
+    };
+  }
+
   const { getPricingForModel: resolveConst } = await import("open-sse/providers/pricing.js");
-  const rates = resolveConst(provider, model);
-  return { rates, pricing: rates ? catalog : unpriced };
+  const rates = builtInRates(provider, model, resolveConst);
+  return { rates, pricing: rates ? builtIn : unpriced };
 }
 
 // Atomic merge inside transaction (per-provider read-modify-write)
@@ -126,4 +160,49 @@ export async function resetAllPricing() {
   await pricingKv.clear();
   invalidate();
   return {};
+}
+
+/**
+ * Every provider + model that carried traffic in the last `days`, with the tariff
+ * a new request would be billed at right now. Feeds Settings → Pricing.
+ */
+export async function getPricingOverview(days = 30) {
+  const db = await getAdapter();
+  const since = new Date(Date.now() - (days - 1) * 86400000);
+  const sinceKey = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
+  const rows = db.all(`SELECT data FROM usageDaily WHERE dateKey >= ?`, [sinceKey]);
+
+  const used = new Map();
+  for (const row of rows) {
+    const day = parseJson(row.data, {}) || {};
+    for (const [key, m] of Object.entries(day.byModel || {})) {
+      const model = m.rawModel || key.split("|")[0];
+      const provider = m.provider || key.split("|")[1] || "";
+      if (!model || !provider) continue;
+      const id = `${provider}\u0000${model}`;
+      const acc = used.get(id) || { provider, model, requests: 0, promptTokens: 0, completionTokens: 0, cost: 0 };
+      acc.requests += m.requests || 0;
+      acc.promptTokens += m.promptTokens || 0;
+      acc.completionTokens += m.completionTokens || 0;
+      acc.cost += m.cost || 0;
+      used.set(id, acc);
+    }
+  }
+
+  // Overrides for models with no recent traffic still belong on the page.
+  const user = await getUserPricing();
+  for (const [provider, models] of Object.entries(user)) {
+    for (const model of Object.keys(models)) {
+      const id = `${provider}\u0000${model}`;
+      if (!used.has(id)) used.set(id, { provider, model, requests: 0, promptTokens: 0, completionTokens: 0, cost: 0 });
+    }
+  }
+
+  const models = [];
+  for (const entry of used.values()) {
+    const tariff = await getUsageTariff(entry.provider, entry.model);
+    models.push({ ...entry, rates: tariff.rates, pricing: tariff.pricing });
+  }
+  models.sort((a, b) => b.requests - a.requests || a.model.localeCompare(b.model));
+  return { days, models };
 }

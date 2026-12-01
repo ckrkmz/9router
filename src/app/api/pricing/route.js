@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getPricing, updatePricing, resetPricing, resetAllPricing } from "@/lib/localDb.js";
 import { getDefaultPricing } from "open-sse/providers/pricing.js";
+import { requireDashboardAdmin } from "@/dashboardGuard";
+
+// Names become object keys in the stored table: refuse prototype keys and junk.
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const validName = (name) => typeof name === "string" && name.length > 0 && name.length <= 200 && !UNSAFE_KEYS.has(name);
 
 /**
  * GET /api/pricing
@@ -25,6 +30,8 @@ export async function GET() {
  * Body: { provider: { model: { input: number, output: number, cached: number, ... } } }
  */
 export async function PATCH(request) {
+  const denied = await requireDashboardAdmin(request);
+  if (denied) return denied;
   try {
     const body = await request.json();
 
@@ -38,6 +45,9 @@ export async function PATCH(request) {
 
     // Validate pricing structure
     for (const [provider, models] of Object.entries(body)) {
+      if (!validName(provider)) {
+        return NextResponse.json({ error: "Invalid provider name" }, { status: 400 });
+      }
       if (typeof models !== "object" || models === null) {
         return NextResponse.json(
           { error: `Invalid pricing for provider: ${provider}` },
@@ -46,6 +56,9 @@ export async function PATCH(request) {
       }
 
       for (const [model, pricing] of Object.entries(models)) {
+        if (!validName(model)) {
+          return NextResponse.json({ error: `Invalid model name for provider: ${provider}` }, { status: 400 });
+        }
         if (typeof pricing !== "object" || pricing === null) {
           return NextResponse.json(
             { error: `Invalid pricing for model: ${provider}/${model}` },
@@ -62,12 +75,18 @@ export async function PATCH(request) {
               { status: 400 }
             );
           }
-          if (typeof value !== "number" || isNaN(value) || value < 0) {
+          if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1_000_000) {
             return NextResponse.json(
-              { error: `Invalid pricing value for ${key} in ${provider}/${model}: must be non-negative number` },
+              { error: `Invalid pricing value for ${key} in ${provider}/${model}: must be a finite non-negative number` },
               { status: 400 }
             );
           }
+        }
+        if (!Number.isFinite(pricing.input) || !Number.isFinite(pricing.output)) {
+          return NextResponse.json(
+            { error: `Pricing for ${provider}/${model} needs both input and output rates` },
+            { status: 400 }
+          );
         }
       }
     }
@@ -89,6 +108,8 @@ export async function PATCH(request) {
  * Query params: ?provider=xxx&model=yyy (optional)
  */
 export async function DELETE(request) {
+  const denied = await requireDashboardAdmin(request);
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(request.url);
     const provider = searchParams.get("provider");

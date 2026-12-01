@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import { getSyncState, syncModelCatalog } from "@/lib/modelCatalog/sync.js";
 import { CATALOG_FILE } from "open-sse/providers/catalogOverride.js";
+import { requireDashboardAdmin } from "@/dashboardGuard";
 
 // GET /api/models/catalog-sync - Sync status and what the catalog currently holds
 export async function GET() {
@@ -22,7 +23,9 @@ export async function GET() {
 }
 
 // POST /api/models/catalog-sync - Run a sync now instead of waiting for the timer
-export async function POST() {
+export async function POST(request) {
+  const denied = await requireDashboardAdmin(request);
+  if (denied) return denied;
   const result = await syncModelCatalog();
   if (!result) {
     return NextResponse.json({ error: getSyncState().lastError || "sync in progress" }, { status: 503 });

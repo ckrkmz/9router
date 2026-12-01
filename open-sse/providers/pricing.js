@@ -68,7 +68,8 @@ export const MODEL_PRICING = {
 
   // === OpenAI / GPT ===
   "gpt-3.5-turbo":                { input: 0.50,  output: 1.50,  cached: 0.25,  reasoning: 2.25,   cache_creation: 0.50  },
-  "gpt-4":                        { input: 2.50,  output: 10.00, cached: 1.25,  reasoning: 15.00,  cache_creation: 2.50  },
+  // Legacy gpt-4 (8k) list price; absent from models.dev, so this row is what bills it.
+  "gpt-4":                        { input: 30.00, output: 60.00 },
   "gpt-4-turbo":                  { input: 10.00, output: 30.00, cached: 5.00,  reasoning: 45.00,  cache_creation: 10.00 },
   "gpt-4o":                       { input: 2.50,  output: 10.00, cached: 1.25,  reasoning: 15.00,  cache_creation: 2.50  },
   "gpt-4o-mini":                  { input: 0.15,  output: 0.60,  cached: 0.075, reasoning: 0.90,   cache_creation: 0.15  },
@@ -472,7 +473,30 @@ export function formatCost(cost) {
 }
 
 /**
- * Calculate cost from tokens and pricing
+ * Pick the rates that apply to this request. Long-context pricing (models.dev
+ * "tiers") switches every rate once the prompt crosses the tier size.
+ * @param {object} pricing
+ * @param {number} promptTokens cache-inclusive prompt size
+ */
+export function ratesForPrompt(pricing, promptTokens) {
+  if (!pricing?.tiers?.length) return pricing;
+  let applied = pricing;
+  for (const tier of pricing.tiers) {
+    if (promptTokens > tier.above) applied = { ...pricing, ...tier };
+  }
+  return applied;
+}
+
+/**
+ * Calculate cost from canonical tokens and a rate table ($ per 1M tokens).
+ *
+ * Token contract (canonicalizeUsage):
+ *   prompt_tokens     includes cached_tokens and cache_creation_input_tokens
+ *   completion_tokens includes reasoning_tokens — every vendor bills thinking as
+ *                     output, so reasoning is never charged on top of it.
+ *                     When a rate table carries an explicit `reasoning` rate,
+ *                     only the reasoning share is re-priced at that rate.
+ *
  * @param {object} tokens
  * @param {object} pricing
  * @returns {number} cost in dollars
@@ -480,31 +504,25 @@ export function formatCost(cost) {
 export function calculateCostFromTokens(tokens, pricing) {
   if (!tokens || !pricing) return 0;
 
-  let cost = 0;
-
   const inputTokens = tokens.prompt_tokens || tokens.input_tokens || 0;
+  const rates = ratesForPrompt(pricing, inputTokens);
+  const perToken = (rate) => (Number(rate) || 0) / 1000000;
+
   const cachedTokens = tokens.cached_tokens || tokens.cache_read_input_tokens || 0;
   const cacheCreationTokens = tokens.cache_creation_input_tokens || 0;
-  // prompt_tokens is cache-inclusive (see canonicalizeUsage): cached + cache_creation
-  // are subsets, so subtract both to avoid charging them at the full input rate.
   const nonCachedInput = Math.max(0, inputTokens - cachedTokens - cacheCreationTokens);
 
-  cost += nonCachedInput * (pricing.input / 1000000);
-
-  if (cachedTokens > 0) {
-    cost += cachedTokens * ((pricing.cached || pricing.input) / 1000000);
-  }
+  let cost = nonCachedInput * perToken(rates.input);
+  if (cachedTokens > 0) cost += cachedTokens * perToken(rates.cached ?? rates.input);
+  if (cacheCreationTokens > 0) cost += cacheCreationTokens * perToken(rates.cache_creation ?? rates.input);
 
   const outputTokens = tokens.completion_tokens || tokens.output_tokens || 0;
-  cost += outputTokens * (pricing.output / 1000000);
-
-  const reasoningTokens = tokens.reasoning_tokens || 0;
-  if (reasoningTokens > 0) {
-    cost += reasoningTokens * ((pricing.reasoning || pricing.output) / 1000000);
-  }
-
-  if (cacheCreationTokens > 0) {
-    cost += cacheCreationTokens * ((pricing.cache_creation || pricing.input) / 1000000);
+  const reasoningTokens = Math.min(outputTokens, tokens.reasoning_tokens || 0);
+  if (reasoningTokens > 0 && Number.isFinite(Number(rates.reasoning))) {
+    cost += (outputTokens - reasoningTokens) * perToken(rates.output);
+    cost += reasoningTokens * perToken(rates.reasoning);
+  } else {
+    cost += outputTokens * perToken(rates.output);
   }
 
   return cost;

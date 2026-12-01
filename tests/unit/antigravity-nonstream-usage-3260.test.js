@@ -17,7 +17,8 @@ const USAGE_METADATA = {
 
 const EXPECTED = {
   prompt_tokens: 1234,
-  completion_tokens: 56,
+  // candidates (56) + thoughts (90): reasoning is part of the completion
+  completion_tokens: 146,
   cached_tokens: 78,
   reasoning_tokens: 90,
 };

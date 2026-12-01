@@ -55,7 +55,9 @@ export function extractUsageFromResponse(responseBody) {
   if (usageMetadata) {
     return {
       prompt_tokens: usageMetadata.promptTokenCount || 0,
-      completion_tokens: usageMetadata.candidatesTokenCount || 0,
+      // Gemini reports thinking apart from the answer; both are billed as output,
+      // and the canonical contract is completion_tokens INCLUDING reasoning.
+      completion_tokens: (usageMetadata.candidatesTokenCount || 0) + (usageMetadata.thoughtsTokenCount || 0),
       cached_tokens: usageMetadata.cachedContentTokenCount || 0,
       reasoning_tokens: usageMetadata.thoughtsTokenCount || 0
     };

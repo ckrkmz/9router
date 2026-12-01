@@ -7,6 +7,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { CATALOG_FILE, CATALOG_RAW_FILE, CATALOG_VERSION, invalidateCatalog, installCatalogSource } from "open-sse/providers/catalogOverride.js";
+import { buildPricing } from "open-sse/providers/catalogPricing.js";
+import { PRICING_FILE, PRICING_VERSION, invalidatePricingCatalog } from "open-sse/providers/catalogPricingFile.js";
 
 const CATALOG_URL = "https://models.dev/api.json";
 const FETCH_TIMEOUT_MS = 60000;
@@ -190,7 +192,9 @@ export async function syncModelCatalog() {
     const headers = { accept: "application/json" };
     // A file written by an older schema has to be rebuilt even when upstream is
     // unchanged, so only ask upstream for a 304 when the file is current.
-    if (state.etag && state.fileVersion === CATALOG_VERSION) headers["if-none-match"] = state.etag;
+    // Same for the price table: a server upgraded into price syncing has a current
+    // capability file but no price file yet, and a 304 would never create it.
+    if (state.etag && state.fileVersion === CATALOG_VERSION && pricingFileCurrent()) headers["if-none-match"] = state.etag;
     const response = await fetch(CATALOG_URL, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 
     let result;
@@ -209,6 +213,10 @@ export async function syncModelCatalog() {
 
       writeAtomic(CATALOG_FILE, serialized);
       writeAtomic(CATALOG_RAW_FILE, JSON.stringify(slim(catalog)));
+      const pricing = buildPricing(catalog, [...new Set(entries.map((e) => e.provider))]);
+      const pricingSerialized = JSON.stringify({ v: PRICING_VERSION, source: "models.dev", etag, syncedAt: new Date().toISOString(), ...pricing });
+      writeAtomic(PRICING_FILE, pricingSerialized);
+      invalidatePricingCatalog();
 
       state.etag = etag;
       state.fileVersion = CATALOG_VERSION;
@@ -219,8 +227,10 @@ export async function syncModelCatalog() {
         bytes: Buffer.byteLength(serialized),
         models: Object.keys(models).length,
         providers: Object.keys(providers).length,
+        pricedProviders: Object.keys(pricing.providers).length,
+        pricedModels: Object.values(pricing.providers).reduce((n, t) => n + Object.keys(t).length, 0),
       };
-      console.log(`[modelCatalog] ${result.models} models, ${result.providers} providers, ${(result.bytes / 1024).toFixed(1)}KB`);
+      console.log(`[modelCatalog] ${result.models} models, ${result.providers} providers, ${(result.bytes / 1024).toFixed(1)}KB; prices for ${result.pricedModels} models across ${result.pricedProviders} providers`);
     }
 
     state.lastSync = Date.now();
@@ -235,6 +245,14 @@ export async function syncModelCatalog() {
     // collectEntries() detaches the reader; put it back whatever happened.
     await installCatalogSource().catch(() => {});
     state.running = false;
+  }
+}
+
+function pricingFileCurrent() {
+  try {
+    return JSON.parse(fs.readFileSync(PRICING_FILE, "utf8"))?.v === PRICING_VERSION;
+  } catch {
+    return false;
   }
 }
 

@@ -156,8 +156,10 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
 
     if (usage) {
       result.usage = {
-        prompt_tokens: (usage.promptTokenCount || 0) + (usage.thoughtsTokenCount || 0),
-        completion_tokens: usage.candidatesTokenCount || 0,
+        // OpenAI semantics: thinking belongs to completion_tokens (and is broken
+        // out in completion_tokens_details), never to the prompt.
+        prompt_tokens: usage.promptTokenCount || 0,
+        completion_tokens: (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0),
         total_tokens: usage.totalTokenCount || 0
       };
       if (usage.thoughtsTokenCount > 0) {

@@ -86,13 +86,13 @@ it("streams allowlisted JSON and RFC 4180 CSV; rejects oversize before headers",
 });
 
 it("freezes costs and records tariff used at write time", async () => {
-  const entry = {provider:"openai",model:"gpt-4",tokens:{prompt_tokens:10000,completion_tokens:1000}};
+  const entry = {provider:"openai",model:"gpt-4o",tokens:{prompt_tokens:10000,completion_tokens:1000}};
   await repo.saveRequestUsage({...entry,requestId:"before"});
   const first = db.get("SELECT cost,meta FROM usageHistory");
-  await repo.updatePricing({openai:{"gpt-4":{input:1,output:5}}});
+  await repo.updatePricing({openai:{"gpt-4o":{input:1,output:5}}});
   await repo.saveRequestUsage({...entry,requestId:"after"});
   const rows = db.all("SELECT cost,meta FROM usageHistory ORDER BY id");
-  expect(rows[0]).toEqual(first); expect(JSON.parse(first.meta).pricing.source).toBe("default");
+  expect(rows[0]).toEqual(first); expect(["models.dev","snapshot"]).toContain(JSON.parse(first.meta).pricing.source);
   expect(JSON.parse(rows[1].meta).pricing).toEqual({source:"user",updatedAt:expect.stringMatching(/^\d{4}-/)});
   expect(rows[1].cost).toBe(0.015); expect(first.cost).not.toBe(rows[1].cost);
   expect(reports.analytics(all).tariffs).toHaveLength(2);
