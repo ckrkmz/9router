@@ -53,6 +53,30 @@ export const SERIES_PALETTE = ["#d97706", "#e5b33a", "#818cf8", "#2dd4a7", "#f47
 
 const axisTick = { fill: CHART.tick, fontSize: 11 };
 
+// Axis labels drop a trailing ".0" ("280.0M" -> "280M"); tooltips keep full precision.
+const tidy = (label) => String(label).replace(/\.0+(?=[A-Za-z%]|$)/, "");
+
+/**
+ * Width of the value axis, sized to the widest label the formatter will draw.
+ * Recharts rounds the top tick up to a "nice" number (up to ~25% above the data
+ * max), so a few candidates around the max are measured. ~6.6px per character
+ * at 11px Inter/Geist, plus padding; clamped so tiny charts stay tight.
+ */
+export function axisWidth(data, keys, formatter = compactNumber) {
+  let max = 0;
+  for (const row of data || []) {
+    for (const key of keys) max = Math.max(max, Math.abs(Number(row?.[key]) || 0));
+  }
+  const labels = [max, max * 1.25, max * 0.75, max / 2].map((v) => tidy(formatter(v)));
+  const longest = Math.max(1, ...labels.map((l) => l.length));
+  return Math.min(96, Math.max(32, Math.ceil(longest * 6.6) + 12));
+}
+
+const tickOf = (formatter) => (v) => tidy(formatter(v));
+// Category highlight behind the hovered bar(s). stroke "none" matters: Recharts
+// otherwise outlines the whole band with a light #ccc border.
+const BAND_CURSOR = { fill: "var(--color-surface-2)", opacity: 0.55, stroke: "none" };
+
 export const compactNumber = (n) => {
   const x = Number(n) || 0;
   const abs = Math.abs(x);
@@ -146,7 +170,7 @@ export function ColumnChart({
 
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={rows} margin={{ top: 12, right: 4, left: -6, bottom: 0 }} barCategoryGap="22%">
+      <BarChart data={rows} margin={{ top: 12, right: 4, left: 0, bottom: 0 }} barCategoryGap="22%">
         <CartesianGrid vertical={false} stroke={CHART.grid} strokeDasharray="3 4" />
         <XAxis
           dataKey={xKey}
@@ -157,9 +181,9 @@ export function ColumnChart({
           minTickGap={28}
           {...xAxisProps}
         />
-        <YAxis tickLine={false} axisLine={false} tick={axisTick} tickFormatter={formatter} width={48} />
+        <YAxis tickLine={false} axisLine={false} tick={axisTick} tickFormatter={tickOf(formatter)} width={axisWidth(rows, [dataKey], formatter)} />
         <Tooltip
-          cursor={{ fill: "var(--color-surface-2)", opacity: 0.6 }}
+          cursor={BAND_CURSOR}
           content={<ChartTooltip formatter={formatter} labelFormatter={labelFormatter || xTickFormatter} names={{ [dataKey]: name || dataKey }} />}
         />
         <Bar dataKey={dataKey} name={name} radius={[2, 2, 0, 0]} maxBarSize={18} isAnimationActive={false}>
@@ -218,7 +242,7 @@ export function StepChart({
   const avg = avgVals.length ? avgVals.reduce((a, b) => a + b, 0) / avgVals.length : 0;
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <ComposedChart data={data} margin={{ top: 12, right: 4, left: -6, bottom: 0 }}>
+      <ComposedChart data={data} margin={{ top: 12, right: 4, left: 0, bottom: 0 }}>
         <defs>
           {series.filter((s) => s.area).map((s) => (
             <linearGradient key={s.key} id={`${gid}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
@@ -229,9 +253,9 @@ export function StepChart({
         </defs>
         <CartesianGrid vertical={false} stroke={CHART.grid} strokeDasharray="3 4" />
         <XAxis dataKey={xKey} tickLine={false} axisLine={false} tick={axisTick} tickFormatter={xTickFormatter} minTickGap={32} />
-        <YAxis tickLine={false} axisLine={false} tick={axisTick} tickFormatter={formatter} width={48} />
+        <YAxis tickLine={false} axisLine={false} tick={axisTick} tickFormatter={tickOf(formatter)} width={axisWidth(data, series.map((x) => x.key), formatter)} />
         <Tooltip
-          cursor={{ stroke: CHART.grid }}
+          cursor={{ stroke: CHART.grid, strokeDasharray: "3 4" }}
           content={<ChartTooltip formatter={formatter} labelFormatter={labelFormatter || xTickFormatter} names={names} />}
         />
         {series.map((s) =>
@@ -291,7 +315,7 @@ StepChart.propTypes = {
 export function PairedBars({ data, a, b, xKey = "label", height = 220, formatter = compactNumber, xTickFormatter }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} margin={{ top: 8, right: 4, left: -6, bottom: 0 }} barGap={3} barCategoryGap="28%">
+      <BarChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={3} barCategoryGap="28%">
         <CartesianGrid vertical={false} stroke={CHART.grid} strokeDasharray="3 4" />
         <XAxis
           dataKey={xKey}
@@ -301,9 +325,9 @@ export function PairedBars({ data, a, b, xKey = "label", height = 220, formatter
           interval={0}
           tickFormatter={xTickFormatter || ((v) => (String(v).length > 10 ? `${String(v).slice(0, 10)}…` : v))}
         />
-        <YAxis tickLine={false} axisLine={false} tick={axisTick} tickFormatter={formatter} width={48} />
+        <YAxis tickLine={false} axisLine={false} tick={axisTick} tickFormatter={tickOf(formatter)} width={axisWidth(data, [a.key, b.key], formatter)} />
         <Tooltip
-          cursor={{ fill: "var(--color-surface-2)", opacity: 0.5 }}
+          cursor={BAND_CURSOR}
           content={<ChartTooltip formatter={formatter} names={{ [a.key]: a.name, [b.key]: b.name }} />}
         />
         <Bar dataKey={a.key} name={a.name} fill={a.color} maxBarSize={5} radius={[3, 3, 3, 3]} background={{ fill: "var(--color-surface-2)", radius: 3 }} isAnimationActive={false} />
