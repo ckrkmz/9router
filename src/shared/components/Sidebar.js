@@ -13,6 +13,7 @@ import { useTheme } from "@/shared/hooks/useTheme";
 import useSettingsStore from "@/store/settingsStore";
 import { useUiStore } from "@/store/uiStore";
 import { useModKey } from "@/shared/hooks/useModKey";
+import { translate, useTf } from "@/i18n/runtime";
 import Button from "./Button";
 import { viewerPage } from "./viewer/routes";
 import { ConfirmModal } from "./Modal";
@@ -83,6 +84,57 @@ function SectionLabel({ children }) {
   );
 }
 
+// Polls the admin-only attention summary: connections whose credentials were lost
+// or rejected ("auth") and connections whose last test failed ("error").
+function useProviderAttention(pathname) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      if (document.hidden) return;
+      fetch("/api/providers/attention", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((next) => { if (alive && next) setData(next); })
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    const onVisible = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [pathname]);
+  return data;
+}
+
+function AttentionBadge({ data }) {
+  const tf = useTf();
+  if (!data?.total) return null;
+  const auth = data.auth > 0;
+  const summary = [
+    data.auth ? tf("{count} need signing in again", { count: data.auth }) : null,
+    data.error ? tf("{count} failing", { count: data.error }) : null,
+  ].filter(Boolean).join(" · ");
+  return (
+    <span
+      title={summary}
+      aria-label={summary}
+      className={cn(
+        "relative inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[10.5px] font-semibold leading-none tabular-nums ring-1 ring-inset",
+        auth ? "bg-danger/15 text-danger ring-danger/35" : "bg-warning/15 text-warning ring-warning/35",
+      )}
+    >
+      {auth && <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-danger shadow-[0_0_0_2px_var(--color-sidebar,var(--color-bg))]" aria-hidden="true" />}
+      {data.total > 9 ? "9+" : data.total}
+    </span>
+  );
+}
+
+AttentionBadge.propTypes = { data: PropTypes.object };
+
 function NavItem({ href, icon, label, active, onClick, trailing, external }) {
   const cls = cn(
     "group flex h-8 items-center gap-2.5 rounded-[8px] px-2.5 text-[13px] transition-colors",
@@ -117,6 +169,7 @@ function NavItem({ href, icon, label, active, onClick, trailing, external }) {
 }
 
 function Rail({ onClose, allowedHrefs }) {
+  const tf = useTf();
   const pathname = usePathname();
   const { isDark, toggleTheme } = useTheme();
   const mod = useModKey();
@@ -175,8 +228,8 @@ function Rail({ onClose, allowedHrefs }) {
         <button
           type="button"
           onClick={toggleTheme}
-          data-tip={`${isDark ? "Light" : "Dark"} mode  ⇧${mod}L`}
-          aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
+          data-tip={tf("{mode} mode  ⇧{mod}L", { mode: translate(isDark ? "Light" : "Dark"), mod })}
+          aria-label={tf("Switch to {mode} mode", { mode: translate(isDark ? "Light" : "Dark").toLowerCase() })}
           className="flex size-8 items-center justify-center rounded-[8px] text-text-subtle hover:bg-surface-2 hover:text-text-main"
         >
           <span className="material-symbols-outlined text-[18px]">{isDark ? "light_mode" : "dark_mode"}</span>
@@ -185,7 +238,7 @@ function Rail({ onClose, allowedHrefs }) {
           <Link
             href="/dashboard/profile"
             onClick={onClose}
-            data-tip={`Settings  ${mod},`}
+            data-tip={tf("Settings  {mod},", { mod })}
             aria-label="Settings"
             className="flex size-8 items-center justify-center rounded-[8px] text-text-subtle hover:bg-surface-2 hover:text-text-main"
           >
@@ -219,6 +272,7 @@ function UserCard() {
 }
 
 function SidebarFrame({ onClose, allowedHrefs, updateNotice, children, footer }) {
+  const tf = useTf();
   const pathname = usePathname();
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
@@ -258,7 +312,7 @@ function SidebarFrame({ onClose, allowedHrefs, updateNotice, children, footer })
               type="button"
               onClick={onClose || toggleSidebar}
               aria-label={onClose ? "Close sidebar" : "Collapse sidebar"}
-              data-tip={onClose ? undefined : `Collapse  ${mod}B`}
+              data-tip={onClose ? undefined : tf("Collapse  {mod}B", { mod })}
               data-tip-pos="bottom"
               className="flex size-6 items-center justify-center rounded-[6px] text-text-subtle hover:bg-surface-2 hover:text-text-main"
             >
@@ -302,6 +356,7 @@ function SidebarFrame({ onClose, allowedHrefs, updateNotice, children, footer })
 }
 
 function AdminSidebar({ onClose }) {
+  const tf = useTf();
   const pathname = usePathname();
   const mod = useModKey();
   const isActive = (href, exact) => isAdminRouteActive(pathname, href, exact);
@@ -312,6 +367,7 @@ function AdminSidebar({ onClose }) {
   const [isUpdating, setIsUpdating] = useState(false);
   const [shutdownCountdown, setShutdownCountdown] = useState(0);
   const [enableTranslator, setEnableTranslator] = useState(false);
+  const attention = useProviderAttention(pathname);
   const { copied, copy } = useCopyToClipboard(2000);
 
   const INSTALL_CMD = UPDATER_CONFIG.installCmdLatest;
@@ -460,6 +516,7 @@ function AdminSidebar({ onClose }) {
               label={item.label}
               active={isActive(item.href, item.exact)}
               onClick={onClose}
+              trailing={item.href === "/dashboard/providers" ? <AttentionBadge data={attention} /> : null}
             />
           ))}
         </div>
@@ -533,7 +590,7 @@ function AdminSidebar({ onClose }) {
         onClose={() => setShowUpdateModal(false)}
         onConfirm={handleUpdate}
         title="Update 9Router"
-        message={`Show install command for v${updateInfo?.latestVersion || ""}? You can copy it and shutdown to install manually.`}
+        message={tf("Show install command for v{version}? You can copy it and shutdown to install manually.", { version: updateInfo?.latestVersion || "" })}
         confirmText="Show Command"
         cancelText="Cancel"
         variant="primary"
@@ -584,6 +641,7 @@ function ManualUpdatePanel({
   countdown,
   isDisconnected,
 }) {
+  const tf = useTf();
   const isCountingDown = countdown > 0;
   return (
     <div className="w-full max-w-lg rounded-[12px] bg-surface border border-border p-6 text-text-main shadow-[var(--shadow-elev)]">
@@ -599,7 +657,7 @@ function ManualUpdatePanel({
             {isDisconnected
               ? "Server stopped. Paste the command into a terminal to install."
               : isCountingDown
-                ? `Command copied. Server will stop in ${countdown}s...`
+                ? tf("Command copied. Server will stop in {seconds}s...", { seconds: countdown })
                 : "Click the button below to copy the install command and shutdown."}
           </p>
         </div>
@@ -634,7 +692,7 @@ function ManualUpdatePanel({
             {copied
               ? "✓ Copied — shutting down..."
               : isCountingDown
-                ? `Shutting down in ${countdown}s`
+                ? tf("Shutting down in {seconds}s", { seconds: countdown })
                 : "Copy & Shutdown"}
           </Button>
         </div>
