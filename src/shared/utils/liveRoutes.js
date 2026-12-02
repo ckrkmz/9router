@@ -54,6 +54,49 @@ export function shortId(value, size = 8) {
   return `#${String(value).replace(/[^a-z0-9]/gi, "").slice(0, size)}…`;
 }
 
+// Session ids are long and UUIDv7 ids share their leading (time) digits, so the
+// tail is what tells them apart: "01a23634-f22c-75e0-b454-9c1e8a7d3f21" -> "…8a7d3f21".
+export function shortSessionLabel(id) {
+  if (!id) return "—";
+  const text = String(id);
+  const compact = text.replace(/[^a-z0-9]/gi, "");
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) return `…${compact.slice(-8)}`;
+  if (text.length <= 18) return text;
+  return `${text.slice(0, 8)}…${text.slice(-4)}`;
+}
+
+/**
+ * Order one column of the route map by the weighted mean position of the nodes it
+ * connects to in the neighbouring column (barycenter heuristic for layered graphs):
+ * each node sits level with what it talks to, so bands stop crossing. Ties keep
+ * the busier node first, then a stable id order so the map does not shuffle.
+ */
+export function orderByBarycenter(nodes, edges, selfKey, otherKey, otherIndex) {
+  const score = new Map();
+  for (const edge of edges || []) {
+    const index = otherIndex.get(edge[otherKey]);
+    if (index == null) continue;
+    const s = score.get(edge[selfKey]) || { weight: 0, sum: 0 };
+    const weight = edge.requests || 1;
+    s.weight += weight;
+    s.sum += index * weight;
+    score.set(edge[selfKey], s);
+  }
+  const center = (id) => {
+    const s = score.get(id);
+    return s && s.weight ? s.sum / s.weight : Number.POSITIVE_INFINITY;
+  };
+  const more = nodes.filter((node) => node.kind === "more");
+  const rest = nodes.filter((node) => node.kind !== "more");
+  rest.sort((a, b) => {
+    const ca = center(a.id);
+    const cb = center(b.id);
+    if (ca !== cb) return ca === Number.POSITIVE_INFINITY ? 1 : cb === Number.POSITIVE_INFINITY ? -1 : ca - cb;
+    return (b.requests || 0) - (a.requests || 0) || String(a.id).localeCompare(String(b.id));
+  });
+  return [...rest, ...more];
+}
+
 export function limitNodes(nodes = [], limit, kind) {
   const max = Number.isFinite(limit) ? limit : LIVE_ROUTE_LIMITS[kind] || nodes.length;
   const visible = nodes.slice(0, max);
@@ -208,13 +251,21 @@ export function summarizeLiveRoutes(records = [], { window = "30s", now = Date.n
     ...sorted,
     ...routeLinks,
     links: routeLinks.accountModel,
-    visible: {
-      accounts: limitNodes(sorted.accounts, LIVE_ROUTE_LIMITS.account, "account"),
-      models: limitNodes(sorted.models, LIVE_ROUTE_LIMITS.model, "model"),
-      clients: limitNodes(sorted.clients, LIVE_ROUTE_LIMITS.client, "client"),
-      sessions: limitNodes(sorted.sessions, LIVE_ROUTE_LIMITS.session, "session"),
-    },
+    visible: orderVisible(sorted, routeLinks),
   };
+}
+
+// Which nodes are shown is decided by traffic (busiest first); where they sit is
+// decided by what they connect to. The model hub is the fixed middle column.
+function orderVisible(sorted, links) {
+  const models = limitNodes(sorted.models, LIVE_ROUTE_LIMITS.model, "model");
+  const modelIndex = new Map(models.map((node, index) => [node.id, index]));
+  const accounts = orderByBarycenter(limitNodes(sorted.accounts, LIVE_ROUTE_LIMITS.account, "account"), links.accountModel, "account", "model", modelIndex);
+  const clients = orderByBarycenter(limitNodes(sorted.clients, LIVE_ROUTE_LIMITS.client, "client"), links.modelClient, "client", "model", modelIndex);
+  const clientIndex = new Map(clients.map((node, index) => [node.id, index]));
+  const sessions = orderByBarycenter(limitNodes(sorted.sessions, LIVE_ROUTE_LIMITS.session, "session"), links.clientSession, "session", "client", clientIndex)
+    .map((node) => (node.kind === "more" ? node : { ...node, short: shortSessionLabel(node.label) }));
+  return { accounts, models, clients, sessions };
 }
 
 export const aggregateLiveRoutes = summarizeLiveRoutes;

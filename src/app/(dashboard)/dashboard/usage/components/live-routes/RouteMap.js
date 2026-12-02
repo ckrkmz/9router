@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import ProviderIcon from "@/shared/components/ProviderIcon";
-import { translate } from "@/i18n/runtime";
+import { translate, useTf } from "@/i18n/runtime";
 import { UNASSIGNED, accountKeyOf, clientKeyOf, maskEmail, sessionKeyOf, shortId } from "@/shared/utils/liveRoutes";
 import { modelColor, NEUTRAL } from "./modelPalette";
 import RouteTooltip from "./RouteTooltip";
@@ -87,7 +87,7 @@ function NodeMeta({ node, kind, reveal, now, color }) {
   return (
     <span className={`flex min-w-0 items-center gap-1.5 font-mono text-[11.5px] ${node.status === "running" ? "text-text-main" : "text-text-muted"}`}>
       {color && <i className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
-      <span className="truncate">{node.label}</span>
+      <span className="truncate" title={node.short && node.short !== node.label ? node.label : undefined}>{node.short || node.label}</span>
     </span>
   );
 }
@@ -204,6 +204,7 @@ const subscribeMotion = callback => {
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export default function RouteMap({ summary, reveal, filter, onFilter, speed = "1.8s" }) {
+  const tf = useTf();
   const [hover, setHover] = useState(null);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
   const reduced = useSyncExternalStore(subscribeMotion, reducedMotion, () => false);
@@ -357,7 +358,7 @@ export default function RouteMap({ summary, reveal, filter, onFilter, speed = "1
         </svg>
         {/* Columns share COLUMN_X with the SVG bands, so every band ends on its node's edge. */}
         <div className="absolute inset-3 z-10">
-          <MapColumn kind="account" title={`Entry · Accounts · ${summary.accounts.length}`}>
+          <MapColumn kind="account" title={tf("Entry · Accounts · {count}", { count: summary.accounts.length })}>
             {visible.accounts.map(node => (
               <NodeRow key={node.id} node={node} kind="account" reveal={reveal} now={summary.asOf}
                 active={filter?.kind === "account" && filter.id === node.id} onSelect={onFilter} onHover={handleHover} />
@@ -367,13 +368,13 @@ export default function RouteMap({ summary, reveal, filter, onFilter, speed = "1
             <ModelHub nodes={visible.models} title={summary.comboName || "Models"}
               filter={filter} onSelect={onFilter} onHover={handleHover} />
           </MapColumn>
-          <MapColumn kind="client" title={`Harness / Client · ${summary.clients.length}`}>
+          <MapColumn kind="client" title={tf("Harness / Client · {count}", { count: summary.clients.length })}>
             {visible.clients.map(node => (
               <NodeRow key={node.id} node={node} kind="client" reveal={reveal} now={summary.asOf} color={NEUTRAL}
                 active={filter?.kind === "client" && filter.id === node.id} onSelect={onFilter} onHover={handleHover} />
             ))}
           </MapColumn>
-          <MapColumn kind="session" title={`Sessions · ${summary.sessions.length}`} alignRight>
+          <MapColumn kind="session" title={tf("Sessions · {count}", { count: summary.sessions.length })} alignRight>
             {visible.sessions.map(node => (
               <NodeRow key={node.id} node={node} kind="session" reveal={reveal} now={summary.asOf}
                 active={filter?.kind === "session" && filter.id === node.id} onSelect={onFilter} onHover={handleHover} />

@@ -71,6 +71,10 @@ export function platformFrom(ua) {
   const group = /\(([^()]{1,120})\)/.exec(String(ua || ""));
   if (!group) return null;
   const parts = group[1].split(";").map((p) => p.trim()).filter(Boolean).slice(0, 2);
+  // Windows 11 still reports itself as NT 10.0; the build number tells them apart
+  // (Windows 11 builds start at 22000): "Windows 10.0.26300" -> "Windows 11".
+  const win = /^Windows(?: NT)? 10\.0(?:\.(\d+))?/i.exec(parts[0] || "");
+  if (win) parts[0] = win[1] && Number(win[1]) >= 22000 ? "Windows 11" : "Windows 10";
   const label = parts.join(" ").replace(/[^A-Za-z0-9._ -]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40).trim();
   return /[A-Za-z]/.test(label) ? label : null;
 }
