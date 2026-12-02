@@ -1264,16 +1264,16 @@ export default function ProviderLimits() {
                       const isActive = isReactive || isSchedule;
 
                       const activeModes = [];
-                      if (isReactive) activeModes.push("On reset");
+                      if (isReactive) activeModes.push(tf("On reset"));
                       if (isSchedule) {
                         const summary = getScheduleSlotLabels(schedule).join(" / ");
-                        activeModes.push(`Scheduled (${summary || "active"})`);
+                        activeModes.push(tf("Scheduled ({summary})", { summary: summary || tf("active") }));
                       }
                       const tooltipText = activeModes.length > 0
-                        ? `Auto-ping active: ${activeModes.join(" + ")}. Click to configure.`
+                        ? tf("Auto-ping active: {modes}. Click to configure.", { modes: activeModes.join(" + ") })
                         : conn.provider === "codex"
-                          ? "Auto-starts the next 5h Codex window after reset or on schedule. Click to configure."
-                          : "Auto-starts a new window on quota reset or fixed schedule. Click to configure.";
+                          ? tf("Auto-starts the next 5h Codex window after reset or on schedule. Click to configure.")
+                          : tf("Auto-starts a new window on quota reset or fixed schedule. Click to configure.");
 
                       return (
                         <Tooltip text={tooltipText}>

@@ -36,14 +36,14 @@ export default function ConnectionRow({ health, connection, proxyPools, isOAuth,
   const autoPingTooltip = (() => {
     if (!autoPing) return "";
     const activeModes = [];
-    if (autoPing.reactiveOn) activeModes.push("On reset");
-    if (autoPing.scheduleOn) activeModes.push(`Scheduled (${autoPing.scheduleSummary || "active"})`);
+    if (autoPing.reactiveOn) activeModes.push(tf("On reset"));
+    if (autoPing.scheduleOn) activeModes.push(tf("Scheduled ({summary})", { summary: autoPing.scheduleSummary || tf("active") }));
     if (activeModes.length > 0) {
-      return `Auto-ping active: ${activeModes.join(" + ")}. Click to configure.`;
+      return tf("Auto-ping active: {modes}. Click to configure.", { modes: activeModes.join(" + ") });
     }
     return autoPing.provider === "codex"
-      ? "Auto-starts the next 5h Codex window after reset or on schedule. Click to configure."
-      : "Auto-starts a new window on quota reset or fixed schedule. Click to configure.";
+      ? tf("Auto-starts the next 5h Codex window after reset or on schedule. Click to configure.")
+      : tf("Auto-starts a new window on quota reset or fixed schedule. Click to configure.");
   })();
 
   let maskedProxyUrl = "";
