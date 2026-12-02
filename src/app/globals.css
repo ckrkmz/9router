@@ -833,8 +833,39 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: non
 }
 [data-tip-pos="bottom"]:hover::after { transform: translate(-50%, 0); }
 
+/* Live Routes: traffic flowing through a node row (account / model / client).
+   --flow-color = model colour carrying the traffic, --flow-dur = sweep period. */
+.route-flow { position: relative; isolation: isolate; overflow: hidden; }
+.route-flow::before,
+.route-flow::after { content: ""; position: absolute; pointer-events: none; z-index: -1; }
+.route-flow::before {
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--flow-color) 24%, transparent) 55%, color-mix(in srgb, var(--flow-color) 34%, transparent) 70%, transparent 100%) no-repeat;
+  background-size: 55% 100%;
+  animation: route-flow-sweep var(--flow-dur, 2.5s) cubic-bezier(.45, .05, .55, .95) infinite;
+}
+.route-flow::after {
+  left: 8px; right: 8px; bottom: 1px; height: 1.5px;
+  background: repeating-linear-gradient(90deg, var(--flow-color) 0 5px, transparent 5px 12px);
+  opacity: .55;
+  animation: route-flow-dash calc(var(--flow-dur, 2.5s) / 2.5) linear infinite;
+}
+@keyframes route-flow-sweep {
+  from { background-position: -130% 0; }
+  to { background-position: 230% 0; }
+}
+@keyframes route-flow-dash {
+  from { background-position: 0 0; }
+  to { background-position: 12px 0; }
+}
+.route-flow[data-flow="still"]::before {
+  animation: none;
+  background: color-mix(in srgb, var(--flow-color) 12%, transparent);
+}
+.route-flow[data-flow="still"]::after { animation: none; }
+
 /* Respect reduced motion */
 @media (prefers-reduced-motion: reduce) {
-  .route-in, .pop-in, .skeleton, .fade-in, .slide-in-right, .slide-in-top { animation: none !important; }
+  .route-in, .pop-in, .skeleton, .fade-in, .slide-in-right, .slide-in-top, .route-flow::before, .route-flow::after { animation: none !important; }
   [data-tip]::after { transition: none; }
 }

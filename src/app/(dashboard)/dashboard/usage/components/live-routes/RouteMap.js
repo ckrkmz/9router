@@ -92,7 +92,17 @@ function NodeMeta({ node, kind, reveal, now, color }) {
   );
 }
 
-function NodeRow({ node, kind, reveal, active, color, now, onSelect, onHover }) {
+// Live rows get a sweep running left→right (the direction traffic flows) tinted with the
+// colour of the model carrying it; "still" (paused / reduced motion) keeps a static tint.
+function flowProps(flow) {
+  if (!flow) return {};
+  return {
+    "data-flow": flow.still ? "still" : "live",
+    style: { "--flow-color": flow.color, "--flow-dur": `${flow.duration}s` },
+  };
+}
+
+function NodeRow({ node, kind, reveal, active, color, now, flow, onSelect, onHover }) {
   if (node.kind === "more") {
     return (
       <button
@@ -116,7 +126,8 @@ function NodeRow({ node, kind, reveal, active, color, now, onSelect, onHover }) 
   return (
     <button
       type="button"
-      className={`${base} ${active ? "nav-active" : "hover:bg-surface-2/70"} focus-ring ${node.status !== "running" && isSession ? "text-text-muted" : ""}`}
+      className={`${base} ${active ? "nav-active" : "hover:bg-surface-2/70"} focus-ring ${flow ? "route-flow" : ""} ${node.status !== "running" && isSession ? "text-text-muted" : ""}`}
+      {...flowProps(flow)}
       onClick={() => onSelect?.({ kind, id: node.id })}
       onMouseEnter={event => onHover?.({ kind, node }, event)}
       onMouseLeave={() => onHover?.(null)}
@@ -156,7 +167,7 @@ function NodeRow({ node, kind, reveal, active, color, now, onSelect, onHover }) 
   );
 }
 
-function ModelHub({ nodes, title, filter, onSelect, onHover }) {
+function ModelHub({ nodes, title, filter, flowFor, onSelect, onHover }) {
   return (
     <div className="rounded-[10px] border-2 border-border bg-surface p-2 shadow-[var(--shadow-elev)]">
       <div className="mb-1 flex h-5 items-center justify-between px-1 text-[11.5px] text-text-subtle">
@@ -175,6 +186,7 @@ function ModelHub({ nodes, title, filter, onSelect, onHover }) {
             kind="model"
             color={node.kind === "more" ? NEUTRAL : modelColor(node.id)}
             active={filter?.kind === "model" && filter.id === node.id}
+            flow={flowFor(node)}
             onSelect={onSelect}
             onHover={onHover}
           />
@@ -223,6 +235,23 @@ export default function RouteMap({ summary, reveal, filter, onFilter, speed = "1
   // Paused (speed "0s") or reduced motion: draw a static dashed spine instead of moving particles.
   const still = reduced || parseFloat(speed) === 0;
   const durationSec = Math.max(0.3, parseFloat(speed) || 1.8);
+  // Colour of the busiest live band leaving each account / client, keyed by node id.
+  const liveColor = useMemo(() => {
+    const best = new Map();
+    const take = (id, edge) => {
+      if (!id || !(edge.inProgress > 0)) return;
+      const prev = best.get(id);
+      if (!prev || edge.inProgress > prev.inProgress) best.set(id, edge);
+    };
+    for (const edge of summary.accountModel || []) take(edge.account, edge);
+    for (const edge of summary.modelClient || []) take(edge.client, edge);
+    return new Map([...best].map(([id, edge]) => [id, modelColor(edge.model)]));
+  }, [summary.accountModel, summary.modelClient]);
+  const flowFor = (node, kind = "model") => {
+    if (node.kind === "more" || !(node.inProgress > 0)) return undefined;
+    const color = kind === "model" ? modelColor(node.id) : liveColor.get(node.id) || "var(--color-primary)";
+    return { color, duration: durationSec * 1.4, still };
+  };
   const visible = summary.visible || {
     accounts: summary.accounts,
     models: summary.models,
@@ -360,17 +389,17 @@ export default function RouteMap({ summary, reveal, filter, onFilter, speed = "1
         <div className="absolute inset-3 z-10">
           <MapColumn kind="account" title={tf("Entry · Accounts · {count}", { count: summary.accounts.length })}>
             {visible.accounts.map(node => (
-              <NodeRow key={node.id} node={node} kind="account" reveal={reveal} now={summary.asOf}
+              <NodeRow key={node.id} node={node} kind="account" reveal={reveal} now={summary.asOf} flow={flowFor(node, "account")}
                 active={filter?.kind === "account" && filter.id === node.id} onSelect={onFilter} onHover={handleHover} />
             ))}
           </MapColumn>
           <MapColumn kind="model" title="Model">
             <ModelHub nodes={visible.models} title={summary.comboName || "Models"}
-              filter={filter} onSelect={onFilter} onHover={handleHover} />
+              filter={filter} flowFor={flowFor} onSelect={onFilter} onHover={handleHover} />
           </MapColumn>
           <MapColumn kind="client" title={tf("Harness / Client · {count}", { count: summary.clients.length })}>
             {visible.clients.map(node => (
-              <NodeRow key={node.id} node={node} kind="client" reveal={reveal} now={summary.asOf} color={NEUTRAL}
+              <NodeRow key={node.id} node={node} kind="client" reveal={reveal} now={summary.asOf} color={NEUTRAL} flow={flowFor(node, "client")}
                 active={filter?.kind === "client" && filter.id === node.id} onSelect={onFilter} onHover={handleHover} />
             ))}
           </MapColumn>
