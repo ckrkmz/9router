@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
+import { useTf } from "@/i18n/runtime";
 import Card from "./Card";
 import Select from "./Select";
 import Badge from "./Badge";
@@ -14,6 +15,7 @@ const STRATEGIES = [
 ];
 
 export default function NoAuthProxyCard({ providerId }) {
+  const tf = useTf();
   const [proxyPools, setProxyPools] = useState([]);
   const [proxyPoolId, setProxyPoolId] = useState(NONE_PROXY_POOL_VALUE);
   const [rotateStrategy, setRotateStrategy] = useState("none");
@@ -120,8 +122,8 @@ export default function NoAuthProxyCard({ providerId }) {
             ? `Need at least 2 active proxy pools for rotation.`
             : isRotation
               ? rotateStrategy === "round-robin"
-                ? `Rotating through all ${proxyPools.length} active pools in order. State is in-memory (resets on restart).`
-                : `Picking a random pool from ${proxyPools.length} active pools each request.`
+                ? tf("Rotating through all {count} active pools in order. State is in-memory (resets on restart).", { count: proxyPools.length })
+                : tf("Picking a random pool from {count} active pools each request.", { count: proxyPools.length })
               : `Uses the selected pool above. Set to Round-robin or Random to rotate across all active pools.`}
         </p>
       </div>

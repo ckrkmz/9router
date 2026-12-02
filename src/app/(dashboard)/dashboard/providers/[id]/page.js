@@ -13,7 +13,7 @@ import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
-import { translate } from "@/i18n/runtime";
+import { translate, useTf } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { applyQoderModelNames, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 import ModelRow from "./ModelRow";
@@ -51,6 +51,7 @@ function sleep(ms) {
 }
 
 export default function ProviderDetailPage() {
+  const tf = useTf();
   const params = useParams();
   const router = useRouter();
   const providerId = params.id;
@@ -1092,7 +1093,7 @@ export default function ProviderDetailPage() {
     <Modal
       isOpen={showBulkProxyModal}
       onClose={closeBulkProxyModal}
-      title={`Apply Proxy (${connections.length} connections)`}
+      title={tf("Apply Proxy ({count} connections)", { count: connections.length })}
     >
       <div className="flex flex-col gap-3">
         <div className="flex flex-col">
@@ -1308,7 +1309,7 @@ export default function ProviderDetailPage() {
                       await handleAddCustomModel(m.id, "llm", providerStorageAlias);
                     }}
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] border border-border text-[12px] text-text-muted hover:text-primary hover:border-primary/40 hover:bg-brand-500/5 transition-colors"
-                    title={`${m.name} · ${(m.contextLength / 1000).toFixed(0)}k ctx`}
+                    title={tf("{name} · {context}k ctx", { name: m.name, context: (m.contextLength / 1000).toFixed(0) })}
                   >
                     <span className="material-symbols-outlined text-[13px]">add</span>
                     {m.id.split("/").pop()}
@@ -1781,7 +1782,7 @@ export default function ProviderDetailPage() {
                 className="rounded-[8px] border border-border bg-bg-alt px-2 py-1 text-[12px] focus:border-primary focus:outline-none"
               >
                 {providerThinkingLevels.map((opt) => (
-                  <option key={opt} value={opt}>{`Thinking: ${opt.charAt(0).toUpperCase() + opt.slice(1)}`}</option>
+                  <option key={opt} value={opt}>{tf("Thinking: {level}", { level: opt.charAt(0).toUpperCase() + opt.slice(1) })}</option>
                 ))}
               </select>
             )}

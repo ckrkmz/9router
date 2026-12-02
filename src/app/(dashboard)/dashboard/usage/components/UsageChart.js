@@ -5,6 +5,7 @@ import PropTypes from "prop-types";
 import Card from "@/shared/components/Card";
 import { StepChart, StatTabs, ChartEmpty, CHART } from "@/shared/components/charts";
 import { fmtCompactTokens } from "./tokenDisplay";
+import { useTf } from "@/i18n/runtime";
 
 const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
 const fmtRequests = (n) => String(n || 0);
@@ -24,6 +25,7 @@ const VIEW_CONFIG = {
 };
 
 export default function UsageChart({ period = "7d" }) {
+  const tf = useTf();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState("tokens");
@@ -74,7 +76,7 @@ export default function UsageChart({ period = "7d" }) {
       {loading && !data.length ? (
         <div className="skeleton h-[240px] w-full rounded-[8px]" />
       ) : !hasData ? (
-        <ChartEmpty height={240}>No {cfg.label.toLowerCase()} recorded for this period</ChartEmpty>
+        <ChartEmpty height={240}>{tf(`No ${cfg.label.toLowerCase()} recorded for this period`)}</ChartEmpty>
       ) : (
         <StepChart
           data={data}

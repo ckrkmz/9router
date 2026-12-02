@@ -8,6 +8,7 @@ import OverviewCards from "@/app/(dashboard)/dashboard/usage/components/Overview
 import UsageTable, { fmt, fmtTime } from "@/app/(dashboard)/dashboard/usage/components/UsageTable";
 import { fmtCompactTokens } from "@/app/(dashboard)/dashboard/usage/components/tokenDisplay";
 import dynamic from "next/dynamic";
+import { useTf } from "@/i18n/runtime";
 // Live route map uses browser EventSource and SVG animation.
 const LiveRoutes = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/live-routes/LiveRoutes"), { ssr: false });
 const UsageChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/UsageChart"), { ssr: false });
@@ -233,6 +234,7 @@ const PERIODS = [
 ];
 
 export default function UsageStats({ period: periodProp, setPeriod: setPeriodProp, hidePeriodSelector = false } = {}) {
+  const tf = useTf();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -369,7 +371,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           ),
           renderDetailCells: (item) => (
             <>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-brand-500" : ""}`}>{item.accountName || `Account ${item.connectionId?.slice(0, 8)}...`}</td>
+              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-brand-500" : ""}`}>{item.accountName || tf("Account {id}...", { id: item.connectionId?.slice(0, 8) })}</td>
               <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-brand-500" : ""}`}>{item.rawModel}</td>
               <td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{item.provider}</Badge></td>
               <td className="metric-value px-6 py-3 text-right">{fmt(item.requests)}</td>
@@ -430,7 +432,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         };
       }
     }
-  }, [stats, tableView, sortBy, sortOrder]);
+  }, [stats, tableView, sortBy, sortOrder, tf]);
 
   if (!stats && !loading) return <div className="text-text-muted">Failed to load usage statistics.</div>;
 

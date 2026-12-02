@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PropTypes from "prop-types";
+import { useTf } from "@/i18n/runtime";
 import { Button, Input, Modal } from "@/shared/components";
 import { cn } from "@/shared/utils/cn";
 import {
@@ -29,6 +30,7 @@ function toFormState(schedule, reactive) {
 }
 
 export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connection, reactive = false, schedule = null }) {
+  const tf = useTf();
   // Mounted only while the modal is open, so the initial state is always fresh.
   const [form, setForm] = useState(() => toFormState(schedule, reactive));
 
@@ -88,7 +90,7 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
     >
       <div className="flex flex-col gap-4">
         <p className="text-[13px] text-text-muted">
-          Configure automated quota pings{connection?.name ? ` for ${connection.name}` : ""} — pick one mode.
+          Configure automated quota pings{connection?.name ? " " + tf("for {name}", { name: connection.name }) : ""} — pick one mode.
         </p>
 
         <div className="grid grid-cols-3 gap-1 rounded-[10px] bg-surface-2 p-1">
@@ -156,7 +158,7 @@ export default function AutoPingScheduleModal({ isOpen, onClose, onSave, connect
                 value={form.slotsPerDay}
                 onChange={(e) => update({ slotsPerDay: e.target.value })}
                 error={slotsValid ? "" : `1 – ${slotsMax}`}
-                hint={slotsValid ? `Max ${slotsMax}` : ""}
+                hint={slotsValid ? tf("Max {count}", { count: slotsMax }) : ""}
                 inputClassName="ring-1 ring-border "
               />
             </div>

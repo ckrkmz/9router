@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useTf } from "@/i18n/runtime";
 import { Card, Button, Badge, Input, ModelSelectModal } from "@/shared/components";
 import { TOOL_HOSTS } from "@/shared/constants/mitmToolHosts";
 import Image from "next/image";
@@ -27,6 +28,7 @@ export default function MitmToolCard({
   cloudEnabled,
   onDnsChange,
 }) {
+  const tf = useTf();
   const [loading, setLoading] = useState(false);
   const [warning, setWarning] = useState(null);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -314,7 +316,7 @@ export default function MitmToolCard({
           selectedModel={currentEditingAlias ? modelMappings[currentEditingAlias] : null}
           activeProviders={activeProviders}
           modelAliases={modelAliases}
-          title={`Select model for ${currentEditingAlias}`}
+          title={tf("Select model for {alias}", { alias: currentEditingAlias })}
         />
       )}
     </>

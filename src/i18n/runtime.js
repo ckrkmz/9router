@@ -1,10 +1,14 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "./config";
 
 let translationMap = {};
 let currentLocale = DEFAULT_LOCALE;
 let reloadCallbacks = [];
+// Bumped whenever a translation map finishes loading, so components that build
+// strings at render time (tf) re-render once the dictionary is actually there.
+let translationsVersion = 0;
 
 // Read locale from cookie
 function getLocaleFromCookie() {
@@ -42,6 +46,23 @@ export function translate(text) {
   if (!translated) return text;
   // Keep the surrounding spaces: "Created " + date must not become "Oluşturuldu23.11.2026".
   return text.slice(0, text.indexOf(trimmed)) + translated + text.slice(text.indexOf(trimmed) + trimmed.length);
+}
+
+/**
+ * Translate a sentence that carries values: the locale file holds the pattern
+ * ("Last synced {when} · {count} providers" → "Son eşitleme {when} · {count} sağlayıcı")
+ * and the values are filled in after translation. Use this instead of building
+ * English strings with template literals, which the DOM pass can never match.
+ */
+export function tf(pattern, vars = {}) {
+  const translated = translate(pattern);
+  return String(translated).replace(/\{(\w+)\}/g, (match, key) => (Object.hasOwn(vars, key) ? String(vars[key]) : match));
+}
+
+/** tf for components: re-renders when translations load or the locale changes. */
+export function useTf() {
+  useSyncExternalStore(onLocaleChange, () => `${currentLocale}:${translationsVersion}`, () => "en:0");
+  return tf;
 }
 
 // Get current locale - exported for use in components
@@ -107,9 +128,46 @@ function processTextNode(node) {
   }
 }
 
+// User-facing attributes translated alongside text nodes: search placeholders,
+// tooltips (title / data-tip, which the CSS tooltip reads via attr()) and
+// accessible names. Same exact-match lookup as text, so values that are not in
+// the locale file (model ids, emails …) are left alone.
+const I18N_ATTRS = ["placeholder", "title", "aria-label", "data-tip"];
+
+function insideSkip(element) {
+  for (let el = element; el; el = el.parentElement) {
+    if (el.hasAttribute && el.hasAttribute("data-i18n-skip")) return true;
+  }
+  return false;
+}
+
+function processAttribute(element, attr) {
+  const current = element.getAttribute(attr);
+  if (current == null || !current.trim()) return;
+  const store = element.__i18nAttrs || (element.__i18nAttrs = {});
+  const entry = store[attr] || (store[attr] = { original: current, translated: null });
+  // A value that is neither ours nor the recorded original is fresh source text.
+  if (current !== entry.translated && current !== entry.original) entry.original = current;
+  const translated = translate(entry.original);
+  entry.translated = translated;
+  if (translated !== current) element.setAttribute(attr, translated);
+}
+
+function processAttributes(root) {
+  if (!root || root.nodeType !== Node.ELEMENT_NODE) return;
+  const selector = I18N_ATTRS.map((a) => `[${a}]`).join(",");
+  const elements = root.matches?.(selector) ? [root] : [];
+  root.querySelectorAll?.(selector).forEach((el) => elements.push(el));
+  for (const el of elements) {
+    if (insideSkip(el)) continue;
+    for (const attr of I18N_ATTRS) if (el.hasAttribute(attr)) processAttribute(el, attr);
+  }
+}
+
 // Process all text nodes in element
 function processElement(element) {
   if (!element) return;
+  processAttributes(element);
   
   const walker = document.createTreeWalker(
     element,
@@ -136,7 +194,9 @@ export async function initRuntimeI18n() {
   
   currentLocale = getLocaleFromCookie();
   await loadTranslations(currentLocale);
-  
+  translationsVersion += 1;
+  reloadCallbacks.forEach((callback) => callback());
+
   // Process existing DOM
   processElement(document.body);
   
@@ -148,6 +208,10 @@ export async function initRuntimeI18n() {
     mutations.forEach((mutation) => {
       if (mutation.type === "characterData") {
         processTextNode(mutation.target);
+        return;
+      }
+      if (mutation.type === "attributes") {
+        if (!insideSkip(mutation.target)) processAttribute(mutation.target, mutation.attributeName);
         return;
       }
       mutation.addedNodes.forEach((node) => {
@@ -164,6 +228,8 @@ export async function initRuntimeI18n() {
     childList: true,
     subtree: true,
     characterData: true,
+    attributes: true,
+    attributeFilter: I18N_ATTRS,
   });
 }
 
@@ -171,7 +237,8 @@ export async function initRuntimeI18n() {
 export async function reloadTranslations() {
   currentLocale = getLocaleFromCookie();
   await loadTranslations(currentLocale);
-  
+  translationsVersion += 1;
+
   // Notify all registered callbacks
   reloadCallbacks.forEach(callback => callback());
   

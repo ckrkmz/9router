@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useTf } from "@/i18n/runtime";
 import { getStatusVariant as getConnectionStatusVariant } from "@/shared/utils/connectionStatus";
 import PropTypes from "prop-types";
 import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
@@ -12,6 +13,7 @@ const healthLabels = { healthy: "Healthy", degraded: "Degraded", rate_limited: "
   needs_reauth: "Reauthorization required", unavailable: "Unavailable", disabled: "Disabled", unknown: "Unknown" };
 
 export default function ConnectionRow({ health, connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null, selected = false, onToggleSelect = null, weightSlot = null }) {
+  const tf = useTf();
   const role = useDashboardRole()?.role;
   const [showProxyDropdown, setShowProxyDropdown] = useState(false);
   const [updatingProxy, setUpdatingProxy] = useState(false);
@@ -212,7 +214,7 @@ export default function ConnectionRow({ health, connection, proxyPools, isOAuth,
             type="checkbox"
             checked={!!selected}
             onChange={onToggleSelect}
-            aria-label={`Select ${displayName}`}
+            aria-label={tf("Select {name}", { name: displayName })}
             className="shrink-0"
           />
         )}

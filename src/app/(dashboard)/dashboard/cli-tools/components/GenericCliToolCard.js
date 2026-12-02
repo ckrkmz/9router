@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useTf } from "@/i18n/runtime";
 import { Card, Button, ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import Image from "next/image";
 import BaseUrlSelect from "./BaseUrlSelect";
@@ -39,6 +40,7 @@ export default function GenericCliToolCard({
   tailscaleEnabled,
   tailscaleUrl,
 }) {
+  const tf = useTf();
   const [status, setStatus] = useState(() => initialStatus || null);
   const [checking, setChecking] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -683,7 +685,7 @@ export default function GenericCliToolCard({
                                           key={level}
                                           type="button"
                                           onClick={() => toggleThinkingLevel(modelId, level)}
-                                          title={enabled ? `${level}: supported` : `${level}: unsupported`}
+                                          title={enabled ? tf("{level}: supported", { level }) : tf("{level}: unsupported", { level })}
                                           className={`rounded-[8px] border px-1 py-0.5 text-[10px] ${
                                             enabled ? "border-brand-500 text-brand-500" : "border-border text-text-muted hover:text-text-main"
                                           }`}
@@ -832,7 +834,7 @@ export default function GenericCliToolCard({
       <ManualConfigModal
         isOpen={showManualConfigModal}
         onClose={() => setShowManualConfigModal(false)}
-        title={`${tool.name} Configuration`}
+        title={tf("{tool} Configuration", { tool: tool.name })}
         configs={getManualConfigContent()}
       />
     </Card>

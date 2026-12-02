@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import PropTypes from "prop-types";
+import { useTf } from "@/i18n/runtime";
 import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
@@ -36,6 +37,7 @@ const PASTE_TOKEN_PROVIDERS = {
  * - Remote: Manual paste callback URL
  */
 export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, onClose, oauthMeta, idcConfig }) {
+  const tf = useTf();
   const [step, setStep] = useState("waiting"); // waiting | input | success | error
   const [authData, setAuthData] = useState(null);
   const [callbackUrl, setCallbackUrl] = useState("");
@@ -821,7 +823,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                     {PASTE_TOKEN_PROVIDERS[provider].ideName} IDE not detected.
                     {PASTE_TOKEN_PROVIDERS[provider].ideOptional
                       ? " You can still grab the token from DevTools."
-                      : ` Install ${PASTE_TOKEN_PROVIDERS[provider].ideName} IDE to get the token, or use "Sign in with browser".`}
+                      : " " + tf('Install {ide} IDE to get the token, or use "Sign in with browser".', { ide: PASTE_TOKEN_PROVIDERS[provider].ideName })}
                   </div>
                 )}
                 <p className="text-[13px] text-text-muted">{PASTE_TOKEN_PROVIDERS[provider].instructions}</p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { useTf } from "@/i18n/runtime";
 import { Badge, Button, Card, CardSkeleton, Input, Modal, Toggle, ConfirmModal } from "@/shared/components";
 import { useNotificationStore } from "@/store/notificationStore";
 import { filterProxyPools, getVisibleProxyPoolSelection, updateProxyPoolSelection } from "@/shared/utils/proxyPoolSelection";
@@ -29,6 +30,7 @@ function normalizeFormData(data = {}) {
 }
 
 export default function ProxyPoolsPage() {
+  const tf = useTf();
   const [proxyPools, setProxyPools] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showFormModal, setShowFormModal] = useState(false);
@@ -740,7 +742,7 @@ export default function ProxyPoolsPage() {
           <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[8px] border border-brand-500/40 bg-brand-500/10 px-3 py-2">
             <span className="material-symbols-outlined text-[18px] text-brand-500">checklist</span>
             <span className="text-[12px] font-medium text-brand-500">
-              {selectedIds.length > 0 ? `${selectedIds.length} selected` : "Visible pools"}
+              {selectedIds.length > 0 ? tf("{count} selected", { count: selectedIds.length }) : "Visible pools"}
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <Button
@@ -749,7 +751,7 @@ export default function ProxyPoolsPage() {
                 onClick={handleHealthCheck}
                 disabled={healthChecking || bulkBusy || visiblePools.length === 0}
               >
-                {healthChecking ? `Checking ${healthProgress.current}/${healthProgress.total}` : "Health Check"}
+                {healthChecking ? tf("Checking {current}/{total}", { current: healthProgress.current, total: healthProgress.total }) : "Health Check"}
               </Button>
               {selectedIds.length > 0 && (
                 <>
@@ -791,7 +793,7 @@ export default function ProxyPoolsPage() {
                     checked={selectedIds.includes(pool.id)}
                     onChange={(event) => toggleSelect(pool.id, event.target.checked, event.nativeEvent.shiftKey === true)}
                     disabled={bulkBusy || healthChecking}
-                    aria-label={`Select ${pool.name}`}
+                    aria-label={tf("Select {name}", { name: pool.name })}
                     className="mt-1 size-4 shrink-0 rounded-[8px] border-border"
                   />
                   <div className="min-w-0 flex-1">

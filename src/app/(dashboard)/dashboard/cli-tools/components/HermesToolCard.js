@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { translate, useTf } from "@/i18n/runtime";
 import { Card, Button, ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import Image from "next/image";
 import BaseUrlSelect from "./BaseUrlSelect";
@@ -27,6 +28,7 @@ export default function HermesToolCard({
   tailscaleEnabled,
   tailscaleUrl,
 }) {
+  const tf = useTf();
   const [hermesStatus, setHermesStatus] = useState(initialStatus || null);
   const [checking, setChecking] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -431,7 +433,7 @@ export default function HermesToolCard({
                         <button
                           key={p.name}
                           onClick={() => selectProfile(p.name)}
-                          title={p.isDefault ? `Default profile — ${STATUS_LABEL[status]}` : `${p.command} — ${STATUS_LABEL[status]}`}
+                          title={p.isDefault ? tf("Default profile — {status}", { status: translate(STATUS_LABEL[status]) }) : `${p.command} — ${STATUS_LABEL[status]}`}
                           className={`flex items-center gap-1.5 px-2 py-1 rounded-[8px] border text-[12px] transition-colors ${
                             active
                               ? "border-brand-500 bg-brand-500/15 text-brand-500 cursor-pointer"
@@ -618,7 +620,7 @@ export default function HermesToolCard({
           activeProviders={activeProviders}
           modelAliases={modelAliases}
           kindFilter={modalTarget === "stt" ? "stt" : undefined}
-          title={modalTarget === "stt" ? "Select STT Model — audio transcription via 9router" : `Select Model for Hermes Agent${modalTarget !== "default" ? ` — ${HERMES_ROLES.find((r) => r.id === modalTarget)?.label || modalTarget}` : ""}`}
+          title={modalTarget === "stt" ? "Select STT Model — audio transcription via 9router" : tf("Select Model for Hermes Agent{suffix}", { suffix: modalTarget !== "default" ? ` — ${translate(HERMES_ROLES.find((r) => r.id === modalTarget)?.label) || modalTarget}` : "" })}
         />
       )}
 

@@ -9,6 +9,7 @@ import SegmentedControl from "@/shared/components/SegmentedControl";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
 import { cn } from "@/shared/utils/cn";
+import { useTf } from "@/i18n/runtime";
 
 const FIELDS = [
   { key: "input", label: "Input", hint: "per 1M prompt tokens" },
@@ -184,6 +185,7 @@ function EditPricingModal({ row, onClose, onSaved }) {
 EditPricingModal.propTypes = { row: PropTypes.object.isRequired, onClose: PropTypes.func, onSaved: PropTypes.func };
 
 export default function PricingPage() {
+  const tf = useTf();
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState("all");
@@ -274,8 +276,11 @@ export default function PricingPage() {
           </p>
           <p className="mt-0.5 text-[12.5px] text-text-muted text-pretty">
             {live
-              ? `Last synced ${when(live.syncedAt)} · ${live.providers} providers. Vendor list prices match LiteLLM and OpenRouter.`
-              : `Snapshot from ${catalog?.snapshot?.syncedAt || "—"}. The server has not synced models.dev yet${catalog?.lastError ? ` (${catalog.lastError})` : ""}.`}
+              ? tf("Last synced {when} · {count} providers. Vendor list prices match LiteLLM and OpenRouter.", { when: when(live.syncedAt), count: live.providers })
+              : tf("Snapshot from {when}. The server has not synced models.dev yet{error}.", {
+                  when: catalog?.snapshot?.syncedAt || "—",
+                  error: catalog?.lastError ? ` (${catalog.lastError})` : "",
+                })}
             {" "}Subscription providers (Codex, Claude Code, Copilot, Kiro …) are estimated at the model vendor&apos;s list price.
           </p>
         </div>
@@ -288,7 +293,7 @@ export default function PricingPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Kpi label="Models in use" value={stats.inUse} sub={`last ${data?.days ?? 30} days`} />
+        <Kpi label="Models in use" value={stats.inUse} sub={tf("last {days} days", { days: data?.days ?? 30 })} />
         <Kpi label="Priced from catalog" value={stats.catalog} sub="models.dev / bundled" tone="text-emerald-300" />
         <Kpi label="Custom prices" value={stats.custom} sub="override the catalog" tone="text-brand-300" />
         <Kpi
@@ -361,7 +366,7 @@ export default function PricingPage() {
                         <td key={f.key} className="metric-value whitespace-nowrap text-right text-[12.5px] text-text-main">
                           {row.rates ? fmtRate(row.rates[f.key] ?? (f.key === "cached" || f.key === "cache_creation" ? row.rates.input : undefined)) : "—"}
                           {f.key === "input" && tier && (
-                            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 text-[10px] text-text-subtle" title={`Above ${compact(tier.above)} prompt tokens: $${tier.input} in / $${tier.output} out`}>
+                            <span className="ml-1 rounded-[4px] bg-surface-2 px-1 text-[10px] text-text-subtle" title={tf("Above {tokens} prompt tokens: ${input} in / ${output} out", { tokens: compact(tier.above), input: tier.input, output: tier.output })}>
                               &gt;{compact(tier.above)}
                             </span>
                           )}

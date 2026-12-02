@@ -3,6 +3,7 @@
 import { useParams, notFound, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState, useEffect } from "react";
+import { useTf } from "@/i18n/runtime";
 import { Card, Badge, Button, AddCustomEmbeddingModal, NoAuthProxyCard, ProviderInfoCard } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS, OAUTH_PROVIDERS, isCustomEmbeddingProvider } from "@/shared/constants/providers";
@@ -17,6 +18,7 @@ import { SttExampleCard } from "./components/SttExampleCard";
 
 // MediaProviderDetailPage
 export default function MediaProviderDetailPage() {
+  const tf = useTf();
   const { kind, id } = useParams();
   const router = useRouter();
   const kindConfig = MEDIA_PROVIDER_KINDS.find((k) => k.id === kind);
@@ -193,7 +195,7 @@ export default function MediaProviderDetailPage() {
               : provider.searchConfig || { mode: "chat-completions", defaultModel: provider.searchViaChat?.defaultModel, pricingUrl: provider.searchViaChat?.pricingUrl, freeTier: provider.searchViaChat?.freeTier }
           }
           provider={provider}
-          title={`${kindConfig.label} Config`}
+          title={tf("{kind} Config", { kind: kindConfig.label })}
         />
       )}
 

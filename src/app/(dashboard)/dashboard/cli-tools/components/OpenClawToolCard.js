@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useTf } from "@/i18n/runtime";
 import { Card, Button, ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import Image from "next/image";
 import BaseUrlSelect from "./BaseUrlSelect";
@@ -23,6 +24,7 @@ export default function OpenClawToolCard({
   tailscaleEnabled,
   tailscaleUrl,
 }) {
+  const tf = useTf();
   const [openclawStatus, setOpenclawStatus] = useState(initialStatus || null);
   const [checkingOpenclaw, setCheckingOpenclaw] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -339,7 +341,7 @@ export default function OpenClawToolCard({
                         type="text"
                         value={agentModels[agent.id] || ""}
                         onChange={(e) => setAgentModels(prev => ({ ...prev, [agent.id]: e.target.value }))}
-                        placeholder={`default (${selectedModel || "provider/model-id"})`}
+                        placeholder={tf("default ({model})", { model: selectedModel || "provider/model-id" })}
                         className="w-full min-w-0 pl-2 pr-7 py-2 bg-bg-alt rounded-[8px] border border-border text-[12px] focus:outline-none focus:ring-2 focus:ring-brand-500/20 sm:py-1.5"
                       />
                       {agentModels[agent.id] && <button onClick={() => setAgentModels(prev => ({ ...prev, [agent.id]: "" }))} className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-danger rounded-[8px] transition-colors" title="Clear"><span className="material-symbols-outlined text-[14px]">close</span></button>}

@@ -11,6 +11,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
 import { resolveProviderId, AI_PROVIDERS } from "@/shared/constants/providers";
+import { translate, useTf } from "@/i18n/runtime";
 
 // Validate combo name: only a-z, A-Z, 0-9, -, _
 const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
@@ -107,6 +108,7 @@ const COMBO_STRATEGIES = [
 ];
 
 export default function CombosPage() {
+  const tf = useTf();
   const [combos, setCombos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -554,8 +556,8 @@ export default function CombosPage() {
               />
               <span>
                 {someSelected
-                  ? `${selectedIds.length} selected`
-                  : `Select all (${filteredCombos.length})`}
+                  ? tf("{count} selected", { count: selectedIds.length })
+                  : tf("Select all ({count})", { count: filteredCombos.length })}
               </span>
             </label>
 
@@ -719,6 +721,7 @@ function getRouterModelStatus(routerModel, activeProviders) {
 }
 
 function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], copied, onCopy, onEdit, onDelete, strategy = {}, onSetStrategy, selected = false, onToggleSelect }) {
+  const tf = useTf();
   const [showJudgeSelect, setShowJudgeSelect] = useState(false);
   const [showRouterSelect, setShowRouterSelect] = useState(false);
   const [showPolicyModal, setShowPolicyModal] = useState(false);
@@ -743,7 +746,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
               onChange={onToggleSelect}
               onClick={(e) => e.stopPropagation()}
               className="h-4 w-4 rounded-[8px] border-border text-primary focus:ring-primary"
-              aria-label={`Select ${combo.name}`}
+              aria-label={tf("Select {name}", { name: combo.name })}
             />
           </label>
           <div className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-border bg-surface-2">
@@ -802,7 +805,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                   title="Pick the model that fuses panel answers"
                 >
                   <span className="material-symbols-outlined text-[13px]">gavel</span>
-                  <span className="truncate">{judge || `Auto — ${combo.models[0] || "first model"}`}</span>
+                  <span className="truncate">{judge || tf("Auto — {model}", { model: combo.models[0] || "first model" })}</span>
                 </button>
                 {judge && (
                   <button
@@ -983,6 +986,7 @@ function CapacityAdapterSection({ capacityAdapter, onChange, activeProviders, ge
 }
 
 function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) {
+  const tf = useTf();
   const [showModelSelect, setShowModelSelect] = useState(false);
   const { enabled, roundRobin, models } = entry;
 
@@ -1021,7 +1025,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
           <Toggle
             checked={enabled}
             onChange={(v) => patch({ enabled: v })}
-            aria-label={`Enable ${cap.label} adapter`}
+            aria-label={tf("Enable {capacity} adapter", { capacity: translate(cap.label) })}
           />
           <div className="size-8 rounded-[8px] bg-brand-500/15 flex items-center justify-center shrink-0">
             <span className="material-symbols-outlined text-primary text-[18px]">{cap.icon}</span>
@@ -1041,7 +1045,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
               checked={roundRobin}
               onChange={(v) => patch({ roundRobin: v })}
               disabled={!enabled}
-              aria-label={`Round-robin ${cap.label} adapter`}
+              aria-label={tf("Round-robin {capacity} adapter", { capacity: translate(cap.label) })}
             />
             <span>Round</span>
           </label>
@@ -1051,7 +1055,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
             size="sm"
             onClick={() => setShowModelSelect(true)}
             disabled={!enabled}
-            title={`Add ${cap.label} model`}
+            title={tf("Add {capacity} model", { capacity: translate(cap.label) })}
           >
             Add Model
           </Button>
@@ -1152,7 +1156,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
           onSelect={handleAdd}
           onDeselect={handleDeselect}
           activeProviders={activeProviders}
-          title={`Add ${cap.label} Model`}
+          title={tf("Add {capacity} Model", { capacity: translate(cap.label) })}
           addedModelValues={models}
           capFilter={cap.key}
           closeOnSelect={false}

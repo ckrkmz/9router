@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { SegmentBar } from "@/shared/components/charts";
+import { useTf } from "@/i18n/runtime";
 import { formatResetTime, getRemainingPercentage } from "./utils";
 
 const PAGE_SIZE = 10;
@@ -92,6 +93,7 @@ export default function QuotaTable({
   showSortLabel = false,
   onHideQuota = null,
 }) {
+  const tf = useTf();
   const [page, setPage] = useState(1);
 
   const normalizedQuotas = useMemo(
@@ -187,8 +189,8 @@ export default function QuotaTable({
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`${className}  inline-flex items-center gap-0.5 hover:text-text-main hover:underline`}
-                title={`Open usage details: ${resetSecondaryText}`}
-                aria-label={`Open usage details for ${quota.name}`}
+                title={tf("Open usage details: {reset}", { reset: resetSecondaryText })}
+                aria-label={tf("Open usage details for {name}", { name: quota.name })}
               >
                 {resetDisplay}
                 <span className="material-symbols-outlined text-[12px]">open_in_new</span>
@@ -221,16 +223,16 @@ export default function QuotaTable({
                     className="text-text-muted truncate"
                     title={
                       isUnlimited
-                        ? `${quota.used.toLocaleString()} used · Unlimited`
+                        ? tf("{used} used · Unlimited", { used: quota.used.toLocaleString() })
                         : isCreditBalance
-                        ? `Credit balance: ${quota.total.toFixed(2)} ${quota.currency || ""}`
+                        ? tf("Credit balance: {balance} {currency}", { balance: quota.total.toFixed(2), currency: quota.currency || "" })
                         : `${quota.used.toLocaleString()} / ${quota.total > 0 ? quota.total.toLocaleString() : "∞"}`
                     }
                   >
                     {isUnlimited
-                      ? `${quota.used.toLocaleString()} used · Unlimited`
+                      ? tf("{used} used · Unlimited", { used: quota.used.toLocaleString() })
                       : isCreditBalance
-                      ? `Credit: ${quota.total.toFixed(2)} ${quota.currency || ""}`
+                      ? tf("Credit: {balance} {currency}", { balance: quota.total.toFixed(2), currency: quota.currency || "" })
                       : `${quota.used.toLocaleString()} / ${quota.total > 0 ? quota.total.toLocaleString() : "∞"}${
                           quota.unit ? ` ${quota.unit}` : ""
                         }`}
@@ -277,7 +279,7 @@ export default function QuotaTable({
                   onClick={() => onHideQuota(quota)}
                   className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
                   title="Hide this quota row"
-                  aria-label={`Hide quota ${quota.name}`}
+                  aria-label={tf("Hide quota {name}", { name: quota.name })}
                 >
                   <span className="material-symbols-outlined text-[15px]">
                     visibility_off

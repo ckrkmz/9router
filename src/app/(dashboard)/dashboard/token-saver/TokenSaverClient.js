@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "
 import { COMPRESSION_PROFILES } from "open-sse/config/compressionProfiles.js";
 import { Card, Button, Input, Modal, Toggle, ConfirmModal } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
+import { getCurrentLocale, onLocaleChange, translate, useTf } from "@/i18n/runtime";
 import {
   WENYAN_LOCALES,
   CAVEMAN_LEVELS,
@@ -34,6 +34,7 @@ const profileHelp = {
 };
 
 export default function TokenSaverClient() {
+  const tf = useTf();
   const [profile, setProfile] = useState("custom");
   const [profileBusy, setProfileBusy] = useState(true);
   const [profileError, setProfileError] = useState("");
@@ -640,7 +641,7 @@ export default function TokenSaverClient() {
                         onClick={() => handleRemoveExtra(extra)}
                         disabled={removingExtra === extra}
                         className="ml-1 text-danger underline hover:opacity-80 disabled:opacity-50"
-                        title={`Uninstall [${extra}]`}
+                        title={tf("Uninstall [{extra}]", { extra })}
                       >
                         {removingExtra === extra ? "Uninstalling…" : "Uninstall"}
                       </button>
@@ -677,7 +678,7 @@ export default function TokenSaverClient() {
                 >
                   {extrasActionLoading
                     ? "Installing…"
-                    : `Install [proxy,${pendingExtras.join(",")}]`}
+                    : tf("Install [proxy,{extras}]", { extras: pendingExtras.join(",") })}
                 </button>
               )}
             </div>

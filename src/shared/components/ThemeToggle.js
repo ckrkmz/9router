@@ -2,8 +2,10 @@
 
 import { useTheme } from "@/shared/hooks/useTheme";
 import { cn } from "@/shared/utils/cn";
+import { translate, useTf } from "@/i18n/runtime";
 
 export default function ThemeToggle({ className, variant = "default" }) {
+  const tf = useTf();
   const { isDark, toggleTheme } = useTheme();
 
   const variants = {
@@ -24,8 +26,8 @@ export default function ThemeToggle({ className, variant = "default" }) {
     <button
       onClick={toggleTheme}
       className={cn(variants[variant], className)}
-      aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
-      title={`Switch to ${isDark ? "light" : "dark"} mode`}
+      aria-label={tf("Switch to {mode} mode", { mode: translate(isDark ? "Light" : "Dark").toLowerCase() })}
+      title={tf("Switch to {mode} mode", { mode: translate(isDark ? "Light" : "Dark").toLowerCase() })}
     >
       <span
         className={cn(

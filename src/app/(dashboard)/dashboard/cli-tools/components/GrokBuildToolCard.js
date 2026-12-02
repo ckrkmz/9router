@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { translate, useTf } from "@/i18n/runtime";
 import { Card, Button, ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import Image from "next/image";
@@ -74,6 +75,7 @@ export default function GrokBuildToolCard({
   tailscaleEnabled,
   tailscaleUrl,
 }) {
+  const tf = useTf();
   const { getCaps } = useModelCaps();
   const getContextWindow = (model) => getCaps(model)?.contextWindow || null;
   const initialModel = initialStatus?.settings?.model?.model || "";
@@ -319,7 +321,7 @@ export default function GrokBuildToolCard({
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
                     <span className="text-[12px] font-medium text-text-main sm:text-right sm:text-[13px]">Current</span>
                     <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">arrow_forward</span>
-                    <span className="min-w-0 truncate rounded-[8px] bg-bg-alt px-2 py-2 text-[12px] text-text-muted sm:py-1.5">{configuredModel.base_url} · {configuredModel.model}{configuredModel.context_window ? ` · ${(configuredModel.context_window / 1000).toLocaleString()}K ctx` : ""}</span>
+                    <span className="min-w-0 truncate rounded-[8px] bg-bg-alt px-2 py-2 text-[12px] text-text-muted sm:py-1.5">{configuredModel.base_url} · {configuredModel.model}{configuredModel.context_window ? " " + tf("· {count}K ctx", { count: (configuredModel.context_window / 1000).toLocaleString() }) : ""}</span>
                   </div>
                 )}
 
@@ -348,7 +350,7 @@ export default function GrokBuildToolCard({
                     help={type.help}
                     value={subagentModels[type.id] || ""}
                     onChange={(value) => setSubagentModels((current) => ({ ...current, [type.id]: value }))}
-                    placeholder={`${selectedModel || "Main Model"} (inherit)`}
+                    placeholder={tf("{model} (inherit)", { model: selectedModel || translate("Main Model") })}
                     onSelect={() => setModelTarget(type.id)}
                     disabled={!hasActiveProviders}
                   />
@@ -375,7 +377,7 @@ export default function GrokBuildToolCard({
           selectedModel={modelTarget === "main" ? selectedModel : subagentModels[modelTarget] || ""}
           activeProviders={activeProviders}
           modelAliases={modelAliases}
-          title={modelTarget === "main" ? "Select Main Model for Grok Build" : `Select ${SUBAGENT_TYPES.find((type) => type.id === modelTarget)?.label || "Subagent"} Model`}
+          title={modelTarget === "main" ? "Select Main Model for Grok Build" : tf("Select {role} Model", { role: translate(SUBAGENT_TYPES.find((type) => type.id === modelTarget)?.label || "Subagent") })}
         />
       )}
 

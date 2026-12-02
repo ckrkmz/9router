@@ -4,12 +4,14 @@ import KeyAccountPicker from "./KeyAccountPicker";
 import { createKeyRequest } from "./createKeyRequest";
 import { OwnershipFields, ownershipValues } from "./KeyOwnership";
 import { useId, useRef, useState } from "react";
+import { useTf } from "@/i18n/runtime";
 import { Button, Input, Modal, ModelSelectModal } from "@/shared/components";
 import { normalizeAllowList, validateKeyAccessInput } from "@/shared/utils/keyAccess";
 import { expiryInstant } from "@/shared/utils/keyExpiryTime";
 import { REQUEST_WINDOWS } from "@/shared/utils/requestWindows";
 
 export default function CreateKeyModal({ connections, onClose, onCreated }) {
+  const tf = useTf();
   const id = useId();
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -127,7 +129,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
                       <button
                         type="button"
                         onClick={() => setAllow((list) => list.filter((item) => item !== value))}
-                        aria-label={`Remove ${value}`}
+                        aria-label={tf("Remove {item}", { item: value })}
                         className="rounded-[8px] border border-border px-2 py-1 text-sm"
                       >
                         <code>{value}</code> ×

@@ -5,6 +5,7 @@ import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { getStatusVariant as getConnectionStatusVariant } from "@/shared/utils/connectionStatus";
 import PropTypes from "prop-types";
+import { useTf } from "@/i18n/runtime";
 import { Card, Badge, Button, Modal, Select, Toggle, EditConnectionModal, ConfirmModal } from "@/shared/components";
 import { StrategyForm, WeightForm } from "./AccountRouting";
 import WebLoginButton from "./WebLoginButton";
@@ -199,6 +200,7 @@ ConnectionRow.propTypes = {
 
 // ── AddApiKeyModal ─────────────────────────────────────────────
 function AddApiKeyModal({ isOpen, provider, providerName, proxyPools, onSave, onClose }) {
+  const tf = useTf();
   const NONE = "__none__";
   const [formData, setFormData] = useState({ name: "", apiKey: "", priority: 1, proxyPoolId: NONE });
   const [validating, setValidating] = useState(false);
@@ -249,7 +251,7 @@ function AddApiKeyModal({ isOpen, provider, providerName, proxyPools, onSave, on
   if (!provider) return null;
 
   return (
-    <Modal isOpen={isOpen} title={`Add ${providerName || provider} API Key`} onClose={onClose}>
+    <Modal isOpen={isOpen} title={tf("Add {provider} API Key", { provider: providerName || provider })} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div>
           <label className="text-[12px] text-text-muted mb-1 block">Name</label>

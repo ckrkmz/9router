@@ -10,6 +10,7 @@ import Badge from "@/shared/components/Badge";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
 import { cn } from "@/shared/utils/cn";
+import { translate, useTf } from "@/i18n/runtime";
 import { compact, money, timeAgo, isOkStatus } from "./format";
 
 const PERIODS = [
@@ -115,12 +116,13 @@ LegendChip.propTypes = { tone: PropTypes.string, children: PropTypes.node };
  * ------------------------------------------------------------------------- */
 
 function KpiCard({ label, value, sub, series, labels, href, formatValue, pending }) {
+  const tf = useTf();
   return (
     <div className="flex min-w-0 flex-col rounded-[10px] border border-border bg-surface p-3 sm:p-4">
       <div className="flex items-start justify-between gap-2">
         <span className="truncate text-[12.5px] text-text-main sm:text-[13px]">{label}</span>
         {href && (
-          <Link href={href} className="text-text-subtle hover:text-text-main" title={`Open ${label}`}>
+          <Link href={href} className="text-text-subtle hover:text-text-main" title={tf("Open {label}", { label: translate(label) })}>
             <span className="material-symbols-outlined text-[16px]">north_east</span>
           </Link>
         )}
@@ -208,6 +210,7 @@ TokensUsage.propTypes = { chart: PropTypes.array.isRequired };
  * ------------------------------------------------------------------------- */
 
 function HealthCard({ recent, active, providers }) {
+  const tf = useTf();
   const total = recent.length;
   const ok = recent.filter((r) => isOkStatus(r.status)).length;
   const pct = total ? Math.round((ok / total) * 100) : 100;
@@ -233,7 +236,7 @@ function HealthCard({ recent, active, providers }) {
         <p className={cn("mt-1 text-[15px]", stateTone)}>{state}</p>
         <p className="mt-2 text-center text-[12px] leading-relaxed text-text-muted text-pretty">
           {total
-            ? `Success rate is ${pct}% across the last ${total} requests. ${failed} failed, ${active} in flight right now.`
+            ? tf("Success rate is {rate}% across the last {total} requests. {failed} failed, {active} in flight right now.", { rate: pct, total, failed, active })
             : "No traffic recorded yet. Point a client at your endpoint to start collecting health data."}
         </p>
       </div>

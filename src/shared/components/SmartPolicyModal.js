@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { translate, useTf } from "@/i18n/runtime";
 import Modal from "./Modal";
 import Button from "./Button";
 import Badge from "./Badge";
@@ -15,6 +16,7 @@ export default function SmartPolicyModal({
   currentThreshold = 80,
   onSave,
 }) {
+  const tf = useTf();
   const [selectedPolicy, setSelectedPolicy] = useState("smart");
   const [threshold, setThreshold] = useState(80);
 
@@ -85,7 +87,7 @@ export default function SmartPolicyModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Router Policy — ${comboName || "Combo"}`}
+      title={tf("Router Policy — {name}", { name: comboName || translate("Combo") })}
       size="lg"
     >
       <div className="flex flex-col gap-4">

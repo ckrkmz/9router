@@ -6,11 +6,12 @@
 // shared ModelSelectModal the combo editor uses (combos first, then models).
 import { useState } from "react";
 import KeySection from "./KeySection";
-import { translate } from "@/i18n/runtime";
+import { translate, useTf } from "@/i18n/runtime";
 import PropTypes from "prop-types";
 import { Toggle, ModelSelectModal } from "@/shared/components";
 
 export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict }) {
+  const tf = useTf();
   const access = apiKey.access || { restricted: false, allow: [] };
   const [pickerOpen, setPickerOpen] = useState(false);
   const [activeProviders, setActiveProviders] = useState([]);
@@ -71,8 +72,8 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
               <button
                 onClick={() => remove(entry)}
                 className="rounded text-text-muted hover:text-danger"
-                title={`Remove ${entry}`}
-                aria-label={`Remove ${entry}`}
+                title={tf("Remove {item}", { item: entry })}
+                aria-label={tf("Remove {item}", { item: entry })}
               >
                 <span className="material-symbols-outlined leading-none" style={{ fontSize: "12px" }}>
                   close
@@ -101,7 +102,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
           }
           activeProviders={activeProviders}
           modelAliases={modelAliases}
-          title={`Allowed for "${apiKey.name}"`}
+          title={tf('Allowed for "{key}"', { key: apiKey.name })}
           addedModelValues={access.allow}
           closeOnSelect={false}
         />

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
+import { useTf } from "@/i18n/runtime";
 import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
@@ -10,6 +11,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
  * Handles manual callback URL flow for social login
  */
 export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onClose }) {
+  const tf = useTf();
   const [step, setStep] = useState("loading"); // loading | input | success | error
   const [authUrl, setAuthUrl] = useState("");
   const [authData, setAuthData] = useState(null);
@@ -107,7 +109,7 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
   const providerName = provider === "google" ? "Google" : "GitHub";
 
   return (
-    <Modal isOpen={isOpen} title={`Connect Kiro via ${providerName}`} onClose={onClose} size="lg">
+    <Modal isOpen={isOpen} title={tf("Connect Kiro via {provider}", { provider: providerName })} onClose={onClose} size="lg">
       <div className="flex flex-col gap-4">
         {/* Loading */}
         {step === "loading" && (

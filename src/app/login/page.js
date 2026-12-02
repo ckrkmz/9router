@@ -3,8 +3,10 @@
 import { useState, useEffect } from "react";
 import { Card, Button, Input } from "@/shared/components";
 import { APP_CONFIG } from "@/shared/constants/config";
+import { useTf } from "@/i18n/runtime";
 
 export default function LoginPage() {
+  const tf = useTf();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [resetHint, setResetHint] = useState("");
@@ -256,7 +258,7 @@ export default function LoginPage() {
                   loading={loading}
                   disabled={retryAfter > 0}
                 >
-                  {retryAfter > 0 ? `Wait ${retryAfter}s` : "Sign in"}
+                  {retryAfter > 0 ? tf("Wait {seconds}s", { seconds: retryAfter }) : "Sign in"}
                 </Button>
 
                 <p className="mt-1 text-center text-[12px] text-text-subtle">

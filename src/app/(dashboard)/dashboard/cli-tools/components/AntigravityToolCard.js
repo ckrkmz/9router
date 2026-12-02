@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useTf } from "@/i18n/runtime";
 import { Card, Button, Badge, Modal, Input, ModelSelectModal } from "@/shared/components";
 import Image from "next/image";
 
@@ -15,6 +16,7 @@ export default function AntigravityToolCard({
   cloudEnabled,
   initialStatus,
 }) {
+  const tf = useTf();
   const [status, setStatus] = useState(initialStatus || null);
   const [loading, setLoading] = useState(false);
   const [startingStep, setStartingStep] = useState(null); // "cert" | "server" | "dns" | null
@@ -472,7 +474,7 @@ export default function AntigravityToolCard({
           selectedModel={currentEditingAlias ? modelMappings[currentEditingAlias] : null}
           activeProviders={activeProviders}
           modelAliases={modelAliases}
-          title={`Select model for ${currentEditingAlias}`}
+          title={tf("Select model for {alias}", { alias: currentEditingAlias })}
         />
       )}
     </Card>

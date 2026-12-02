@@ -17,7 +17,7 @@ import CommandPalette from "@/shared/components/CommandPalette";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS } from "@/shared/constants/config";
 import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
-import { translate } from "@/i18n/runtime";
+import { translate, useTf } from "@/i18n/runtime";
 
 const getPageInfo = (pathname) => {
   if (!pathname) return { title: "", description: "", breadcrumbs: [] };
@@ -191,6 +191,7 @@ const getPageInfo = (pathname) => {
 };
 
 export default function Header({ onMenuClick, showMenuButton = true }) {
+  const tf = useTf();
   const pathname = usePathname();
   const router = useRouter();
   const { role, displayName, loginMethod } = useDashboardRole();
@@ -247,7 +248,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             <button
               type="button"
               onClick={toggleSidebar}
-              data-tip={`Show sidebar  ${mod}B`}
+              data-tip={tf("Show sidebar  {mod}B", { mod })}
               data-tip-pos="bottom"
               aria-label="Show sidebar"
               className="hidden lg:flex size-8 items-center justify-center rounded-[8px] border border-border bg-surface text-text-muted hover:text-text-main hover:bg-surface-2"

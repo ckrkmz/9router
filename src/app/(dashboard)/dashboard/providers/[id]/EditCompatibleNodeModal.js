@@ -2,9 +2,11 @@
 
 import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
+import { useTf } from "@/i18n/runtime";
 import { Button, Badge, Input, Modal, Select } from "@/shared/components";
 
 export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose, isAnthropic }) {
+  const tf = useTf();
   const [formData, setFormData] = useState({
     name: "",
     prefix: "",
@@ -76,13 +78,13 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
   if (!node) return null;
 
   return (
-    <Modal isOpen={isOpen} title={`Edit ${isAnthropic ? "Anthropic" : "OpenAI"} Compatible`} onClose={onClose}>
+    <Modal isOpen={isOpen} title={tf("Edit {provider} Compatible", { provider: isAnthropic ? "Anthropic" : "OpenAI" })} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <Input
           label="Name"
           value={formData.name}
           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-          placeholder={`${isAnthropic ? "Anthropic" : "OpenAI"} Compatible (Prod)`}
+          placeholder={tf("{provider} Compatible (Prod)", { provider: isAnthropic ? "Anthropic" : "OpenAI" })}
           hint="Required. A friendly label for this node."
         />
         <Input
@@ -105,7 +107,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
           value={formData.baseUrl}
           onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
           placeholder={isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"}
-          hint={`Use the base URL (ending in /v1) for your ${isAnthropic ? "Anthropic" : "OpenAI"}-compatible API.`}
+          hint={tf("Use the base URL (ending in /v1) for your {provider}-compatible API.", { provider: isAnthropic ? "Anthropic" : "OpenAI" })}
         />
         <div className="flex gap-2">
           <Input

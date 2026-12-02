@@ -12,6 +12,7 @@ import { useTheme } from "@/shared/hooks/useTheme";
 import { cn } from "@/shared/utils/cn";
 import { APP_CONFIG } from "@/shared/constants/config";
 import { LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
+import { useTf } from "@/i18n/runtime";
 import { LOCALE_FLAGS } from "@/shared/constants/locales";
 
 function getLocaleFromCookie() {
@@ -26,6 +27,7 @@ function getLocaleFromCookie() {
 const subscribeToHost = () => () => {};
 const remoteHost = () => !["localhost", "127.0.0.1", "::1", "[::1]"].includes(window.location.hostname);
 export default function ProfilePage() {
+  const tf = useTf();
   const router = useRouter();
   const { theme, setTheme, isDark } = useTheme();
   const [locale, setLocale] = useState(() => getLocaleFromCookie());
@@ -967,9 +969,9 @@ export default function ProfilePage() {
               <h3 className="text-[15px] font-medium">Single Sign-On (SSO)</h3>
               <p className="text-[13px] text-text-muted">
                 {settings.authMode === "sso" || settings.authMode === "oidc" || settings.authMode === "saml"
-                  ? `${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} SSO active`
+                  ? tf("{protocol} SSO active", { protocol: settings.ssoType === "saml" ? "SAML 2.0" : "OIDC" })
                   : settings.authMode === "both"
-                    ? `Password + ${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} active`
+                    ? tf("Password + {protocol} active", { protocol: settings.ssoType === "saml" ? "SAML 2.0" : "OIDC" })
                     : "Optional SSO via Okta, Entra ID, Keycloak, or OIDC"}
               </p>
             </div>
@@ -1026,7 +1028,7 @@ export default function ProfilePage() {
                     },
                     {
                       value: "sso",
-                      title: `${ssoTypeTab === "saml" ? "SAML" : "OIDC"} only`,
+                      title: tf("{protocol} only", { protocol: ssoTypeTab === "saml" ? "SAML" : "OIDC" }),
                       desc: "Require SSO for dashboard access.",
                     },
                     {
@@ -1529,10 +1531,12 @@ export default function ProfilePage() {
 
             <p className="text-[13px] text-text-muted italic pt-2 border-t border-border-subtle">
               {settings.fallbackStrategy === "round-robin"
-                ? `Currently distributing requests across all available accounts with ${settings.stickyRoundRobinLimit || 3} calls per account.`
+                ? tf("Currently distributing requests across all available accounts with {count} calls per account.", { count: settings.stickyRoundRobinLimit || 3 })
                 : "Currently using accounts in priority order (Fill First)."}
               {settings.comboStrategy === "round-robin"
-                ? ` Combos rotate after ${settings.comboStickyRoundRobinLimit || 1} call${(settings.comboStickyRoundRobinLimit || 1) === 1 ? "" : "s"} per model.`
+                ? " " + ((settings.comboStickyRoundRobinLimit || 1) === 1
+                  ? tf("Combos rotate after {count} call per model.", { count: settings.comboStickyRoundRobinLimit || 1 })
+                  : tf("Combos rotate after {count} calls per model.", { count: settings.comboStickyRoundRobinLimit || 1 }))
                 : " Combos always start with their first model."}
             </p>
           </div>

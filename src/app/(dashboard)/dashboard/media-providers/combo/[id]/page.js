@@ -3,6 +3,7 @@
 import { useParams, notFound, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useTf } from "@/i18n/runtime";
 import { Card, Button, Input, Toggle, ModelSelectModal } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
@@ -45,6 +46,7 @@ function getListingHref(kind) {
 }
 
 export default function ComboDetailPage() {
+  const tf = useTf();
   const { id } = useParams();
   const router = useRouter();
   const [combo, setCombo] = useState(null);
@@ -401,7 +403,7 @@ export default function ComboDetailPage() {
           onDeselect={handleDeselectModel}
           activeProviders={connections}
           modelAliases={modelAliases}
-          title={`Add ${kindLabel} Model`}
+          title={tf("Add {kind} Model", { kind: kindLabel })}
           kindFilter={combo.kind}
           addedModelValues={providers}
           closeOnSelect={false}

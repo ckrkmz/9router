@@ -1,6 +1,7 @@
 "use client";
 
 import { Card, Badge } from "@/shared/components";
+import { useTf } from "@/i18n/runtime";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import {
   SKILLS,
@@ -73,6 +74,7 @@ function SkillRow({ skill }) {
 }
 
 export default function SkillsPage() {
+  const tf = useTf();
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <Card padding="md">
@@ -86,7 +88,7 @@ export default function SkillsPage() {
               <p className="text-[12px] text-text-subtle">Paste this prompt into any AI agent — no install needed.</p>
             </div>
           </div>
-          <CopyButton value={`Read this skill and use it: ${getSkillRawUrl("9router")}`} label="Copy prompt" />
+          <CopyButton value={tf("Read this skill and use it: {url}", { url: getSkillRawUrl("9router") })} label="Copy prompt" />
         </div>
         <div className="truncate whitespace-nowrap rounded-[8px] border border-border bg-bg-alt px-3 py-2.5 font-mono text-[12px] text-text-main">
           <span className="text-text-subtle">›</span> Read this skill and use it:{" "}

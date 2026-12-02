@@ -45,6 +45,7 @@ import AutoPingScheduleModal from "@/app/(dashboard)/dashboard/providers/[id]/Au
 import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
 import { USAGE_SUPPORTED_PROVIDERS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { useTf } from "@/i18n/runtime";
 
 // Maps the stored providerSpecificData.authMethod to a human label for Kiro.
 // Values come from the Kiro connect flows: builder-id/idc (device code),
@@ -154,6 +155,7 @@ function formatTimeRemaining(value) {
 }
 
 export default function ProviderLimits() {
+  const tf = useTf();
   const { copied, copy } = useCopyToClipboard();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -1215,9 +1217,13 @@ export default function ProviderLimits() {
                           text={
                             resetCreditCount > 0
                               ? claudeReset
-                                ? `Use your reset now (${resetCreditCount} left, use by ${formatCreditDate(claudeReset.expiresAt)}) · refills ${formatClaudeResetClears(claudeReset.clears)}`
-                                : `Use one ${resetLabel}. Available: ${resetCreditCount}`
-                              : `No ${resetLabel}s available`
+                                ? tf("Use your reset now ({count} left, use by {expiry}) · refills {limits}", {
+                                    count: resetCreditCount,
+                                    expiry: formatCreditDate(claudeReset.expiresAt),
+                                    limits: formatClaudeResetClears(claudeReset.clears),
+                                  })
+                                : tf("Use one {label}. Available: {count}", { label: resetLabel, count: resetCreditCount })
+                              : tf("No {label}s available", { label: resetLabel })
                           }
                         >
                           <button
@@ -1226,8 +1232,8 @@ export default function ProviderLimits() {
                             disabled={resetCreditCount <= 0 || isLoading || rowBusy}
                             aria-label={
                               resetCreditCount > 0
-                                ? `Use one ${resetLabel}. ${resetCreditCount} available.`
-                                : `No ${resetLabel}s available`
+                                ? tf("Use one {label}. {count} available.", { label: resetLabel, count: resetCreditCount })
+                                : tf("No {label}s available", { label: resetLabel })
                             }
                             className={`flex h-8 min-w-10 items-center justify-center gap-1 rounded-[8px] border px-2 text-[11px] font-medium tabular-nums transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500/60 disabled:cursor-not-allowed disabled:opacity-60 ${ resetCreditCount > 0 ? "border-brand-500/30 bg-brand-500/5 text-brand-500 hover:bg-brand-500/10" : "border-border bg-bg-alt text-text-muted border-border bg-surface-2" }`}
                           >
@@ -1546,8 +1552,16 @@ export default function ProviderLimits() {
         }}
         title={resetConfirmState?.connection?.provider === "claude" ? "Reset Claude limits?" : "Reset Codex limit?"}
         message={resetConfirmState?.connection?.provider === "claude"
-          ? `Refills your ${formatClaudeResetClears(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.clears)} now for ${getConnectionLabel(resetConfirmState.connection) || "this account"} · your weekly reset day stays ${formatCreditDate(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.weeklyResetsAt)}. This cannot be undone. Resets left: ${resetConfirmState.resetCreditCount ?? 0}.`
-          : `Use 1 Codex reset credit for ${getConnectionLabel(resetConfirmState?.connection || {}) || "this account"}. This cannot be undone. Remaining credits: ${resetConfirmState?.resetCreditCount ?? 0}.`}
+          ? tf("Refills your {limits} now for {account} · your weekly reset day stays {day}. This cannot be undone. Resets left: {count}.", {
+              limits: formatClaudeResetClears(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.clears),
+              account: getConnectionLabel(resetConfirmState.connection) || "this account",
+              day: formatCreditDate(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.weeklyResetsAt),
+              count: resetConfirmState.resetCreditCount ?? 0,
+            })
+          : tf("Use 1 Codex reset credit for {account}. This cannot be undone. Remaining credits: {count}.", {
+              account: getConnectionLabel(resetConfirmState?.connection || {}) || "this account",
+              count: resetConfirmState?.resetCreditCount ?? 0,
+            })}
         confirmText="Reset limit"
         cancelText="Cancel"
         variant="danger"
