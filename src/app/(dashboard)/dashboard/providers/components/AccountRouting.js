@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Button, Input, Select } from "@/shared/components";
+import { Button, Select } from "@/shared/components";
 import { ACCOUNT_STRATEGIES, MIN_WEIGHT, MAX_WEIGHT } from "@/shared/constants/accountRouting";
 
 const strategyOptions = [
@@ -52,9 +52,9 @@ export function StrategyForm({ providerId, initial, sticky, onSaved }) {
   }
 
   return (
-    <form className="flex flex-wrap items-end gap-2 text-[12px]" onSubmit={save}>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={id} className="text-[13px] font-medium">
+    <form className="flex flex-wrap items-center gap-2 text-[12px]" onSubmit={save}>
+      <div className="flex items-center gap-2">
+        <label htmlFor={id} className="whitespace-nowrap text-[12.5px] text-text-muted">
           Account selection
         </label>
         <Select
@@ -68,30 +68,37 @@ export function StrategyForm({ providerId, initial, sticky, onSaved }) {
         />
       </div>
       {strategy === "round-robin" && (
-        <Input
-          id={id + "-sticky"}
-          label="Requests per account"
-          inputClassName={compactInput + " w-16!"}
-          name="sticky"
-          type="number"
-          min={1}
-          step={1}
-          required
-          defaultValue={sticky || 1}
-          disabled={saving}
-        />
+        <div className="flex items-center gap-2">
+          <label htmlFor={id + "-sticky"} className="whitespace-nowrap text-[12.5px] text-text-muted">
+            Requests per account
+          </label>
+          <input
+            id={id + "-sticky"}
+            name="sticky"
+            type="number"
+            min={1}
+            step={1}
+            required
+            defaultValue={sticky || 1}
+            disabled={saving}
+            className="focus-ring h-7 w-14 rounded-[7px] border border-border bg-bg-alt px-1.5 text-center font-mono text-[12px] text-text-main focus:outline-none"
+          />
+        </div>
       )}
       <Button type="submit" size="sm" variant="outline" disabled={saving}>
         Save
       </Button>
-      {error && <span role="alert">Could not save routing settings.</span>}
+      {error && <span role="alert" className="text-[12px] text-rose-400">Could not save routing settings.</span>}
     </form>
   );
 }
 
 export function WeightForm({ connection, onSaved }) {
   const id = useId();
+  const initial = String(connection.weight ?? MIN_WEIGHT);
+  const [value, setValue] = useState(initial);
   const { submit, saving, error } = useSave();
+  const dirty = value !== initial;
 
   function save(event) {
     const weight = Number(new FormData(event.currentTarget).get("weight"));
@@ -106,25 +113,36 @@ export function WeightForm({ connection, onSaved }) {
     });
   }
 
+  // Compact, inline: "Weight [ 1 ]" and a save tick that only appears once edited.
   return (
-    <form className="flex flex-wrap items-end gap-2 px-2 pb-2 text-[12px]" onSubmit={save}>
-      <Input
+    <form className="flex items-center gap-1" onSubmit={save} title="Connection weight">
+      <label htmlFor={id} className="text-[11.5px] text-text-subtle">Weight</label>
+      <input
         id={id}
-        label="Connection weight"
         name="weight"
-        inputClassName={compactInput + " w-16!"}
         type="number"
         required
         min={MIN_WEIGHT}
         max={MAX_WEIGHT}
         step={1}
-        defaultValue={connection.weight ?? MIN_WEIGHT}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
         disabled={saving}
+        className={`focus-ring h-7 w-12 rounded-[7px] border bg-bg-alt px-1.5 text-center font-mono text-[12px] text-text-main focus:outline-none ${error ? "border-rose-500/60" : "border-border"}`}
       />
-      <Button type="submit" size="sm" variant="outline" disabled={saving}>
-        Save
-      </Button>
-      {error && <span role="alert">Could not save routing settings.</span>}
+      {dirty && (
+        <button
+          type="submit"
+          disabled={saving}
+          aria-label="Save weight"
+          data-tip="Save weight"
+          data-tip-pos="bottom"
+          className="flex size-7 items-center justify-center rounded-[7px] bg-brand-500 text-white hover:bg-brand-400 disabled:opacity-50"
+        >
+          <span className={`material-symbols-outlined text-[15px] ${saving ? "animate-spin" : ""}`}>{saving ? "progress_activity" : "check"}</span>
+        </button>
+      )}
+      {error && <span role="alert" className="sr-only">Could not save routing settings.</span>}
     </form>
   );
 }

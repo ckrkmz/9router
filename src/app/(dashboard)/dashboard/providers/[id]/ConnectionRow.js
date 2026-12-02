@@ -11,19 +11,13 @@ import CooldownTimer from "./CooldownTimer";
 const healthLabels = { healthy: "Healthy", degraded: "Degraded", rate_limited: "Rate limited",
   needs_reauth: "Reauthorization required", unavailable: "Unavailable", disabled: "Disabled", unknown: "Unknown" };
 
-export default function ConnectionRow({ health, connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null }) {
+export default function ConnectionRow({ health, connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null, selected = false, onToggleSelect = null, weightSlot = null }) {
   const role = useDashboardRole()?.role;
   const [showProxyDropdown, setShowProxyDropdown] = useState(false);
   const [updatingProxy, setUpdatingProxy] = useState(false);
   const proxyDropdownRef = useRef(null);
   const proxyBtnRef = useRef(null);
   const [proxyDropdownStyle, setProxyDropdownStyle] = useState(null);
-
-  const linkedKeysBadge = (
-    <Badge size="sm">
-      <span>Linked keys</span>: {connection.pinnedKeyCount}
-    </Badge>
-  );
 
   const proxyPoolMap = new Map((proxyPools || []).map((pool) => [pool.id, pool]));
   const boundProxyPoolId = connection.providerSpecificData?.proxyPoolId || null;
@@ -193,164 +187,207 @@ export default function ConnectionRow({ health, connection, proxyPools, isOAuth,
     return null;
   };
 
+  const isEnabled = connection.isActive !== false;
+  // One status chip: health when known (it is the richer signal), else the test status.
+  const healthTone = {
+    healthy: "bg-emerald-500/12 text-emerald-300 border-emerald-500/20",
+    degraded: "bg-amber-500/12 text-amber-300 border-amber-500/20",
+    rate_limited: "bg-amber-500/12 text-amber-300 border-amber-500/20",
+    needs_reauth: "bg-rose-500/12 text-rose-300 border-rose-500/25",
+    unavailable: "bg-rose-500/12 text-rose-300 border-rose-500/25",
+  };
+  const statusChip = !isEnabled
+    ? { label: "Disabled", tone: "bg-surface-2 text-text-muted border-border", dot: "bg-text-subtle" }
+    : health
+      ? { label: healthLabels[health.state] || healthLabels.unknown, tone: healthTone[health.state] || "bg-surface-2 text-text-muted border-border", dot: health.state === "healthy" ? "bg-emerald-400" : health.state === "degraded" || health.state === "rate_limited" ? "bg-amber-400" : health.state === "unknown" ? "bg-text-subtle" : "bg-rose-500" }
+      : { label: effectiveStatus || "Unknown", tone: getStatusVariant() === "success" ? healthTone.healthy : getStatusVariant() === "error" ? healthTone.unavailable : "bg-surface-2 text-text-muted border-border", dot: getStatusVariant() === "success" ? "bg-emerald-400" : getStatusVariant() === "error" ? "bg-rose-500" : "bg-text-subtle" };
+  const chip = "inline-flex h-5 items-center gap-1 rounded-[5px] border px-1.5 text-[11px] font-medium";
+  const iconBtn = "flex size-7 items-center justify-center rounded-[7px] border border-border bg-surface text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main";
+
   return (
-    <div className={`group flex min-w-0 flex-col gap-3 rounded-[8px] p-2 transition-colors hover:bg-surface-2/50  sm:flex-row sm:items-center sm:justify-between ${connection.isActive === false ? "opacity-60" : ""}`}>
-      <div className="flex min-w-0 flex-1 items-start gap-2 sm:items-center sm:gap-3">
-        {/* Priority arrows */}
-        <div className="flex shrink-0 flex-col">
-          <button
-            onClick={onMoveUp}
-            disabled={isFirst}
-            className={`p-0.5 rounded-[8px] ${isFirst ? "text-text-muted/30 cursor-not-allowed" : "hover:bg-bg-alt text-text-muted hover:text-primary"}`}
-          >
-            <span className="material-symbols-outlined text-[13px]">keyboard_arrow_up</span>
-          </button>
-          <button
-            onClick={onMoveDown}
-            disabled={isLast}
-            className={`p-0.5 rounded-[8px] ${isLast ? "text-text-muted/30 cursor-not-allowed" : "hover:bg-bg-alt text-text-muted hover:text-primary"}`}
-          >
-            <span className="material-symbols-outlined text-[13px]">keyboard_arrow_down</span>
-          </button>
+    <div className={`group flex min-w-0 flex-col gap-2 px-2 py-2.5 transition-colors hover:bg-surface-2/40 sm:flex-row sm:items-center sm:gap-3 ${isEnabled ? "" : "opacity-60"}`}>
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        {onToggleSelect && (
+          <input
+            type="checkbox"
+            checked={!!selected}
+            onChange={onToggleSelect}
+            aria-label={`Select ${displayName}`}
+            className="shrink-0"
+          />
+        )}
+        {/* Priority: number with the move controls stacked beside it */}
+        <div className="flex shrink-0 items-center rounded-[7px] border border-border bg-bg-alt">
+          <span className="w-7 text-center font-mono text-[11px] text-text-muted" title="Priority">{connection.priority}</span>
+          <div className="flex flex-col border-l border-border">
+            <button
+              type="button"
+              onClick={onMoveUp}
+              disabled={isFirst}
+              aria-label="Move up"
+              className="flex h-3.5 w-5 items-center justify-center text-text-subtle hover:text-text-main disabled:opacity-25"
+            >
+              <span className="material-symbols-outlined text-[14px]">keyboard_arrow_up</span>
+            </button>
+            <button
+              type="button"
+              onClick={onMoveDown}
+              disabled={isLast}
+              aria-label="Move down"
+              className="flex h-3.5 w-5 items-center justify-center border-t border-border text-text-subtle hover:text-text-main disabled:opacity-25"
+            >
+              <span className="material-symbols-outlined text-[14px]">keyboard_arrow_down</span>
+            </button>
+          </div>
         </div>
-        <span className="material-symbols-outlined shrink-0 text-base text-text-muted">
-          {authIcon}
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-border bg-surface-2 text-text-muted" title={authLabel}>
+          <span className="material-symbols-outlined text-[16px]">{authIcon}</span>
         </span>
-        <div className="flex-1 min-w-0">
-          <p className="text-[13px] font-medium truncate">{displayName}</p>
-          {secondaryDisplayName && (
-            <p className="text-[12px] text-text-muted truncate">{secondaryDisplayName}</p>
-          )}
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-            {health && (
-              <Tooltip text={<span><span>Last error category</span>: {health.lastErrorCategory ?? <span>Unknown</span>} · <span>Rate limit reset</span>: {health.rateLimitResetAt ?? <span>Unknown</span>}</span>}>
-                <Badge size="sm" variant={health.state === "healthy" ? "success" : "default"}>{healthLabels[health.state]}</Badge>
-              </Tooltip>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <p className="truncate text-[13px] font-medium text-text-main" title={displayName}>{displayName}</p>
+            {secondaryDisplayName && (
+              <p className="hidden truncate text-[12px] text-text-subtle md:block" title={secondaryDisplayName}>{secondaryDisplayName}</p>
             )}
-            {role === "admin" && Number.isInteger(connection.pinnedKeyCount) && (
+          </div>
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+            {health ? (
+              <Tooltip text={<span><span>Last error category</span>: {health.lastErrorCategory ?? <span>Unknown</span>} · <span>Rate limit reset</span>: {health.rateLimitResetAt ?? <span>Unknown</span>}</span>}>
+                <span className={`${chip} ${statusChip.tone}`}>
+                  <i className={`size-1.5 rounded-full ${statusChip.dot}`} />
+                  {statusChip.label}
+                </span>
+              </Tooltip>
+            ) : (
+              <span className={`${chip} ${statusChip.tone}`}>
+                <i className={`size-1.5 rounded-full ${statusChip.dot}`} />
+                {statusChip.label}
+              </span>
+            )}
+            <span className={`${chip} border-border bg-surface-2 text-text-muted`}>{authLabel}</span>
+            {role === "admin" && Number.isInteger(connection.pinnedKeyCount) && connection.pinnedKeyCount > 0 && (
               connection.pinnedKeys?.length ? (
                 <Tooltip text={(
                   <ul data-i18n-skip>
                     {connection.pinnedKeys.map(key => <li key={key.id}>{key.name}</li>)}
                   </ul>
                 )}>
-                  {linkedKeysBadge}
+                  <span className={`${chip} border-border bg-surface-2 text-text-muted`}>
+                    <span className="material-symbols-outlined text-[12px]">key</span>
+                    {connection.pinnedKeyCount}
+                  </span>
                 </Tooltip>
-              ) : linkedKeysBadge
+              ) : (
+                <span className={`${chip} border-border bg-surface-2 text-text-muted`} title="Linked keys">
+                  <span className="material-symbols-outlined text-[12px]">key</span>
+                  {connection.pinnedKeyCount}
+                </span>
+              )
             )}
-            <Badge variant={getStatusVariant()} size="sm" dot>
-              {connection.isActive === false ? "disabled" : (effectiveStatus || "Unknown")}
-            </Badge>
-            <Badge variant="default" size="sm">
-              {authLabel}
-            </Badge>
             {hasAnyProxy && (
-              <Badge variant={proxyBadgeVariant} size="sm">
+              <span
+                className={`${chip} ${proxyBadgeVariant === "success" ? healthTone.healthy : proxyBadgeVariant === "error" ? healthTone.unavailable : "border-border bg-surface-2 text-text-muted"}`}
+                title={[proxyDisplayText, maskedProxyUrl, noProxyText && `no_proxy: ${noProxyText}`].filter(Boolean).join(" · ")}
+              >
+                <span className="material-symbols-outlined text-[12px]">lan</span>
                 Proxy
-              </Badge>
-            )}
-            {isCooldown && connection.isActive !== false && <CooldownTimer until={modelLockUntil} />}
-            {connection.lastError && connection.isActive !== false && (
-              <span className="max-w-full truncate text-[12px] text-danger sm:max-w-[300px]" title={connection.lastError}>
-                {connection.lastError}
               </span>
             )}
-            <span className="text-[12px] text-text-muted">#{connection.priority}</span>
+            {isCooldown && isEnabled && <CooldownTimer until={modelLockUntil} />}
             {connection.globalPriority && (
-              <span className="text-[12px] text-text-muted">Auto: {connection.globalPriority}</span>
+              <span className="text-[11px] text-text-subtle">Auto: {connection.globalPriority}</span>
             )}
             {getOneByOneLabel() && (
               <Badge variant={getOneByOneVariant()} size="sm">
                 {getOneByOneLabel()}
               </Badge>
             )}
-          </div>
-          {hasAnyProxy && (
-            <div className="mt-1 flex items-center gap-2 flex-wrap">
-              <span className="max-w-full truncate text-[11px] text-text-muted sm:max-w-[420px]" title={proxyDisplayText}>
-                {proxyDisplayText}
+            {connection.lastError && isEnabled && (
+              <span className="min-w-0 max-w-full truncate text-[11.5px] text-rose-400 sm:max-w-[320px]" title={connection.lastError}>
+                {connection.lastError}
               </span>
-              {maskedProxyUrl && (
-                <code className="max-w-full truncate rounded-[8px] bg-surface-2 px-1 py-0.5 font-mono text-[10px] text-text-muted  sm:max-w-[260px]">
-                  {maskedProxyUrl}
-                </code>
-              )}
-              {noProxyText && (
-                <span className="max-w-full truncate text-[11px] text-text-muted sm:max-w-[320px]" title={noProxyText}>
-                  no_proxy: {noProxyText}
-                </span>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
-      <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
-        <div className="grid flex-1 grid-cols-3 gap-1 sm:flex sm:flex-none">
-          {/* Proxy button with inline dropdown */}
-          {(proxyPools || []).length > 0 && (
-            <div>
-              <button
-                ref={proxyBtnRef}
-                onClick={toggleProxyDropdown}
-                className={`flex w-full flex-col items-center rounded-[8px] px-2 py-1 transition-colors hover:bg-surface-2 ${hasAnyProxy ? "text-primary" : "text-text-muted hover:text-primary"}`}
-                disabled={updatingProxy}
+
+      <div className="flex shrink-0 items-center justify-end gap-1.5 pl-9 sm:pl-0">
+        {weightSlot}
+        {(proxyPools || []).length > 0 && (
+          <div>
+            <button
+              ref={proxyBtnRef}
+              type="button"
+              onClick={toggleProxyDropdown}
+              data-tip="Proxy"
+              data-tip-pos="bottom"
+              aria-label="Proxy"
+              className={`${iconBtn} ${hasAnyProxy ? "text-brand-300" : ""}`}
+              disabled={updatingProxy}
+            >
+              <span className={`material-symbols-outlined text-[15px] ${updatingProxy ? "animate-spin" : ""}`}>
+                {updatingProxy ? "progress_activity" : "lan"}
+              </span>
+            </button>
+            {showProxyDropdown && createPortal(
+              <div
+                ref={proxyDropdownRef}
+                style={proxyDropdownStyle}
+                className="pop-in z-[95] max-w-[78vw] min-w-[180px] overflow-y-auto rounded-[10px] border border-border bg-surface p-1 shadow-[var(--shadow-elev)]"
               >
-                <span className="material-symbols-outlined text-[18px]">
-                  {updatingProxy ? "progress_activity" : "lan"}
-                </span>
-                <span className="text-[10px] leading-tight">Proxy</span>
-              </button>
-              {showProxyDropdown && createPortal(
-                <div
-                  ref={proxyDropdownRef}
-                  style={proxyDropdownStyle}
-                  className="z-50 max-w-[78vw] min-w-[160px] overflow-y-auto rounded-[8px] border border-border bg-bg py-1 shadow-none"
+                <button
+                  type="button"
+                  onClick={() => handleSelectProxy("__none__")}
+                  className={`flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-surface-2 ${!boundProxyPoolId ? "text-brand-300" : "text-text-main"}`}
                 >
+                  None
+                </button>
+                {(proxyPools || []).map((pool) => (
                   <button
-                    onClick={() => handleSelectProxy("__none__")}
-                    className={`w-full text-left px-3 py-1.5 text-[13px] hover:bg-surface-2 ${!boundProxyPoolId ? "text-primary font-medium" : "text-text-main"}`}
+                    type="button"
+                    key={pool.id}
+                    onClick={() => handleSelectProxy(pool.id)}
+                    className={`flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] hover:bg-surface-2 ${boundProxyPoolId === pool.id ? "text-brand-300" : "text-text-main"}`}
                   >
-                    None
+                    {pool.name}
                   </button>
-                  {(proxyPools || []).map((pool) => (
-                    <button
-                      key={pool.id}
-                      onClick={() => handleSelectProxy(pool.id)}
-                      className={`w-full text-left px-3 py-1.5 text-[13px] hover:bg-surface-2 ${boundProxyPoolId === pool.id ? "text-primary font-medium" : "text-text-main"}`}
-                    >
-                      {pool.name}
-                    </button>
-                  ))}
-                </div>,
-                document.body
-              )}
-            </div>
-          )}
-          {autoPing && (
-            <Tooltip text={autoPingTooltip}>
-              <button
-                onClick={autoPing.onConfigure}
-                className={`flex w-full flex-col items-center rounded-[8px] px-2 py-1 transition-colors hover:bg-surface-2 ${autoPing.isActive ? "text-primary" : "text-text-muted hover:text-primary"}`}
-              >
-                <span className="material-symbols-outlined text-[18px]">bolt</span>
-                <span className="text-[10px] leading-tight">Auto-ping</span>
-              </button>
-            </Tooltip>
-          )}
-          <button onClick={onEdit} className="flex flex-col items-center rounded-[8px] px-2 py-1 text-text-muted hover:bg-surface-2 hover:text-primary hover:bg-surface-3">
-            <span className="material-symbols-outlined text-[18px]">edit</span>
-            <span className="text-[10px] leading-tight">Edit</span>
-          </button>
-          <button onClick={onDelete} className="flex flex-col items-center rounded-[8px] px-2 py-1 text-danger hover:bg-danger/10">
-            <span className="material-symbols-outlined text-[18px]">delete</span>
-            <span className="text-[10px] leading-tight">Delete</span>
-          </button>
-        </div>
+                ))}
+              </div>,
+              document.body
+            )}
+          </div>
+        )}
+        {autoPing && (
+          <Tooltip text={autoPingTooltip}>
+            <button
+              type="button"
+              onClick={autoPing.onConfigure}
+              aria-label="Auto-ping"
+              className={`${iconBtn} ${autoPing.isActive ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : ""}`}
+            >
+              <span className="material-symbols-outlined text-[15px]">bolt</span>
+            </button>
+          </Tooltip>
+        )}
+        <button type="button" onClick={onEdit} data-tip="Edit" data-tip-pos="bottom" aria-label="Edit" className={iconBtn}>
+          <span className="material-symbols-outlined text-[15px]">edit</span>
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          data-tip="Delete"
+          data-tip-pos="bottom"
+          aria-label="Delete"
+          className={`${iconBtn} hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-400`}
+        >
+          <span className="material-symbols-outlined text-[15px]">delete</span>
+        </button>
+        <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
         <Toggle
           size="sm"
           checked={connection.isActive ?? true}
           onChange={onToggleActive}
-          title={(connection.isActive ?? true) ? "Disable connection" : "Enable connection"}
+          aria-label={(connection.isActive ?? true) ? "Disable connection" : "Enable connection"}
         />
       </div>
     </div>
@@ -396,6 +433,9 @@ ConnectionRow.propTypes = {
     state: PropTypes.string,
     error: PropTypes.string,
   }),
+  selected: PropTypes.bool,
+  onToggleSelect: PropTypes.func,
+  weightSlot: PropTypes.node,
   autoPing: PropTypes.shape({
     isActive: PropTypes.bool,
     provider: PropTypes.string,

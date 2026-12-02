@@ -1028,20 +1028,17 @@ export default function ProviderDetailPage() {
   const isSelected = (connectionId) => selectedConnectionIds.includes(connectionId);
 
   const connectionsList = (
-    <div className="flex min-w-0 flex-col divide-y divide-border-subtle  max-h-[500px] overflow-y-auto pr-1">
+    <div className="divider-dashed flex min-w-0 max-h-[560px] flex-col overflow-y-auto rounded-[8px] border border-border">
       {connections
         .map((conn, index) => (
-          <div key={conn.id} className="flex min-w-0 items-stretch">
-            <div className="flex shrink-0 items-center pl-1 sm:pl-2">
-              <input
-                type="checkbox"
-                checked={isSelected(conn.id)}
-                onChange={() => toggleSelectConnection(conn.id)}
-                className="h-4 w-4 rounded-[8px] border-border text-primary focus:ring-primary"
-              />
-            </div>
-            <div className="flex-1 min-w-0">
+          <div key={conn.id} className="min-w-0">
               <ConnectionRow
+                selected={isSelected(conn.id)}
+                onToggleSelect={() => toggleSelectConnection(conn.id)}
+                weightSlot={isAdmin ? (
+                  <WeightForm key={JSON.stringify([conn.id,conn.weight])} connection={conn}
+                    onSaved={weight => setConnections(prev => prev.map(c => c.id === conn.id ? {...c, weight} : c))} />
+                ) : null}
                 health={connectionHealth[conn.id]}
                 connection={conn}
                 proxyPools={proxyPools}
@@ -1084,9 +1081,6 @@ export default function ProviderDetailPage() {
                 onDelete={() => handleDelete(conn.id)}
                 oneByOneStatus={oneByOneResults[conn.id] || null}
               />
-              {isAdmin && <WeightForm key={JSON.stringify([conn.id,conn.weight])} connection={conn}
-                onSaved={weight => setConnections(prev => prev.map(c => c.id === conn.id ? {...c, weight} : c))} />}
-            </div>
           </div>
         ))}
     </div>
@@ -1439,9 +1433,8 @@ export default function ProviderDetailPage() {
       </div>
 
       {providerInfo.deprecated && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-[8px] bg-brand-500/10 border border-yellow-500/30">
-          <span className="material-symbols-outlined text-[16px] text-brand-300 mt-0.5 shrink-0">warning</span>
-          <p className="text-[12px] text-danger  leading-relaxed">{providerInfo.deprecationNotice}</p>
+        <div role="note" className="banner-amber rounded-[8px] px-3 py-2">
+          <p className="text-[12.5px] leading-relaxed text-text-main/85">{providerInfo.deprecationNotice}</p>
         </div>
       )}
 
@@ -1528,9 +1521,16 @@ export default function ProviderDetailPage() {
         <NoAuthProxyCard providerId={providerId} />
       ) : (
         <Card>
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-[15px] font-medium">Connections</h2>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[15px] font-medium tracking-tight text-text-main">Connections</h2>
+              {connections.length > 0 && (
+                <span className="rounded-[5px] border border-border px-1.5 py-px font-mono text-[11px] text-text-muted">
+                  {connections.filter((c) => c.isActive !== false).length}/{connections.length} active
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
               {connections.length > 0 && proxyPools.length > 0 && (
                 <Button
                   size="sm"
@@ -1560,7 +1560,7 @@ export default function ProviderDetailPage() {
                     onClick={handleRunOneByOneTest}
                     disabled={oneByOneRunning}
                   >
-                    {oneByOneRunning ? "Testing Connection One-by-One..." : "Test Connection One-by-One"}
+                    {oneByOneRunning ? "Testing…" : "Test all"}
                   </Button>
                   {oneByOneRunning && (
                     <Button
@@ -1575,11 +1575,19 @@ export default function ProviderDetailPage() {
                   )}
                 </>
               )}
-              {isAdmin && <StrategyForm key={JSON.stringify([providerId,providerStrategy,providerStickyLimit])}
-                providerId={providerId} initial={providerStrategy} sticky={providerStickyLimit}
-                onSaved={(value, limit) => { setProviderStrategy(value); setProviderStickyLimit(String(limit || 1)); }} />}
             </div>
           </div>
+          {isAdmin && (
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[8px] border border-border bg-bg-alt px-3 py-2">
+              <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-text-main">
+                <span className="material-symbols-outlined text-[16px] text-text-subtle">alt_route</span>
+                Routing
+              </span>
+              <StrategyForm key={JSON.stringify([providerId,providerStrategy,providerStickyLimit])}
+                providerId={providerId} initial={providerStrategy} sticky={providerStickyLimit}
+                onSaved={(value, limit) => { setProviderStrategy(value); setProviderStickyLimit(String(limit || 1)); }} />
+            </div>
+          )}
 
           {connections.length === 0 ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1643,7 +1651,7 @@ export default function ProviderDetailPage() {
           ) : (
             <>
               {oneByOneSummary && (
-                <div className="mb-4 rounded-[8px] border border-border bg-surface-2/50 px-3 py-2 text-[12px] text-text-muted border-border bg-surface-2/40">
+                <div className="mb-3 rounded-[8px] border border-border bg-bg-alt px-3 py-2 text-[12px] text-text-muted">
                   <div className="flex flex-wrap items-center gap-3">
                     <span>Total: {oneByOneSummary.total}</span>
                     <span>Completed: {oneByOneSummary.completed}</span>
@@ -1659,16 +1667,18 @@ export default function ProviderDetailPage() {
                 </div>
               )}
               {connections.length > 0 && (
-                <div className="mb-3 flex items-center gap-2 border-b border-border-subtle pb-2 ">
-                  <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-text-muted hover:text-primary">
+                <div className="mb-2 flex items-center gap-2 px-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-[12px] text-text-muted hover:text-text-main">
                     <input
                       type="checkbox"
                       checked={allSelected}
                       onChange={toggleSelectAllConnections}
-                      className="h-3.5 w-3.5 rounded-[8px] border-border text-primary focus:ring-primary"
                     />
                     Select All
                   </label>
+                  {selectedConnectionIds.length > 0 && (
+                    <span className="text-[12px] text-text-subtle">· {selectedConnectionIds.length} selected</span>
+                  )}
                 </div>
               )}
               {connectionsList}
