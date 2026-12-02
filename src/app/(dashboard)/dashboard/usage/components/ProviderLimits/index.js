@@ -43,7 +43,8 @@ import Card from "@/shared/components/Card";
 import { ConfirmModal, EditConnectionModal } from "@/shared/components";
 import AutoPingScheduleModal from "@/app/(dashboard)/dashboard/providers/[id]/AutoPingScheduleModal";
 import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
-import { USAGE_SUPPORTED_PROVIDERS, AI_PROVIDERS } from "@/shared/constants/providers";
+import { USAGE_SUPPORTED_PROVIDERS } from "@/shared/constants/providers";
+import { useProviderNodeNames } from "@/shared/hooks/useProviderNodeNames";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { useTf } from "@/i18n/runtime";
 
@@ -126,10 +127,6 @@ function claudeGrantStatus(grant) {
   return grant.useRequiresLimit ? "at limit only" : "unavailable";
 }
 
-function providerLabel(providerId) {
-  return AI_PROVIDERS[providerId]?.name || providerId;
-}
-
 function formatCreditDate(value) {
   if (!value) return "N/A";
   const date = new Date(value);
@@ -155,6 +152,7 @@ function formatTimeRemaining(value) {
 }
 
 export default function ProviderLimits() {
+  const providerLabel = useProviderNodeNames();
   const tf = useTf();
   const { copied, copy } = useCopyToClipboard();
   const searchParams = useSearchParams();

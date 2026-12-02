@@ -1,5 +1,6 @@
 "use client";
 
+import { useProviderNodeNames } from "@/shared/hooks/useProviderNodeNames";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import PropTypes from "prop-types";
@@ -210,6 +211,7 @@ TokensUsage.propTypes = { chart: PropTypes.array.isRequired };
  * ------------------------------------------------------------------------- */
 
 function HealthCard({ recent, active, providers }) {
+  const label = useProviderNodeNames();
   const tf = useTf();
   const total = recent.length;
   const ok = recent.filter((r) => isOkStatus(r.status)).length;
@@ -246,7 +248,7 @@ function HealthCard({ recent, active, providers }) {
           <div className="flex flex-wrap gap-1.5">
             {drivers.map((d) => (
               <span key={d} className="rounded-[5px] bg-brand-500/15 px-1.5 py-0.5 text-[11.5px] text-brand-300">
-                {d}
+                {label(d)}
               </span>
             ))}
           </div>
