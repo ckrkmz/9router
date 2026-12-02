@@ -185,7 +185,7 @@ function Rail({ onClose, allowedHrefs }) {
         aria-label={APP_CONFIG.name}
         className="flex size-8 items-center justify-center rounded-[8px] bg-white text-black shadow-sm"
       >
-        <span className="material-symbols-outlined text-[20px]">asterisk</span>
+        <span className="text-[10px] font-bold tracking-tight">9RE</span>
       </Link>
       <div className="mt-4 flex flex-col items-center gap-2.5">
         {items.map((item) => {
@@ -301,9 +301,9 @@ function SidebarFrame({ onClose, allowedHrefs, updateNotice, children, footer })
             className="flex min-w-0 flex-1 items-center gap-2.5"
           >
             <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-brand-500 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
-              <span className="material-symbols-outlined text-[17px]">hub</span>
+              <span className="text-[10px] font-bold tracking-tight">9RE</span>
             </span>
-            <span className="truncate text-[16px] font-medium tracking-tight text-text-main" title={allowedHrefs ? undefined : `v${APP_CONFIG.version}`}>
+            <span className="truncate text-[15px] font-medium tracking-tight text-text-main" title={allowedHrefs ? undefined : `v${APP_CONFIG.version}`}>
               {APP_CONFIG.name}
             </span>
           </Link>
