@@ -1,4 +1,5 @@
 import { isCommunityScriptsInstall } from "@/lib/managedInstall";
+import { compareVersions as compareSemver, fetchLatestReleaseVersion, isEnterpriseBuild, isUpdaterInstalled } from "@/lib/enterpriseUpdate";
 import https from "https";
 import pkg from "../../../../package.json" with { type: "json" };
 
@@ -41,11 +42,11 @@ function compareVersions(a, b) {
   return 0;
 }
 
-async function getLatestVersionCached() {
+async function getLatestVersionCached(enterprise) {
   if (versionCache.value && Date.now() - versionCache.fetchedAt < VERSION_CACHE_TTL_MS) {
     return versionCache.value;
   }
-  const latest = await fetchLatestVersion();
+  const latest = enterprise ? await fetchLatestReleaseVersion() : await fetchLatestVersion();
   if (latest) {
     versionCache.value = latest;
     versionCache.fetchedAt = Date.now();
@@ -54,8 +55,22 @@ async function getLatestVersionCached() {
 }
 
 export async function GET() {
-  const latestVersion = await getLatestVersionCached();
   const currentVersion = pkg.version;
+  // Enterprise builds come from this fork's GitHub releases; the upstream npm
+  // package cannot open their database, so never offer it to them.
+  if (isEnterpriseBuild(currentVersion)) {
+    const latestVersion = await getLatestVersionCached(true);
+    const hasUpdate = latestVersion ? compareSemver(latestVersion, currentVersion) > 0 : false;
+    return Response.json({
+      currentVersion,
+      latestVersion,
+      hasUpdate,
+      managedUpdate: false,
+      updateMode: isUpdaterInstalled() ? "release" : "release-manual",
+    });
+  }
+
+  const latestVersion = await getLatestVersionCached(false);
   const hasUpdate = latestVersion ? compareVersions(latestVersion, currentVersion) > 0 : false;
 
   return Response.json({ currentVersion, latestVersion, hasUpdate, managedUpdate: isCommunityScriptsInstall() });

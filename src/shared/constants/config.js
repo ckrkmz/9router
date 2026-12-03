@@ -19,6 +19,8 @@ export const UPDATER_CONFIG = {
   installCmd: "npm i -g 9router",
   installCmdLatest: "npm i -g 9router@latest --prefer-online",
   shutdownCountdownSec: 3,
+  releaseUpdatePollMs: 3000,
+  releaseUpdateTimeoutMs: 10 * 60 * 1000,
   exitDelayMs: 500,
   statusPort: 20129,
   statusPollIntervalMs: 1000,

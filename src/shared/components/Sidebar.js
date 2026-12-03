@@ -355,6 +355,51 @@ function SidebarFrame({ onClose, allowedHrefs, updateNotice, children, footer })
   );
 }
 
+// Enterprise: queue the host updater, then follow it until the new version answers.
+async function runReleaseUpdate(target, setState) {
+  setState({ phase: "queued", target, message: "Update queued…" });
+  try {
+    const res = await fetch("/api/version/update", { method: "POST" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setState({ phase: "failed", target, message: body.message || "Could not start the update." });
+      return;
+    }
+  } catch {
+    setState({ phase: "failed", target, message: "Could not reach the server." });
+    return;
+  }
+  const startedAt = Date.now();
+  const poll = () => {
+    if (Date.now() - startedAt > UPDATER_CONFIG.releaseUpdateTimeoutMs) {
+      setState({ phase: "failed", target, message: "Timed out. Check the host with: journalctl -u 9router-update" });
+      return;
+    }
+    const next = () => setTimeout(poll, UPDATER_CONFIG.releaseUpdatePollMs);
+    fetch("/api/version/update/status", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then(({ currentVersion, status }) => {
+        if (currentVersion === target) {
+          setState({ phase: "done", target, message: `Updated to v${target}. Reloading…` });
+          setTimeout(() => globalThis.location.reload(), 1500);
+          return;
+        }
+        const recent = status?.at && Date.parse(status.at) >= startedAt - 5000;
+        if (recent && (status.state === "failed" || status.state === "rolled_back" || status.state === "up_to_date")) {
+          setState({ phase: "failed", target, message: status.message });
+          return;
+        }
+        setState({ phase: "running", target, message: (recent && status.message) || "Waiting for the updater…" });
+        next();
+      })
+      .catch(() => {
+        setState({ phase: "running", target, message: "Service is restarting…" });
+        next();
+      });
+  };
+  poll();
+}
+
 function AdminSidebar({ onClose }) {
   const tf = useTf();
   const pathname = usePathname();
@@ -366,6 +411,7 @@ function AdminSidebar({ onClose }) {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [shutdownCountdown, setShutdownCountdown] = useState(0);
+  const [releaseUpdate, setReleaseUpdate] = useState(null);
   const [enableTranslator, setEnableTranslator] = useState(false);
   const attention = useProviderAttention(pathname);
   const { copied, copy } = useCopyToClipboard(2000);
@@ -394,9 +440,17 @@ function AdminSidebar({ onClose }) {
     return () => clearTimeout(timer);
   }, []);
 
+  const isReleaseMode = updateInfo?.updateMode === "release";
+
+  const startReleaseUpdate = () => runReleaseUpdate(updateInfo?.latestVersion, setReleaseUpdate);
+
   // Open manual update panel (no countdown yet — user must click Copy to trigger shutdown)
   const handleUpdate = () => {
     setShowUpdateModal(false);
+    if (isReleaseMode) {
+      startReleaseUpdate();
+      return;
+    }
     setIsUpdating(true);
   };
 
@@ -447,6 +501,24 @@ function AdminSidebar({ onClose }) {
               Managed installation. Run <code className="font-mono">update</code> inside the container during a
               maintenance window.
             </p>
+          ) : updateInfo?.hasUpdate && updateInfo.updateMode?.startsWith("release") ? (
+            <div className="banner-amber flex flex-col gap-1.5 rounded-[8px] px-2.5 py-2">
+              <span className="text-[11px] font-medium text-brand-300">
+                New version available · v{updateInfo.latestVersion}
+              </span>
+              {isReleaseMode ? (
+                <button
+                  onClick={() => setShowUpdateModal(true)}
+                  className="h-6 self-start rounded-[6px] bg-brand-500 px-2 text-[11px] font-medium text-white hover:bg-brand-400"
+                >
+                  Update now
+                </button>
+              ) : (
+                <span className="text-[10px] text-pretty text-brand-300/80">
+                  Run <code className="font-mono">update</code> on the host.
+                </span>
+              )}
+            </div>
           ) : updateInfo?.hasUpdate ? (
             <div className="banner-amber flex flex-col gap-1.5 rounded-[8px] px-2.5 py-2">
               <span className="text-[11px] font-medium text-brand-300">
@@ -590,11 +662,21 @@ function AdminSidebar({ onClose }) {
         onClose={() => setShowUpdateModal(false)}
         onConfirm={handleUpdate}
         title="Update 9Router"
-        message={tf("Show install command for v{version}? You can copy it and shutdown to install manually.", { version: updateInfo?.latestVersion || "" })}
-        confirmText="Show Command"
+        message={
+          isReleaseMode
+            ? tf("Install v{version} from the GitHub release? The service restarts and the dashboard is unavailable for about a minute.", { version: updateInfo?.latestVersion || "" })
+            : tf("Show install command for v{version}? You can copy it and shutdown to install manually.", { version: updateInfo?.latestVersion || "" })
+        }
+        confirmText={isReleaseMode ? "Update" : "Show Command"}
         cancelText="Cancel"
         variant="primary"
       />
+
+      {releaseUpdate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
+          <ReleaseUpdatePanel {...releaseUpdate} onClose={() => setReleaseUpdate(null)} />
+        </div>
+      )}
 
       {/* Disconnected / Updating Overlay */}
       {(isDisconnected || isUpdating) && (
@@ -630,6 +712,45 @@ function AdminSidebar({ onClose }) {
 Sidebar.propTypes = {
   allowedHrefs: PropTypes.arrayOf(PropTypes.string),
   onClose: PropTypes.func,
+};
+
+function ReleaseUpdatePanel({ phase, target, message, onClose }) {
+  const failed = phase === "failed";
+  const done = phase === "done";
+  return (
+    <div className="w-full max-w-md rounded-[12px] border border-border bg-surface p-6 text-text-main shadow-[var(--shadow-elev)]">
+      <div className="mb-4 flex items-center gap-3">
+        <div
+          className={cn(
+            "flex size-11 items-center justify-center rounded-full",
+            failed ? "bg-red-500/20 text-red-400" : "bg-brand-500/20 text-brand-300"
+          )}
+        >
+          <span className={cn("material-symbols-outlined text-[24px]", !failed && !done && "animate-spin")}>
+            {failed ? "error" : done ? "check_circle" : "progress_activity"}
+          </span>
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold">Update 9Router{target ? ` to v${target}` : ""}</h2>
+          <p className="text-xs text-pretty text-text-muted" role="status">{message}</p>
+        </div>
+      </div>
+      {failed ? (
+        <Button variant="secondary" fullWidth onClick={onClose}>
+          Close
+        </Button>
+      ) : (
+        <p className="text-[11px] text-text-subtle">Keep this tab open; it reloads when the new version is running.</p>
+      )}
+    </div>
+  );
+}
+
+ReleaseUpdatePanel.propTypes = {
+  phase: PropTypes.string.isRequired,
+  target: PropTypes.string,
+  message: PropTypes.string,
+  onClose: PropTypes.func.isRequired,
 };
 
 function ManualUpdatePanel({

@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for 9router dashboard update requests
+
+[Path]
+# Keep in sync with DATA_DIR of 9router.service (written by POST /api/version/update).
+PathExists=/opt/9router_data/update-request
+Unit=9router-update.service
+
+[Install]
+WantedBy=multi-user.target

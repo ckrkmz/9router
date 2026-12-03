@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# 9router enterprise updater: installs a GitHub release of this fork.
+#
+#   update              show current/latest and install after confirmation
+#   update --check      only show current/latest
+#   update --yes [VER]  install VER (default: latest) without asking
+#   update --from-request
+#                       run by 9router-update.service when the dashboard asks for an
+#                       update. Always installs the latest release and never a version
+#                       taken from the request, so the app user cannot force a downgrade.
+#
+# Runs as root. Each release ships 9router-<ver>.tgz and its .sha256; the tarball is
+# installed only when the checksum matches. When the service does not come back
+# healthy, the previously installed tarball is reinstalled.
+set -uo pipefail
+export LC_ALL=C
+
+[[ -r /etc/default/9router-update ]] && . /etc/default/9router-update
+
+REPO="${NINEROUTER_UPDATE_REPO:-ckrkmz/9router}"
+DATA="${DATA_DIR:-/opt/9router_data}"
+UNIT="${NINEROUTER_UNIT:-9router.service}"
+PORT="${NINEROUTER_PORT:-20128}"
+CACHE="${NINEROUTER_UPDATE_CACHE:-/var/cache/9router-update}"
+LIB="${NINEROUTER_UPDATE_LIB:-/usr/local/lib/9router-update}"
+BACKUP="${UPDATE_BACKUP:-1}"
+HEALTH_TIMEOUT="${UPDATE_HEALTH_TIMEOUT:-120}"
+KEEP_TARBALLS=3
+KEEP_BACKUPS="${UPDATE_KEEP_BACKUPS:-5}"
+VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'
+STATUS_FILE="$DATA/update-status.json"
+REQUEST_FILE="$DATA/update-request"
+
+mode=interactive
+target=""
+for arg in "$@"; do
+  case "$arg" in
+    --check) mode=check ;;
+    --yes|-y) mode=yes ;;
+    --from-request) mode=request ;;
+    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) target="$arg" ;;
+  esac
+done
+
+log() { printf '[update] %s\n' "$*" >&2; }
+
+# Status for the dashboard. DATA is writable by the app user, so never write through
+# an existing path: create a fresh file and rename it over the old one.
+status() {
+  local state="$1" message="$2" version="${3:-}"
+  [[ -d "$DATA" ]] || return 0
+  local tmp
+  tmp="$(mktemp "$DATA/.update-status.XXXXXX")" || return 0
+  printf '{"state":"%s","version":"%s","message":"%s","at":"%s"}\n' \
+    "$state" "$version" "$message" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$tmp"
+  chmod 644 "$tmp"
+  mv -fT "$tmp" "$STATUS_FILE"
+}
+
+fail() { status failed "$1" "${2:-}"; log "$1"; exit 1; }
+
+[[ "$(id -u)" == 0 ]] || { echo "update must run as root" >&2; exit 1; }
+[[ -z "$target" || "$target" =~ $VERSION_RE ]] || { echo "Invalid version: $target" >&2; exit 2; }
+
+exec 9>/run/9router-update.lock
+flock -n 9 || { log "Another update is running"; exit 1; }
+
+# The request file only means "update now"; its content is never read.
+[[ "$mode" == request ]] && rm -f -- "$REQUEST_FILE"
+
+GLOBAL_ROOT="$(npm root -g)" || fail "npm not found"
+current="$(node -p 'require(process.argv[1]).version' "$GLOBAL_ROOT/9router/package.json" 2>/dev/null || true)"
+
+if [[ -z "$target" ]]; then
+  status checking "Checking for the latest release"
+  target="$(curl -fsS --proto '=https' --max-time 20 -H 'Accept: application/vnd.github+json' \
+      "https://api.github.com/repos/$REPO/releases/latest" \
+    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).tag_name||"").replace(/^v/,""))}catch{}})')"
+  [[ "$target" =~ $VERSION_RE ]] || fail "Could not read the latest release"
+fi
+
+echo "Installed: ${current:-none}"
+echo "Release:   $target"
+[[ "$mode" == check ]] && exit 0
+
+if [[ "$target" == "$current" ]]; then
+  status up_to_date "Already up to date" "$target"
+  echo "Already up to date."
+  exit 0
+fi
+
+if [[ "$mode" == interactive ]]; then
+  read -r -p "Install v$target? [y/N] " answer
+  [[ "$answer" =~ ^[Yy]$ ]] || exit 1
+fi
+
+install -d -m 700 "$CACHE"
+name="9router-$target.tgz"
+base="https://github.com/$REPO/releases/download/v$target"
+status downloading "Downloading v$target" "$target"
+for file in "$name" "$name.sha256"; do
+  curl -fsSL --proto '=https' --max-time 300 --max-filesize 200000000 -o "$CACHE/$file.part" "$base/$file" \
+    || fail "Download failed: $file" "$target"
+  mv -f "$CACHE/$file.part" "$CACHE/$file"
+done
+grep -qxE "[0-9a-f]{64}  ${name//./\\.}" "$CACHE/$name.sha256" || fail "Malformed checksum file" "$target"
+(cd "$CACHE" && sha256sum --quiet -c "$name.sha256") || { rm -f "$CACHE/$name"; fail "Checksum mismatch" "$target"; }
+
+if [[ "$BACKUP" == 1 ]]; then
+  status backing_up "Backing up the database" "$target"
+  if [[ -f "$LIB/backup.py" ]]; then
+    python3 -I "$LIB/backup.py" --data "$DATA" >/dev/null || fail "Backup failed; nothing was changed" "$target"
+  else
+    log "backup.py not installed; skipping backup"
+  fi
+  # backup.py writes /var/backups/9router-*; keep the newest few.
+  ls -1dt /var/backups/9router-*/ 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | while read -r old; do
+    rm -rf -- "$old"
+  done
+fi
+
+healthy() {
+  local deadline=$((SECONDS + HEALTH_TIMEOUT))
+  while (( SECONDS < deadline )); do
+    curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/api/health" 2>/dev/null && return 0
+    sleep 2
+  done
+  return 1
+}
+
+install_tarball() {
+  systemctl stop "$UNIT"
+  npm install -g --ignore-scripts --no-audit --no-fund "$1" >&2 || return 1
+  systemctl start "$UNIT" && healthy
+}
+
+# Rollback target: the tarball of the running version. Installs done by hand have
+# none in the cache, so snapshot the installed package first.
+previous="$CACHE/9router-$current.tgz"
+if [[ -n "$current" && ! -f "$previous" && -d "$GLOBAL_ROOT/9router" ]]; then
+  npm pack --ignore-scripts --silent --pack-destination "$CACHE" "$GLOBAL_ROOT/9router" >/dev/null \
+    || log "Could not snapshot v$current; rollback will not be possible"
+fi
+
+status installing "Installing v$target" "$target"
+log "Installing v$target"
+if install_tarball "$CACHE/$name"; then
+  status done "Updated to v$target" "$target"
+  log "Updated to v$target"
+else
+  if [[ -n "$current" && -f "$previous" ]]; then
+    log "v$target did not become healthy; reinstalling v$current"
+    if install_tarball "$previous"; then
+      status rolled_back "v$target did not start; rolled back to v$current" "$current"
+      exit 1
+    fi
+  fi
+  fail "v$target did not start and no rollback was possible" "$target"
+fi
+
+# Keep the newest tarballs (the current one is the rollback target next time).
+ls -1t "$CACHE"/9router-*.tgz 2>/dev/null | tail -n +$((KEEP_TARBALLS + 1)) | while read -r old; do
+  rm -f -- "$old" "$old.sha256"
+done

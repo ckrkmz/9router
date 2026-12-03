@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { isCommunityScriptsInstall } from "@/lib/managedInstall";
 const effects = vi.hoisted(() => ({ killAppProcesses: vi.fn(), spawnUpdaterAndExit: vi.fn() }));
 vi.mock("@/lib/appUpdater", () => effects);
+const release = vi.hoisted(() => ({ installed: false, requestUpdate: vi.fn() }));
+vi.mock("@/lib/enterpriseUpdate", async (importOriginal) => ({
+  ...(await importOriginal()),
+  isUpdaterInstalled: () => release.installed,
+  requestUpdate: release.requestUpdate,
+}));
 import { POST as update } from "@/app/api/version/update/route";
 import { POST as shutdown } from "@/app/api/version/shutdown/route";
 
@@ -12,18 +18,28 @@ describe("managed Community Scripts installation", () => {
     expect(isCommunityScriptsInstall(env, p => p === "/usr/bin/update")).toBe(false);
     expect(isCommunityScriptsInstall({ DATA_DIR: "/srv/other" }, () => true)).toBe(false);
   });
-  it("refuses both update paths before scheduling exit or changing processes", async () => {
+  it("refuses manual shutdown and routes enterprise updates to the release updater", async () => {
     vi.stubEnv("NINEROUTER_INSTALL_TYPE", "community-scripts");
     vi.useFakeTimers();
     try {
-      for (const action of [update, shutdown]) {
-        const res = await action();
-        expect(res.status).toBe(409);
-        expect((await res.json()).code).toBe("managed_install");
-      }
+      const down = await shutdown();
+      expect(down.status).toBe(409);
+      expect((await down.json()).code).toBe("managed_install");
+
+      release.installed = false;
+      const missing = await update();
+      expect(missing.status).toBe(409);
+      expect((await missing.json()).code).toBe("updater_missing");
+      expect(release.requestUpdate).not.toHaveBeenCalled();
+
+      release.installed = true;
+      const queued = await update();
+      expect(queued.status).toBe(202);
+      expect(release.requestUpdate).toHaveBeenCalledTimes(1);
+
       expect(effects.killAppProcesses).not.toHaveBeenCalled();
       expect(effects.spawnUpdaterAndExit).not.toHaveBeenCalled();
       expect(vi.getTimerCount()).toBe(0);
-    } finally { vi.unstubAllEnvs(); vi.useRealTimers(); }
+    } finally { release.installed = false; vi.unstubAllEnvs(); vi.useRealTimers(); }
   });
 });
