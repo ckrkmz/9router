@@ -1,6 +1,8 @@
 import { getDiskLevel } from "../diskSpace.js";
 import { BODY_FIELDS } from "../observability/logPrivacy.js";
-import { LOG_RETENTION_INTERVAL_MS, MAX_LOG_RETENTION_DAYS, MIN_LOG_RETENTION_DAYS } from "../../shared/constants/logStorage.js";
+import {
+  LOG_RETENTION_CEILING_LIMIT_DAYS, LOG_RETENTION_INTERVAL_MS, MAX_LOG_RETENTION_DAYS, MIN_LOG_RETENTION_DAYS,
+} from "../../shared/constants/logStorage.js";
 import { parseJson } from "./helpers/jsonCol.js";
 
 export const DAY_MS = 86400000;
@@ -12,13 +14,31 @@ const LOG_TABLES = [
   ["requestDetails", "timestamp"], ["auditLog", "timestamp"],
 ];
 
-export const validRetention = days => Number.isSafeInteger(days) &&
-  days >= MIN_LOG_RETENTION_DAYS && days <= MAX_LOG_RETENTION_DAYS;
+let warnedCeiling = null;
 
+// Operator-set ceiling (LOG_RETENTION_MAX_DAYS). Invalid values fall back to the default ceiling.
+export function maxLogRetentionDays(env = process.env) {
+  const raw = env.LOG_RETENTION_MAX_DAYS?.trim();
+  if (!raw) return MAX_LOG_RETENTION_DAYS;
+  const days = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (Number.isSafeInteger(days) && days >= MIN_LOG_RETENTION_DAYS && days <= LOG_RETENTION_CEILING_LIMIT_DAYS) return days;
+  if (warnedCeiling !== raw) {
+    warnedCeiling = raw;
+    console.warn(`[logs] Ignoring LOG_RETENTION_MAX_DAYS; expected an integer from ${MIN_LOG_RETENTION_DAYS} to ${LOG_RETENTION_CEILING_LIMIT_DAYS}. Using ${MAX_LOG_RETENTION_DAYS}.`);
+  }
+  return MAX_LOG_RETENTION_DAYS;
+}
+
+// Single-argument on purpose: callers use it with Array.prototype.map.
+export const validRetention = days => Number.isSafeInteger(days) &&
+  days >= MIN_LOG_RETENTION_DAYS && days <= maxLogRetentionDays();
+
+// Unset retention keeps the 90-day default even when the ceiling is raised.
 export function logRetentionDays(days) {
+  const max = maxLogRetentionDays();
   return Number.isInteger(days)
-    ? Math.min(MAX_LOG_RETENTION_DAYS, Math.max(MIN_LOG_RETENTION_DAYS, days))
-    : MAX_LOG_RETENTION_DAYS;
+    ? Math.min(max, Math.max(MIN_LOG_RETENTION_DAYS, days))
+    : Math.min(MAX_LOG_RETENTION_DAYS, max);
 }
 
 export function activeDebugUntil(db, now = Date.now()) {

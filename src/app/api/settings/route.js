@@ -9,8 +9,8 @@ import { getSettings, updateSettings } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
 import { resetComboRotation } from "open-sse/services/combo.js";
 import { requireDashboardAdmin } from "@/dashboardGuard";
-import { validRetention } from "@/lib/db/logRetention";
-import { MAX_LOG_RETENTION_DAYS, MIN_LOG_RETENTION_DAYS } from "@/shared/constants/logStorage";
+import { maxLogRetentionDays, validRetention } from "@/lib/db/logRetention";
+import { MIN_LOG_RETENTION_DAYS } from "@/shared/constants/logStorage";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ const SETTINGS_RESPONSE_HEADERS = {
 };
 
 // Secrets must never be mass-assigned from request body (CWE-915)
-const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted", "sessionEpoch", "debugBodyLoggingUntil", "canManageLogs"];
+const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted", "sessionEpoch", "debugBodyLoggingUntil", "canManageLogs", "logRetentionMaxDays"];
 
 export async function GET(request) {
   try {
@@ -37,6 +37,7 @@ export async function GET(request) {
       enableRequestLogs,
       canManageLogs: !!request?.cookies && !(await requireDashboardAdmin(request, { requireCredential: true })),
       enableTranslator,
+      logRetentionMaxDays: maxLogRetentionDays(),
       hasPassword: !!password
     }, { headers: SETTINGS_RESPONSE_HEADERS });
   } catch (error) {
@@ -110,7 +111,7 @@ export async function PATCH(request) {
       return NextResponse.json({ error: "Invalid provider routing settings" }, { status: 400 });
     }
     if ("auditRetentionDays" in updates && !validRetention(updates.auditRetentionDays))
-      return NextResponse.json({ error: `auditRetentionDays must be an integer from ${MIN_LOG_RETENTION_DAYS} to ${MAX_LOG_RETENTION_DAYS}` }, { status: 400 });
+      return NextResponse.json({ error: `auditRetentionDays must be an integer from ${MIN_LOG_RETENTION_DAYS} to ${maxLogRetentionDays()}` }, { status: 400 });
     const identity = await auditActor(request);
     const settings = await updateSettings(updates, { providerRouting });
 

@@ -1,3 +1,8 @@
+# v0.5.123-enterprise.26 (unreleased)
+
+## Features
+- **Logs**: the 90-day log retention ceiling is now configurable with `LOG_RETENTION_MAX_DAYS` (1–3650). Retention still defaults to 90 days until an admin raises it in Profile → Log retention.
+
 # v0.5.123-enterprise.25 (2026-12-03)
 
 ## Fixes

@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDiskLevel } from "@/lib/diskSpace";
-import { cleanLogs, DAY_MS, startLogMaintenance, validRetention } from "@/lib/db/logRetention";
+import { cleanLogs, DAY_MS, maxLogRetentionDays, startLogMaintenance, validRetention } from "@/lib/db/logRetention";
 import initial from "@/lib/db/migrations/001-initial";
 import bodyExpiry from "@/lib/db/migrations/013-request-body-expiry-index";
 import { getBudgetBalance } from "@/lib/db/repos/budgetLedger";
@@ -61,6 +61,45 @@ describe("log retention", () => {
   it("accepts only integer writes from 1 to 90 and clamps old numeric settings on read", () => {
     expect([0, 1, 90, 91, "12", 1.5].map(validRetention)).toEqual([false, true, true, false, false, false]);
     expect(mergeWithDefaults({ auditRetentionDays: 0 }).auditRetentionDays).toBe(1);
+  });
+
+  describe("LOG_RETENTION_MAX_DAYS", () => {
+    afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+    it("parses the ceiling and falls back to 90 for invalid values", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect(maxLogRetentionDays({})).toBe(90);
+      expect(maxLogRetentionDays({ LOG_RETENTION_MAX_DAYS: " 365 " })).toBe(365);
+      expect(maxLogRetentionDays({ LOG_RETENTION_MAX_DAYS: "30" })).toBe(30);
+      for (const bad of ["0", "3651", "-5", "1.5", "1e3", "abc"]) {
+        expect(maxLogRetentionDays({ LOG_RETENTION_MAX_DAYS: bad })).toBe(90);
+      }
+      expect(warn).toHaveBeenCalled();
+    });
+
+    it("raises the write limit but keeps the 90-day default for unset retention", () => {
+      vi.stubEnv("LOG_RETENTION_MAX_DAYS", "365");
+      expect([90, 365, 366].map(d => validRetention(d))).toEqual([true, true, false]);
+      expect(mergeWithDefaults({}).auditRetentionDays).toBe(90);
+      expect(mergeWithDefaults({ auditRetentionDays: 180 }).auditRetentionDays).toBe(180);
+      expect(mergeWithDefaults({ auditRetentionDays: 9999 }).auditRetentionDays).toBe(365);
+    });
+
+    it("keeps 180-day-old rows when the ceiling and setting allow it", () => {
+      vi.stubEnv("LOG_RETENTION_MAX_DAYS", "365");
+      db.run("INSERT INTO settings VALUES (1, ?)", [JSON.stringify({ auditRetentionDays: 200 })]);
+      seedUsage("old", now - 180 * DAY_MS);
+      seedUsage("stale", now - 201 * DAY_MS);
+      cleanLogs(db, now);
+      expect(db.all("SELECT action FROM auditLog ORDER BY id").map(r => r.action)).toEqual(["old"]);
+    });
+
+    it("lowers the default and clamps stored values when the ceiling is below 90", () => {
+      vi.stubEnv("LOG_RETENTION_MAX_DAYS", "30");
+      expect(mergeWithDefaults({}).auditRetentionDays).toBe(30);
+      expect(mergeWithDefaults({ auditRetentionDays: 60 }).auditRetentionDays).toBe(30);
+      expect(validRetention(31)).toBe(false);
+    });
   });
 
   it("preserves current monthly quotas and lifetime budget balances even at one day", () => {

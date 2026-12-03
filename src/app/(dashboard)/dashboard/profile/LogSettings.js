@@ -24,6 +24,7 @@ export default function LogSettings({ settings }) {
   const [revision, reload] = useState(0);
   const [result, setResult] = useState(null);
   const active = Boolean(until);
+  const maxDays = settings.logRetentionMaxDays ?? MAX_LOG_RETENTION_DAYS;
 
   useEffect(() => {
     if (!until) return;
@@ -148,7 +149,7 @@ export default function LogSettings({ settings }) {
       </SettingsCard>
       <SettingsCard icon="history" title="Log retention">
         <p id="retention-hint" className="my-2 text-[13px] text-text-muted">
-          Applies to usage history, request details, and audit logs.
+          Applies to usage history, request details, and audit logs. Up to {maxDays} days.
         </p>
         <form className="my-3 flex flex-wrap items-end gap-3" onSubmit={saveDays}>
           <Input
@@ -159,7 +160,7 @@ export default function LogSettings({ settings }) {
             type="number"
             required
             min={MIN_LOG_RETENTION_DAYS}
-            max={MAX_LOG_RETENTION_DAYS}
+            max={maxDays}
             value={days}
             onChange={(e) => setDays(e.target.value)}
           />
