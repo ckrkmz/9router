@@ -1,4 +1,4 @@
-# v0.5.123-enterprise.25 (unreleased)
+# v0.5.123-enterprise.25 (2026-12-03)
 
 ## Fixes
 - **Codex**: stream stall timeout lowered from 6 minutes to 2 minutes, so clients get `response.failed` sooner when the upstream stops sending events mid-response.
