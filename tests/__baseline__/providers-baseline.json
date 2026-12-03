@@ -207,6 +207,7 @@
     "baseUrl": "https://chatgpt.com/backend-api/codex/responses",
     "format": "openai-responses",
     "forceStream": true,
+    "stallTimeoutMs": 120000,
     "cliVersion": "0.172.0",
     "headers": {
       "originator": "codex_cli_rs",
@@ -1464,8 +1465,10 @@
         "auth": {
           "combined": true,
           "header": "x-api-key",
-          "scheme": "raw"
-        }
+          "scheme": "raw",
+          "anthropicVersion": true
+        },
+        "thinkingFormat": "claude-adaptive"
       },
       {
         "format": "openai-responses",
