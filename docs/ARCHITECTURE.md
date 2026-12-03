@@ -1,6 +1,8 @@
 # 9Router Architecture
 
-_Last updated: 2026-02-06_
+_Last verified against code: 2026-12-03_
+
+For deployment and maintenance, see [Operations](OPERATIONS.md).
 
 ## Executive Summary
 
@@ -56,8 +58,7 @@ flowchart LR
         API[V1 Compatibility API\n/v1/*]
         DASH[Dashboard + Management API\n/api/*]
         CORE[SSE + Translation Core\nopen-sse + src/sse]
-        DB[(db.json)]
-        UDB[(usage.json + log.txt)]
+        DB[(SQLite: data.sqlite)]
     end
 
     subgraph Upstreams[Upstream Providers]
@@ -79,7 +80,6 @@ flowchart LR
     API --> CORE
     DASH --> DB
     CORE --> DB
-    CORE --> UDB
 
     CORE --> P1
     CORE --> P2
@@ -135,17 +135,14 @@ Main flow modules:
 
 ## 3) Persistence Layer
 
-Primary state DB:
+State and usage share SQLite at `${DATA_DIR}/db/data.sqlite`; the default data directory is `~/.9router` on Unix (on Windows, `%APPDATA%/9router`). `src/lib/db/paths.js` resolves the database and backup locations. SQLite is configured for WAL mode. If a configured data directory cannot be accessed due to permissions, the app falls back to its default directory.
 
-- `src/lib/localDb.js`
-- file: `${DATA_DIR}/db.json` (or `~/.9router/db.json` when `DATA_DIR` is unset)
-- entities: providerConnections, providerNodes, modelAliases, combos, apiKeys, settings, pricing
-
-Usage DB:
-
-- `src/lib/usageDb.js`
-- files: `~/.9router/usage.json`, `~/.9router/log.txt`
-- note: currently independent from `DATA_DIR`
+- `src/lib/db/driver.js` selects `bun:sqlite`, `better-sqlite3`, `node:sqlite` (Node 22.5+), then `sql.js` as available. Enterprise rejects the less durable `sql.js` fallback unless `ALLOW_SQLJS=1`.
+- `src/lib/db/index.js` and `src/lib/db/repos/*` expose entity-specific storage; `src/lib/localDb.js` and `src/lib/usageDb.js` remain compatibility re-export shims and are still imported by callers.
+- `src/lib/db/schema.js` defines the current schema; numbered migrations 001-013 run via `src/lib/db/migrate.js`. Before schema changes, the app attempts a lightweight backup in `db/backups/` (excluding `requestDetails`); some security migrations require a successful backup. Restoration is manual. Legacy `db.json`, `usage.json`, and other recognized JSON files may be imported from the data directory during migration, not used as the active database.
+- `usageHistory` stores request usage and cost calculated at write time, `usageDaily` stores JSON daily aggregates, and `requestDetails` and `auditLog` store observability records. `appendRequestLog` is a no-op; recent log lines are derived from `usageHistory`, not written to `log.txt`.
+- `src/lib/db/logRetention.js` prunes usage, details and audit records according to `auditRetentionDays` (default 90 days, subject to `LOG_RETENTION_MAX_DAYS`).
+- Pricing resolves custom `kv` pricing first, then the models.dev catalog (gateway price when available, otherwise vendor list price), then `open-sse/providers/pricing.js`. `src/lib/modelCatalog/sync.js` refreshes `${DATA_DIR}/model-pricing.json`; `open-sse/providers/catalogPricingFile.js` falls back to a bundled snapshot, using `catalogPricing.js` for catalog matching.
 
 ## 4) Auth + Security Surfaces
 
@@ -174,7 +171,7 @@ sequenceDiagram
     participant Exec as Provider Executor
     participant Prov as Upstream Provider
     participant Stream as Stream Translator
-    participant Usage as usageDb
+    participant Usage as SQLite usage repository
 
     Client->>Route: POST /v1/chat/completions
     Route->>Chat: handleChat(request)
@@ -204,7 +201,7 @@ sequenceDiagram
     Core->>Stream: translate/normalize stream to client format
     Stream-->>Client: SSE chunks / JSON response
 
-    Stream->>Usage: extract usage + persist history/log
+    Stream->>Usage: extract usage + persist history
 ```
 
 ## Combo + Account Fallback Flow
@@ -247,7 +244,7 @@ sequenceDiagram
     participant UI as Dashboard UI
     participant OAuth as /api/oauth/[provider]/[action]
     participant ProvAuth as Provider Auth Server
-    participant DB as localDb
+    participant DB as SQLite state repository
     participant Test as /api/providers/[id]/test
     participant Exec as Provider Executor
 
@@ -278,7 +275,7 @@ sequenceDiagram
     autonumber
     participant UI as Endpoint Page UI
     participant Sync as /api/sync/cloud
-    participant DB as localDb
+    participant DB as SQLite state repository
     participant Cloud as External Cloud Sync
     participant Claude as ~/.claude/settings.json
 
@@ -309,78 +306,62 @@ Periodic sync is triggered by `CloudSyncScheduler` when cloud is enabled.
 
 ```mermaid
 erDiagram
-    SETTINGS ||--o{ PROVIDER_CONNECTION : controls
-    PROVIDER_NODE ||--o{ PROVIDER_CONNECTION : backs_compatible_provider
-    PROVIDER_CONNECTION ||--o{ USAGE_ENTRY : emits_usage
+    API_KEYS ||--o{ RETIRED_KEY_FINGERPRINTS : has
+    NOTIFICATION_CHANNELS ||--o{ NOTIFICATION_DELIVERIES : has
+    API_KEYS ||--o{ BUDGET_RESERVATIONS : tracks
+    PROVIDER_CONNECTIONS ||--o{ USAGE_HISTORY : attributes
+    PROVIDER_CONNECTIONS ||--o{ REQUEST_DETAILS : attributes
 
-    SETTINGS {
-      boolean cloudEnabled
-      number stickyRoundRobinLimit
-      boolean requireLogin
-      string password_hash
+    API_KEYS {
+      string id PK
+      string key_ciphertext
+      string key_verifier
+      string budget
+      string allowedConnections
     }
-
-    PROVIDER_CONNECTION {
-      string id
+    RETIRED_KEY_FINGERPRINTS {
+      string fingerprint PK
+      string keyId FK
+    }
+    BUDGET_RESERVATIONS {
+      string requestId PK
+      string keyId
+      string state
+    }
+    PROVIDER_CONNECTIONS {
+      string id PK
       string provider
-      string authType
-      string name
-      number priority
-      boolean isActive
-      string apiKey
-      string accessToken
-      string refreshToken
-      string expiresAt
-      string testStatus
-      string lastError
-      string rateLimitedUntil
-      json providerSpecificData
+      string data
     }
-
-    PROVIDER_NODE {
-      string id
-      string type
-      string name
-      string prefix
-      string apiType
-      string baseUrl
-    }
-
-    MODEL_ALIAS {
-      string alias
-      string targetModel
-    }
-
-    COMBO {
-      string id
-      string name
-      string[] models
-    }
-
-    API_KEY {
-      string id
-      string name
-      string key
-      string machineId
-      boolean isActive
-    }
-
-    USAGE_ENTRY {
-      string provider
-      string model
-      number prompt_tokens
-      number completion_tokens
+    USAGE_HISTORY {
+      int id PK
+      string requestId
       string connectionId
-      string timestamp
+      real cost
+    }
+    REQUEST_DETAILS {
+      string id PK
+      string connectionId
+      string data
+    }
+    NOTIFICATION_CHANNELS {
+      string id PK
+      string config
+    }
+    NOTIFICATION_DELIVERIES {
+      int id PK
+      string channel FK
     }
 ```
 
+The latter three relationships are logical associations, not declared foreign keys. Other schema tables are `_meta`, `settings`, `providerNodes`, `proxyPools`, `combos`, `kv`, `usageDaily`, `notifications`, `notificationMutes`, `notificationOutages`, and `auditLog`. Model aliases and pricing use `kv`; budget policy and allowed connection data are columns of `apiKeys`, not separate `budgets` or `keyConnections` tables. Migration 006 encrypts gateway keys.
+
 Physical storage files:
 
-- main state: `${DATA_DIR}/db.json` (or `~/.9router/db.json`)
-- usage stats: `~/.9router/usage.json`
-- request log lines: `~/.9router/log.txt`
-- optional translator/request debug sessions: `<repo>/logs/...`
+- SQLite: `${DATA_DIR}/db/data.sqlite`, with WAL/SHM sidecars while active
+- pre-migration backups: `${DATA_DIR}/db/backups/` (not a complete backup)
+- refreshed model pricing catalog: `${DATA_DIR}/model-pricing.json`, with a bundled snapshot fallback
+- legacy JSON files can remain after import; they are not current storage
 
 ## Deployment Topology
 
@@ -394,8 +375,7 @@ flowchart LR
     subgraph ContainerOrProcess[9Router Runtime]
         Next[Next.js Server\nPORT=20128]
         Core[SSE Core + Executors]
-        MainDB[(db.json)]
-        UsageDB[(usage.json/log.txt)]
+        MainDB[(SQLite: data.sqlite)]
     end
 
     subgraph External[External Services]
@@ -408,7 +388,6 @@ flowchart LR
     Next --> Core
     Next --> MainDB
     Core --> MainDB
-    Core --> UsageDB
     Core --> Providers
     Next --> SyncCloud
 ```
@@ -444,8 +423,8 @@ flowchart LR
 
 ### Persistence
 
-- `src/lib/localDb.js`: persistent config/state
-- `src/lib/usageDb.js`: usage history and rolling request logs
+- `src/lib/db/index.js` and `src/lib/db/repos/*`: SQLite state, usage, pricing, audit, and request details
+- `src/lib/localDb.js` and `src/lib/usageDb.js`: backward-compatible re-exports
 
 ## Provider Executor Coverage
 
@@ -507,16 +486,15 @@ Translations are selected dynamically based on source payload shape and provider
 
 ## 5) Data Integrity
 
-- DB shape migration/repair for missing keys
-- corrupt JSON reset safeguards for localDb and usageDb
+- Versioned migrations and additive schema synchronization; pre-schema-change backups support manual recovery
+- Protect complete, consistent backups separately; migration snapshots omit request details and do not replace full backups
 
 ## Observability and Operational Signals
 
 Runtime visibility sources:
 
 - console logs from `src/sse/utils/logger.js`
-- per-request usage aggregates in `usage.json`
-- textual request status log in `log.txt`
+- per-request usage and daily aggregates in SQLite; recent log lines are derived from usage history
 - SQLite request metadata by default. Only an authenticated admin may enable temporary, redacted body capture; `ENABLE_REQUEST_LOGS` controls metadata only. See [log privacy and audit retention](architecture/log-privacy.md).
 - dashboard usage endpoints (`/api/usage/*`) for UI consumption
 
@@ -533,25 +511,26 @@ Runtime visibility sources:
 Environment variables actively used by code:
 
 - App/auth: `JWT_SECRET`, `INITIAL_PASSWORD`
-- Storage: `DATA_DIR`
+- Storage: `DATA_DIR`, `ALLOW_SQLJS` (enterprise opt-in for the less durable fallback)
 - Security hashing: `API_KEY_SECRET`, `MACHINE_ID_SALT`
-- Logging: `ENABLE_REQUEST_LOGS`
+- Logging: `ENABLE_REQUEST_LOGS`, `LOG_RETENTION_MAX_DAYS`
+- Trusted reverse proxies: `TRUSTED_PROXIES`
 - Sync/cloud URLing: `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_CLOUD_URL`
 - Outbound proxy: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and lowercase variants
 - Platform/runtime helpers (not app-specific config): `APPDATA`, `NODE_ENV`, `PORT`, `HOSTNAME`
 
 ## Known Architectural Notes
 
-1. `usageDb` currently stores under `~/.9router` and does not follow `DATA_DIR`.
+1. Both compatibility shims use the shared SQLite database under `DATA_DIR`.
 2. `/api/v1/route.js` returns a static model list and is not the main models source used by `/v1/models`.
-3. Request logger writes full headers/body when enabled; treat log directory as sensitive.
+3. Request detail logging is metadata-only by default; temporary redacted body capture requires a privileged debug session. Treat the database and backups as sensitive.
 4. Cloud behavior depends on correct `NEXT_PUBLIC_BASE_URL` and cloud endpoint reachability.
 5. The OpenCode free-tier fingerprint in `open-sse/utils/opencodeFingerprint.js` rewrites `tools` before the upstream call: a caller tool that already uses a fingerprint name (`read`/`shell`) adopts OpenCode's definition when its parameters can carry them, otherwise it is aliased and restored on the response side. The definitions are a frozen capture of the OpenCode CLI, so `shell`'s description embeds the capture platform (`Linux`/`bash`) and is rewritten for clients on any other platform.
 
 ## Operational Verification Checklist
 
-- Build from source: `cd /root/dev/9router && npm run build`
-- Build Docker image: `cd /root/dev/9router && docker build -t 9router .`
+- Build from source: `npm run build`
+- Build Docker image: `docker build -t 9router .`
 - Start service and verify:
 - `GET /api/settings`
 - `GET /api/v1/models`
