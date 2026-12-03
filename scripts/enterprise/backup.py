@@ -36,7 +36,7 @@ def record_status(data, status):
         try:
             json.dump({"status": status}, stream)
             stream.flush()
-            os.fchmod(stream.fileno(), 0o644)
+            os.fchmod(stream.fileno(), 0o600)
             if (os.geteuid(), os.getegid()) != (owner.st_uid, owner.st_gid):
                 os.fchown(stream.fileno(), owner.st_uid, owner.st_gid)
             os.replace(tmp, data / "backup-status.json")

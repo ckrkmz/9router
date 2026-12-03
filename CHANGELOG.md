@@ -2,6 +2,7 @@
 
 ## Fixes
 - **Usage**: add a dry-run-first maintenance CLI to reprice historical $0 usage and update daily totals, with a private SQLite backup before changes. Budget settlements are skipped.
+- **Backup**: `backup-status.json` written by the root updater is now owner-only (0600) instead of world-readable.
 
 # v0.5.123-enterprise.26 (2026-12-03)
 
