@@ -1,3 +1,10 @@
+# v0.5.123-enterprise.29 (unreleased)
+
+## Security
+- **Image preload**: classify resolved addresses with the shared SSRF guard, blocking `::`, NAT64, IPv4-compatible and hex-mapped IPv6 forms of internal addresses.
+- **Web fetch / search**: a hostname that fails to resolve is now rejected instead of passing the SSRF check, including on redirect hops.
+- **Cowork MCP probe**: never follow redirects from the probed server; remote callers' URLs are DNS-resolved and rejected if they point inward.
+
 # v0.5.123-enterprise.28 (2026-12-03)
 
 ## Security

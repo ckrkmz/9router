@@ -1,7 +1,7 @@
 "use server";
 
 import { NextResponse } from "next/server";
-import { assertPublicUrl } from "@/shared/utils/ssrfGuard.js";
+import { assertPublicUrlResolved } from "@/shared/utils/ssrfGuard.js";
 import { isLocalRequest } from "@/dashboardGuard";
 
 const TIMEOUT_MS = 8000;
@@ -26,7 +26,12 @@ async function probeMcp(url) {
         params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "9router", version: "1" } },
       }),
       signal: ac.signal,
+      redirect: "manual",
     });
+    // Redirects are never followed: the target was checked, the Location was not.
+    if (initRes.status >= 300 && initRes.status < 400) {
+      return { error: `init redirect ${initRes.status} not followed`, tools: [] };
+    }
     if (initRes.status === 401 || initRes.status === 403) {
       return { requiresAuth: true, tools: [] };
     }
@@ -45,6 +50,7 @@ async function probeMcp(url) {
       headers: listHeaders,
       body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
       signal: ac.signal,
+      redirect: "manual",
     }).catch(() => {});
 
     // Step 3: tools/list
@@ -53,7 +59,11 @@ async function probeMcp(url) {
       headers: listHeaders,
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
       signal: ac.signal,
+      redirect: "manual",
     });
+    if (listRes.status >= 300 && listRes.status < 400) {
+      return { error: `tools/list redirect ${listRes.status} not followed`, tools: [] };
+    }
     if (listRes.status === 401 || listRes.status === 403) {
       return { requiresAuth: true, tools: [] };
     }
@@ -92,7 +102,7 @@ export async function POST(request) {
     // SSRF guard for remote callers; local host keeps self-hosted MCP servers.
     if (!isLocalRequest(request)) {
       try {
-        assertPublicUrl(url);
+        await assertPublicUrlResolved(url, { requireResolution: true });
       } catch {
         return NextResponse.json({ error: "URL not allowed" }, { status: 400 });
       }

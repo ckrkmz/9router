@@ -144,7 +144,10 @@ function normalizeHost(hostname) {
   return hostname.toLowerCase().replace(/\.+$/, "");
 }
 
-function isBlockedAddress(host, allowPrivate = false) {
+// True when a literal IPv4/IPv6 address is loopback, private, link-local,
+// unspecified or another reserved range (including IPv4 embedded in IPv6).
+// Non-IP strings return false; callers that resolve hostnames pass the answers.
+export function isBlockedAddress(host, allowPrivate = false) {
   const v4Ranges = allowPrivate ? ALWAYS_BLOCKED_V4_RANGES : BLOCKED_V4_RANGES;
   const ipv4 = ipv4ToInt(host);
   if (ipv4 !== null) return isBlockedIpv4Int(ipv4, v4Ranges);
@@ -213,7 +216,8 @@ async function assertResolvedAddresses(host, isBlocked, requireResolution) {
 // maxRedirects hops (fetch's own default following behavior has no bound
 // relevant here since we never let it auto-follow).
 export async function fetchPublic(url, init = {}, { maxRedirects = 5 } = {}) {
-  await assertPublicUrlResolved(url);
+  // A failed lookup must not pass: fetch resolves again and may get a private answer.
+  await assertPublicUrlResolved(url, { requireResolution: true });
   let currentUrl = url;
   for (let hop = 0; ; hop++) {
     const res = await fetch(currentUrl, { ...init, redirect: "manual" });
@@ -222,7 +226,7 @@ export async function fetchPublic(url, init = {}, { maxRedirects = 5 } = {}) {
     if (!location) return res;
     if (hop >= maxRedirects) throw new Error("Blocked URL: too many redirects");
     const nextUrl = new URL(location, currentUrl).toString();
-    await assertPublicUrlResolved(nextUrl);
+    await assertPublicUrlResolved(nextUrl, { requireResolution: true });
     currentUrl = nextUrl;
   }
 }

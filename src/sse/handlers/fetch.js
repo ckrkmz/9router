@@ -84,7 +84,7 @@ export async function handleFetch(request) {
   // SSRF guard: reject internal/private/metadata targets, including
   // hostnames that merely resolve to one (DNS lookup, not just literal checks).
   try {
-    await assertPublicUrlResolved(targetUrl);
+    await assertPublicUrlResolved(targetUrl, { requireResolution: true });
   } catch (err) {
     log.warn("FETCH", "Blocked URL", { url: targetUrl });
     return errorResponse(HTTP_STATUS.BAD_REQUEST, err.message);
