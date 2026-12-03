@@ -14,6 +14,10 @@ fi
 install -m 755 "$here/update.sh" /usr/bin/update
 install -d -m 755 /usr/local/lib/9router-update
 install -m 644 "$here/backup.py" /usr/local/lib/9router-update/backup.py
+# Public key that signs releases. Installed only from here (by root, by hand), never
+# fetched from GitHub, so a compromised GitHub account cannot replace it.
+install -d -m 755 /etc/9router-update
+install -m 644 "$here/release-signers" /etc/9router-update/allowed_signers
 install -m 644 "$here/systemd/update.service" /etc/systemd/system/9router-update.service
 install -m 644 "$here/systemd/update.path" /etc/systemd/system/9router-update.path
 systemctl daemon-reload

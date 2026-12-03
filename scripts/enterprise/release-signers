@@ -1,0 +1,2 @@
+# allowed_signers for 9router enterprise releases (ssh-keygen -Y verify). Public key only.
+9router-release namespaces="9router-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDVHt+x4I1xpnDwDRQ+l+5K257xEku03PVD/2bHTqKzd

@@ -1,6 +1,9 @@
 name: Enterprise release
 # Publishes the installable CLI tarball for every new enterprise version, after the
-# gateway checks passed on that exact commit. Production installs it through
+# gateway checks passed on that exact commit. The release is created as a DRAFT:
+# hosts only install releases whose checksum carries the maintainer's SSH signature,
+# and the signing key is not on GitHub. The maintainer publishes the draft with
+# scripts/enterprise/sign-release.sh <version>; production then installs it through
 # scripts/enterprise/update.sh (dashboard "Update now" or `update` on the host).
 on:
   workflow_run:
@@ -40,7 +43,8 @@ jobs:
           cli_version="$(node -p 'require("./cli/package.json").version')"
           [[ "$version" == "$cli_version" ]] || { echo "package.json ($version) and cli/package.json ($cli_version) differ" >&2; exit 1; }
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-enterprise\.[0-9]+$ ]] || { echo "Not an enterprise version: $version" >&2; exit 1; }
-          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          # The listing includes drafts, which `gh release view <tag>` may not find.
+          if gh api "repos/$GITHUB_REPOSITORY/releases" --paginate -q '.[].tag_name' | grep -qxF "v$version"; then
             echo "Release v$version already exists; nothing to do."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
@@ -72,6 +76,6 @@ jobs:
           name="9router-${{ steps.version.outputs.version }}.tgz"
           sha256sum "$name" > "$name.sha256"
           gh release create "v${{ steps.version.outputs.version }}" "$name" "$name.sha256" \
-            --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --repo "$GITHUB_REPOSITORY" --target "$SHA" --draft \
             --title "v${{ steps.version.outputs.version }}" \
-            --notes "Enterprise build of commit $SHA. Install with \`update\` on the host or from the dashboard."
+            --notes "Enterprise build of commit $SHA. Draft until signed with scripts/enterprise/sign-release.sh. Install with \`update\` on the host or from the dashboard."

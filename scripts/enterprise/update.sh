@@ -9,9 +9,12 @@
 #                       update. Always installs the latest release and never a version
 #                       taken from the request, so the app user cannot force a downgrade.
 #
-# Runs as root. Each release ships 9router-<ver>.tgz and its .sha256; the tarball is
-# installed only when the checksum matches. When the service does not come back
-# healthy, the previously installed tarball is reinstalled.
+# Runs as root. Each release ships 9router-<ver>.tgz, its .sha256 and .sha256.sig. The
+# .sha256 must carry a valid SSH signature from a key in $SIGNERS (installed by
+# install-updater.sh; the signing key never lives on GitHub, so a compromised GitHub
+# account cannot publish an installable release), and the tarball must match it.
+# Without an explicit version the updater refuses to go backwards. When the service
+# does not come back healthy, the previously installed tarball is reinstalled.
 set -uo pipefail
 export LC_ALL=C
 
@@ -27,19 +30,23 @@ BACKUP="${UPDATE_BACKUP:-1}"
 HEALTH_TIMEOUT="${UPDATE_HEALTH_TIMEOUT:-120}"
 KEEP_TARBALLS=3
 KEEP_BACKUPS="${UPDATE_KEEP_BACKUPS:-5}"
+SIGNERS="${NINEROUTER_UPDATE_SIGNERS:-/etc/9router-update/allowed_signers}"
+SIG_IDENTITY=9router-release
+SIG_NAMESPACE=9router-release
 VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'
 STATUS_FILE="$DATA/update-status.json"
 REQUEST_FILE="$DATA/update-request"
 
 mode=interactive
 target=""
+explicit=0
 for arg in "$@"; do
   case "$arg" in
     --check) mode=check ;;
     --yes|-y) mode=yes ;;
     --from-request) mode=request ;;
-    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) target="$arg" ;;
+    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) target="$arg"; explicit=1 ;;
   esac
 done
 
@@ -90,6 +97,13 @@ if [[ "$target" == "$current" ]]; then
   exit 0
 fi
 
+# Only an operator naming a version on the host may downgrade; "latest" (and so the
+# dashboard) never installs something older than what is running.
+newest="$(printf '%s\n%s\n' "$current" "$target" | sort -V | tail -n 1)"
+if [[ -n "$current" && "$explicit" == 0 && "$newest" != "$target" ]]; then
+  fail "Latest release v$target is older than installed v$current; refusing to downgrade" "$target"
+fi
+
 if [[ "$mode" == interactive ]]; then
   read -r -p "Install v$target? [y/N] " answer
   [[ "$answer" =~ ^[Yy]$ ]] || exit 1
@@ -99,18 +113,26 @@ install -d -m 700 "$CACHE"
 name="9router-$target.tgz"
 base="https://github.com/$REPO/releases/download/v$target"
 status downloading "Downloading v$target" "$target"
-for file in "$name" "$name.sha256"; do
+[[ -s "$SIGNERS" ]] || fail "No release signing key at $SIGNERS; run install-updater.sh" "$target"
+for file in "$name" "$name.sha256" "$name.sha256.sig"; do
   curl -fsSL --proto '=https' --max-time 300 --max-filesize 200000000 -o "$CACHE/$file.part" "$base/$file" \
-    || fail "Download failed: $file" "$target"
+    || { [[ "$file" == *.sig ]] && fail "Release v$target is not signed; nothing was installed" "$target"; \
+         fail "Download failed: $file" "$target"; }
   mv -f "$CACHE/$file.part" "$CACHE/$file"
 done
+if ! ssh-keygen -Y verify -f "$SIGNERS" -I "$SIG_IDENTITY" -n "$SIG_NAMESPACE" \
+    -s "$CACHE/$name.sha256.sig" < "$CACHE/$name.sha256" >/dev/null 2>&1; then
+  rm -f -- "$CACHE/$name" "$CACHE/$name.sha256" "$CACHE/$name.sha256.sig"
+  fail "Release signature is missing or invalid; nothing was installed" "$target"
+fi
+# The signed file names the tarball, so a signed checksum cannot be reused for another version.
 grep -qxE "[0-9a-f]{64}  ${name//./\\.}" "$CACHE/$name.sha256" || fail "Malformed checksum file" "$target"
 (cd "$CACHE" && sha256sum --quiet -c "$name.sha256") || { rm -f "$CACHE/$name"; fail "Checksum mismatch" "$target"; }
 
 if [[ "$BACKUP" == 1 ]]; then
   status backing_up "Backing up the database" "$target"
   if [[ -f "$LIB/backup.py" ]]; then
-    python3 -I "$LIB/backup.py" --data "$DATA" >/dev/null || fail "Backup failed; nothing was changed" "$target"
+    python3 -I "$LIB/backup.py" --data "$DATA" --no-secrets >/dev/null || fail "Backup failed; nothing was changed" "$target"
   else
     log "backup.py not installed; skipping backup"
   fi
@@ -161,5 +183,5 @@ fi
 
 # Keep the newest tarballs (the current one is the rollback target next time).
 ls -1t "$CACHE"/9router-*.tgz 2>/dev/null | tail -n +$((KEEP_TARBALLS + 1)) | while read -r old; do
-  rm -f -- "$old" "$old.sha256"
+  rm -f -- "$old" "$old.sha256" "$old.sha256.sig"
 done
