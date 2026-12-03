@@ -1,4 +1,4 @@
-# v0.5.123-enterprise.28 (unreleased)
+# v0.5.123-enterprise.28 (2026-12-03)
 
 ## Security
 - **OIDC**: validate discovery, token, and key endpoints before fetching, disable redirects, and keep client secrets out of errors (GHSA-8g4w).
