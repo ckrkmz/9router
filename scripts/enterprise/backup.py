@@ -30,15 +30,49 @@ def backup(data, unit, package, parent, secrets=True):
 
 def record_status(data, status):
     # Atomic replacement: readers never mistake a partial write for recovery.
+    owner = data.stat()
     with tempfile.NamedTemporaryFile(mode="w", dir=data, delete=False) as stream:
-        json.dump({"status": status}, stream)
-    os.replace(stream.name, data / "backup-status.json")
+        tmp = Path(stream.name)
+        try:
+            json.dump({"status": status}, stream)
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o644)
+            if (os.geteuid(), os.getegid()) != (owner.st_uid, owner.st_gid):
+                os.fchown(stream.fileno(), owner.st_uid, owner.st_gid)
+            os.replace(tmp, data / "backup-status.json")
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+
+
+def open_source(data):
+    # SQLite can create WAL and SHM files on the first read, even in mode=ro.
+    # Open the read transaction as the app user so these files have the right owner.
+    owner = data.stat()
+    uid, gid = os.geteuid(), os.getegid()
+    source = None
+    try:
+        if uid == 0:
+            os.setegid(owner.st_gid)
+            os.seteuid(owner.st_uid)
+        source = sqlite3.connect((data / "db/data.sqlite").resolve().as_uri() + "?mode=ro", uri=True)
+        source.execute("BEGIN")
+        source.execute("PRAGMA schema_version").fetchone()
+        return source
+    except BaseException:
+        if source is not None:
+            source.close()
+        raise
+    finally:
+        if uid == 0:
+            os.seteuid(uid)
+            os.setegid(gid)
 
 
 def _backup(data, unit, package, parent, secrets):
     # mkdtemp is exclusive; partial backups never receive a completion marker.
     dest = Path(tempfile.mkdtemp(prefix="9router-", dir=parent))
-    with closing(sqlite3.connect((data / "db/data.sqlite").resolve().as_uri() + "?mode=ro", uri=True)) as source:
+    with closing(open_source(data)) as source:
         with closing(sqlite3.connect(dest / "data.sqlite")) as target:
             source.backup(target, pages=128)
             if target.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:

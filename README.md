@@ -68,7 +68,7 @@ Everything runs on your own server. Provider credentials never leave it.
 - **SAML single sign-on** next to the password login.
 - **Audit log** of administrative actions. Request bodies are **off by default**; see [log privacy](./docs/architecture/log-privacy.md).
 - **Alerts** to the dashboard bell, webhooks and Telegram: key quota at 80% and 100%, keys about to expire, providers unavailable or needing re-login, high error rate, failed health check, low disk and failed backups. Webhook targets are checked against SSRF and DNS-pinned. See [notifications](./docs/architecture/notifications.md).
-- Client IPs come from the TCP socket; attacker-controlled `X-Forwarded-For` is stripped unless it comes from a loopback proxy.
+- Client IPs come from the TCP socket unless the peer is loopback or listed in `TRUSTED_PROXIES`; forwarding headers from other peers are not trusted.
 
 ### Dashboard
 
@@ -102,12 +102,25 @@ Set these in `.env` before exposing the server. The defaults are for local trial
 | `API_KEY_SECRET` | Secret used for gateway API keys. Change the example value. |
 | `MACHINE_ID_SALT` | Salt for machine-bound identifiers. |
 | `DATA_DIR` | Where the SQLite database lives (default `~/.9router`). |
+| `TRUSTED_PROXIES` | Optional comma-separated trusted proxy IPs or CIDRs; loopback is always trusted. |
+
+### Behind a reverse proxy
+
+Set `TRUSTED_PROXIES` to the IPs or CIDRs of trusted proxy hops, for example:
+
+```bash
+TRUSTED_PROXIES=198.51.100.10,2001:db8::/32
+```
+
+Configure the proxy to append the observed peer to `X-Forwarded-For` or replace the header. If it sends only `X-Real-IP`, it must overwrite any client-supplied value with the observed client IP. Without a trusted non-loopback proxy, all clients appear as the proxy; check that rate limits and login lockouts distinguish two real clients. See [enterprise operations](./docs/enterprise-operations.md) for proxy chains, verification and migration from `TRUST_PROXY`.
 
 Build a package for installation on a server:
 
 ```bash
 npm run cli:pack      # writes 9router-<version>.tgz
 ```
+
+For a dedicated service user, use `scripts/enterprise/harden-service.sh --dry-run` or `--apply`; see [enterprise operations](./docs/enterprise-operations.md).
 
 State is stored in SQLite (`better-sqlite3`, falling back to `node:sqlite` or a pure-JS driver), with migrations applied at start-up. Back up `DATA_DIR` before every upgrade.
 

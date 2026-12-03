@@ -23,3 +23,6 @@ install -m 644 "$here/systemd/update.path" /etc/systemd/system/9router-update.pa
 systemctl daemon-reload
 systemctl enable --now 9router-update.path
 echo "Installed. Check with: update --check"
+if [[ -f "$here/harden-service.sh" ]]; then
+  echo "Optionally run harden-service.sh --apply to run the service as a dedicated user"
+fi

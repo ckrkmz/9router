@@ -1,3 +1,12 @@
+# v0.5.123-enterprise.24 (unreleased)
+
+## Upgrade notes
+- `TRUST_PROXY` has been removed and is ignored. Set `TRUSTED_PROXIES` to the IPs or CIDRs of trusted proxy hops; otherwise clients behind a non-loopback proxy share its IP for rate limiting, login lockout and IP-based usage attribution.
+
+## Security
+- `scripts/enterprise/harden-service.sh` supports running the service as a dedicated user with systemd hardening and rollback.
+- Proxies forwarding only `X-Real-IP` must overwrite client-supplied values with the observed client IP.
+
 # v0.5.123 (2026-11-22)
 
 ## Features

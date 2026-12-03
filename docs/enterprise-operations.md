@@ -13,6 +13,31 @@ python3 scripts/enterprise/local-dev.py
 
 Adres http://127.0.0.1:21128/dashboard. Dashboard başlangıç parolası yalnızca yerel kullanıcıya açık .scratch/gateway/local-secrets.json içindeki INITIAL_PASSWORD alanındadır. Dosyayı paylaşmayın. Başlatıcı üretim ortam değişkenlerini devralmaz; ayrı HOME ve DATA_DIR kullanır. Üretim sağlayıcıları eklenmemelidir. Geliştirme süreci ön planda çalışır, oturumdan bağımsız bir systemd servisi kurulmaz. Değişiklikten sonra yalnız yerel süreci kapatıp yeniden derleyin. Tekrar üretilebilir streaming testi ayrı geçici portlar, HOME, SQLite ve taklit SSE sağlayıcı kullanır; bitince yalnız kendi sürecini kapatır.
 
+## Reverse proxy arkasında çalıştırma
+
+9Router normalde istemci IP adresi olarak TCP bağlantısının karşı ucunu kullanır. Loopback her zaman güvenilirdir; diğer güvenilir proxy'leri `TRUSTED_PROXIES` içinde virgülle ayrılmış IPv4/IPv6 adresleri veya CIDR aralıkları olarak belirtin:
+
+```bash
+TRUSTED_PROXIES=198.51.100.10,2001:db8::/32
+```
+
+Güvenilir bir eşten gelen `X-Forwarded-For` sağdan sola taranır ve ilk güvenilmeyen geçiş istemci kabul edilir. `X-Real-IP` yalnızca `X-Forwarded-For` hiç yoksa kullanılır. Yönlendirme başlığı var ama kullanılabilir bir istemci IP'si bulunamazsa sonuç bilinmez (`null`); yönlendirme başlığı yoksa TCP eşi kullanılır. Güvenilmeyen eşlerin yönlendirme başlıkları istemci IP'si belirlemek için kullanılmaz.
+
+Öncelikle 9Router'a doğrudan bağlanan proxy'nin adresini (son geçişi) ekleyin. Önünde CDN varsa proxy gerçek istemci IP'sini kendisi çözümlemeli veya zincirin güvenilir CDN aralıkları da listeye eklenmelidir. Yalnızca kontrol ettiğiniz veya güvendiğiniz geçişlere güvenin; aksi halde istemci IP'si taklit edilebilir. Non-loopback proxy listeye eklenmezse tüm istemciler proxy IP'si olarak görünür; IP başına hız sınırı, giriş kilidi ve IP tabanlı kullanım ilişkilendirmesi tek adreste birleşir. Yönetim denetim günlüğü ise bilinçli olarak `x-9r-socket-ip` üzerinden TCP eşini kaydeder; proxy arkasında burada proxy IP'sinin görünmesi beklenir.
+
+- **nginx:** `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` gözlenen eşi zincire ekler; güvenilir geçiş listesiyle kullanılabilir.
+- **Caddy:** `reverse_proxy` varsayılan olarak `X-Forwarded-For` ayarlar; proxy zincirindeki güven sınırlarını ayrıca yapılandırın.
+- **Zoraxy 3.3.x:** Gelen `X-Forwarded-For` sonuna gerçek eşi ekler (`sahte, gerçek`) ve `X-Forwarded-Proto`/`X-Forwarded-Host` ayarlar. İstemcinin `X-Real-IP` değerini değiştirmeden geçirse de XFF bulunduğunda 9Router bunu kullanmaz.
+- Yalnız `X-Real-IP` gönderen bir proxy, gelen değeri mutlaka gözlediği istemci IP'siyle değiştirmelidir; istemciden gelen değeri aynen geçirmeyin.
+
+**Doğrulama:** İki farklı istemciden, kontrollü bir test ortamında IP başına hız sınırını veya giriş kilidini deneyin; bir istemcinin sınırı diğerini etkilememelidir. Gerekirse 9Router sunucusuna ulaşan TCP eşini ve yönlendirme başlıklarını inceleyin; denetim günlüğündeki proxy IP'sini gerçek istemci IP'siyle karıştırmayın.
+
+**Geçiş:** Eski `TRUST_PROXY=true` kaldırıldı ve artık okunmaz; bunun yerine güvenilir geçişleri `TRUSTED_PROXIES` ile açıkça belirtin. `startup-config.cjs` bu eski ayar için uyarı üretmez.
+
+## Servisi ayrı kullanıcıyla çalıştırma
+
+`scripts/enterprise/harden-service.sh --dry-run` (varsayılan) yapılacak değişiklikleri gösterir; `--apply` sistem kullanıcısı oluşturur, `.env` dosyasını root sahipliğinde `0600` bırakarak `DATA_DIR` sahipliğini değiştirir, `NoNewPrivileges` ve `ProtectSystem=strict` gibi ayarlarla systemd drop-in yazar ve sağlık kontrolü başarısız olursa otomatik geri alır. `--revert` değişiklikleri geri alır. MITM ve sunucunun kullanıcı dotfile dosyalarına yazan "CLI tools" sayfaları bu kısıtlı kullanıcı altında çalışmaz; bunlar sunucular değil masaüstü kullanımı içindir.
+
 ## Migration ve geri dönüş
 
 Migration #2 (backupSchemaVersion 3) apiKeys tablosuna rpmLimit, rpmMinute, rpmUsed ve expiresAt ekler. Eski anahtar maddeleri sınırsız ve süresizdir. SQL.js çok süreçli atomiklik sağlamadığından sınırlı POST için 503 verir; gerçek SQLite kullanılmalıdır. Migration #4 (backupSchemaVersion 5) saat, gün ve ay sayaçlarını ekler; mevcut dakika sayacını korur. Yeni JSON çıktısı limitleri ve dört dönem sayacını taşır. Sayaçsız eski JSON içe aktarılırsa sayaçlar sıfırdan başlar. JSON, bütçe defterini içermez; canlı muhasebe kurtarması için tam SQLite görüntüsü gerekir. Önceki binary yeni politikaları uygulamaz; eski binary'ye tek başına dönüş güvenli bir politika geri alımı değildir.
