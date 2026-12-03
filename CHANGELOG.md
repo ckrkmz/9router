@@ -1,4 +1,4 @@
-# v0.5.123-enterprise.24 (unreleased)
+# v0.5.123-enterprise.24 (2026-12-03)
 
 ## Upgrade notes
 - `TRUST_PROXY` has been removed and is ignored. Set `TRUSTED_PROXIES` to the IPs or CIDRs of trusted proxy hops; otherwise clients behind a non-loopback proxy share its IP for rate limiting, login lockout and IP-based usage attribution.
