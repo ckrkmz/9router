@@ -46,7 +46,9 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - if: steps.version.outputs.skip != 'true'
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm --prefix cli ci --ignore-scripts --no-audit --no-fund
       - if: steps.version.outputs.skip != 'true'
         name: Build tarball
         env:
