@@ -1,8 +1,11 @@
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { makeKv } from "../helpers/kvStore.js";
+import { getCatalogPricing } from "open-sse/providers/catalogPricingFile.js";
+import { createUsageTariffResolver } from "open-sse/providers/usageTariff.js";
 
 const pricingKv = makeKv("pricing");
+const resolveTariff = createUsageTariffResolver(getCatalogPricing);
 const CACHE_TTL_MS = 5000;
 
 let cache = { value: null, expiresAt: 0 };
@@ -61,54 +64,9 @@ export async function getPricingForModel(provider, model) {
   return (await getUsageTariff(provider, model)).rates;
 }
 
-// Version is the revision date of the bundled hand-written table, not the request date.
-const builtIn = { source: "default", version: "2026-11-23" };
-const unpriced = { source: "default", version: builtIn.version, matched: false };
-
-// The hand-written table's `reasoning` column is not a real tariff (it was often
-// 1.5x output); thinking is billed at the output rate, so it is dropped here.
-function builtInRates(provider, model, resolveConst) {
-  const rates = resolveConst(provider, model);
-  if (!rates) return null;
-  const { reasoning: _reasoning, ...rest } = rates;
-  return rest;
-}
-
-/**
- * The rates a request is billed at, and where they came from.
- *
- * Order (first hit wins):
- *   1. user     — a price set in Settings → Pricing for this provider + model
- *   2. catalog  — models.dev (daily sync, else the bundled snapshot): the
- *                 gateway's own price for metered providers, the model vendor's
- *                 list price for subscription providers and everything else
- *   3. default  — the hand-written table in open-sse/providers/pricing.js
- */
 export async function getUsageTariff(provider, model) {
-  if (!provider || !model) return { rates: null, pricing: unpriced };
-  const models = await pricingKv.get(provider);
-  if (models && Object.hasOwn(models, model)) {
-    const { updatedAt, ...rates } = models[model];
-    return { rates, pricing: updatedAt ? { source: "user", updatedAt } : { source: "user", version: "legacy" } };
-  }
-
-  const { getCatalogPricing } = await import("open-sse/providers/catalogPricingFile.js");
-  const hit = getCatalogPricing(provider, model);
-  if (hit) {
-    return {
-      rates: hit.rates,
-      pricing: {
-        source: hit.source,
-        version: hit.syncedAt ? String(hit.syncedAt).slice(0, 10) : null,
-        ref: `${hit.provider}/${hit.model}`,
-        kind: hit.kind,
-      },
-    };
-  }
-
-  const { getPricingForModel: resolveConst } = await import("open-sse/providers/pricing.js");
-  const rates = builtInRates(provider, model, resolveConst);
-  return { rates, pricing: rates ? builtIn : unpriced };
+  const models = provider && model ? await pricingKv.get(provider) : null;
+  return resolveTariff(provider, model, models);
 }
 
 // Atomic merge inside transaction (per-provider read-modify-write)

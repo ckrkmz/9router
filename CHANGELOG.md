@@ -1,3 +1,8 @@
+# v0.5.123-enterprise.27 (unreleased)
+
+## Fixes
+- **Usage**: add a dry-run-first maintenance CLI to reprice historical $0 usage and update daily totals, with a private SQLite backup before changes. Budget settlements are skipped.
+
 # v0.5.123-enterprise.26 (2026-12-03)
 
 ## Features

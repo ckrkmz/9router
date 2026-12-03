@@ -10,6 +10,21 @@ Her iki uçta varsayılan dönem 7d; seçenekler 1h, 24h, 7d, 30d, 90d, all ve u
 - CSV/JSON indirirken önce aynı sorguda sayı ve en büyük satır kimliği alınır. 1.000.000 satırın üstünde indirme başlamadan 413 döner. İstemci okudukça en fazla 256 kayıt okunur; açık transaction tutulmaz. Başlangıçtan sonra eklenen satırlar girmez; eşzamanlı silinen satırlar atlanabilir. Bağlantı adı/e-posta, anahtar/parmak izi, endpoint sorgu parametreleri ve serbest meta/gövde alınmaz. CSV çift tırnakları ikiye katlar, alanları gerektiğinde tırnaklar ve formül başlatabilen hücrelerin başına tek tırnak koyar.
 - Aralık sorguları mevcut `idx_uh_ts`, indirme sayfaları tamsayı birincil anahtarı kullanır. Migration ve yeni bağımlılık gerekmedi. Analiz sorguları senkron SQLite adaptöründe çalışır; yük ölçümü tek bir rapora aittir, eşzamanlı üretim trafiğine değil.
 
+## Repricing historical $0 usage
+
+An admin can fill in historical $0 usage with recorded tokens where today's tariff gives a positive estimated cost. Run from a source checkout (the npm package does not include the script or its source imports); no `npm install` is needed. Use Node 22.5 or later. Pass `--experimental-sqlite` before Node 22.13 and `--experimental-detect-module` before Node 22.7.
+
+```sh
+TZ=UTC DATA_DIR=/path/to/data node scripts/enterprise/reprice-usage.mjs --provider codex
+TZ=UTC DATA_DIR=/path/to/data node scripts/enterprise/reprice-usage.mjs --provider codex --apply
+```
+
+Set `TZ` to the server's timezone so the printed dates match its daily counters. `--from` and `--to` are inclusive local dates. The default database is `$DATA_DIR/db/data.sqlite` (normally `~/.9router/db/data.sqlite` on Linux). `--db` can point to a different SQLite file. The live pricing catalog comes from `DATA_DIR` when set, otherwise from the parent of the standard `db` subdirectory or beside the SQLite file for other layouts.
+
+The default run previews rows, tokens and USD to add without modifying database records. SQLite may open or initialize its usual WAL sidecar files while reading. `--apply` saves a mode `0600` SQLite backup in the database's `backups/` directory before updating history and existing daily cost counters together. The report counts missing daily rows and counters. Use a native SQLite server connection for concurrent traffic; stop a server using the `sql.js` fallback before applying because it saves its own in-memory copy of the database.
+
+Positive costs and budget settlements are left alone. The settled rows store `meta.pricing.source: "user"` and the budget policy's date in `meta.pricing.version`; ordinary user tariffs store `updatedAt` or `version: "legacy"`. Analytics and exports read history directly. The lifetime count in `_meta`, budget data, request details, and audit logs are unaffected.
+
 ## Yerel doğrulama
 
 - Node 24, dört Vitest worker, ayrı HOME/DATA_DIR ve sentetik veriler. Hedefli usage/inference/dashboard-rbac: 38 dosyada 442 geçti. Yeni testler tarih sınırlarını, ölçülmeyen gecikmeyi, anahtar rotasyonunu, yanıt baytlarında sır sızıntısını, CSV kaçışını, JSON sayfa sınırlarını, satır üst sınırını, viewer 403 ve tarife değişimini kapsıyor. sql.js üzerinde ilk 20 ve dışa aktarma da doğrulandı.
