@@ -43,6 +43,9 @@ export default {
     baseUrl: "https://chatgpt.com/backend-api/codex/responses",
     format: "openai-responses",
     forceStream: true,
+    // Codex streams keep emitting events while reasoning; a 2-minute silence means
+    // the upstream dropped the response, so fail fast instead of the 6-minute default.
+    stallTimeoutMs: 120000,
     cliVersion: CODEX_CLI_VERSION,
     headers: {
       originator: "codex_cli_rs",
