@@ -8,23 +8,27 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const originalFetch = global.fetch;
+const proxyAwareFetch = vi.hoisted(() => vi.fn());
+vi.mock("open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch }));
+
+beforeEach(() => {
+  proxyAwareFetch.mockReset();
+  vi.resetModules();
+  // The real proxy module replaces global fetch when it loads.
+  vi.stubGlobal("fetch", proxyAwareFetch);
+});
+afterEach(() => vi.unstubAllGlobals());
 
 function mockFetchOnce(payload, { ok = true, status = 200 } = {}) {
-  const fn = vi.fn().mockResolvedValue({
+  return proxyAwareFetch.mockResolvedValue({
     ok,
     status,
     json: () => Promise.resolve(payload),
     text: () => Promise.resolve(JSON.stringify(payload)),
   });
-  global.fetch = fn;
-  return fn;
 }
 
 describe("refreshAccessToken — config-driven profiles", () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.resetModules(); global.fetch = originalFetch; });
-  afterEach(() => { global.fetch = originalFetch; });
-
   it("iflow: Basic Auth header from clientId:clientSecret, form body keeps client_secret", async () => {
     const fm = mockFetchOnce({ access_token: "if-acc", refresh_token: "if-rot", expires_in: 3600 });
     const { refreshAccessToken } = await import("open-sse/services/tokenRefresh/providers.js");
@@ -103,9 +107,6 @@ describe("refreshAccessToken — config-driven profiles", () => {
   });
 });
 describe("Cline refresh", () => {
-  beforeEach(() => { vi.clearAllMocks(); vi.resetModules(); global.fetch = originalFetch; });
-  afterEach(() => { global.fetch = originalFetch; });
-
   it("uses the extension JSON refresh contract", async () => {
     const expiresAt = new Date(Date.now() + 3600 * 1000).toISOString();
     const fm = mockFetchOnce({

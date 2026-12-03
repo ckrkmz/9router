@@ -5,8 +5,7 @@
  * into standard OpenAI-compatible Server-Sent Events.
  */
 
-import { AWS_REGION_PATTERN } from "../config/awsConstants.js";
-import { KIRO_RUNTIME_REGIONS } from "../config/kiroConstants.js";
+import { isValidAwsRegion, KIRO_DEFAULT_REGION, KIRO_RUNTIME_REGIONS } from "../config/kiroConstants.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -20,13 +19,13 @@ export const KIRO_IDE_ACP_USER_AGENT = "KiroIDE-1.4.154-KiroIDE/acp-client";
  * @param {string} [region="us-east-1"]
  * @returns {string}
  */
-export function buildKiroCreateResponseUrl(region = "us-east-1") {
+export function buildKiroCreateResponseUrl(region = KIRO_DEFAULT_REGION) {
   const requested = typeof region === "string" ? region.trim() : "";
   // The region is spliced into the hostname that receives the bearer token, so
   // only a validated runtime region may reach it; anything else keeps us-east-1.
-  const reg = AWS_REGION_PATTERN.test(requested) && KIRO_RUNTIME_REGIONS.has(requested)
+  const reg = isValidAwsRegion(requested) && KIRO_RUNTIME_REGIONS.has(requested)
     ? requested
-    : "us-east-1";
+    : KIRO_DEFAULT_REGION;
   return `https://runtime.${reg}.kiro.dev/v1/responses`;
 }
 

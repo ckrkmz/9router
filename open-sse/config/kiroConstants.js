@@ -26,9 +26,24 @@ export const KIRO_TOOL_ID_MAX_LENGTH = 64;
 export const KIRO_CODEWHISPERER_TARGET =
   "AmazonCodeWhispererStreamingService.GenerateAssistantResponse";
 export const KIRO_ENDPOINT_FALLBACK_STATUSES = new Set([401, 403, 404]);
+export const KIRO_DEFAULT_REGION = "us-east-1";
+export const KIRO_AWS_REGION_PATTERN = /^[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-\d{1,2}$/;
+
+export function isValidAwsRegion(region) {
+  return typeof region === "string" && KIRO_AWS_REGION_PATTERN.test(region);
+}
+
+export function resolveKiroOidcTokenUrl(region, log = console) {
+  if (!isValidAwsRegion(region)) {
+    log?.warn?.("TOKEN_REFRESH", `Invalid or missing Kiro AWS region; using ${KIRO_DEFAULT_REGION}`);
+    region = KIRO_DEFAULT_REGION;
+  }
+  return `https://oidc.${region}.amazonaws.com/token`;
+}
+
 // Regions the Kiro runtime data plane serves. Only one of these may be spliced
 // into the hostname that receives the bearer token.
-export const KIRO_RUNTIME_REGIONS = new Set(["us-east-1", "eu-central-1"]);
+export const KIRO_RUNTIME_REGIONS = new Set([KIRO_DEFAULT_REGION, "eu-central-1"]);
 
 // Public default CodeWhisperer profile ARNs (us-east-1), keyed by auth method.
 // Used when an account cannot resolve its own profileArn. Builder ID and social

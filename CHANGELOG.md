@@ -1,3 +1,10 @@
+# v0.5.123-enterprise.28 (unreleased)
+
+## Security
+- **OIDC**: validate discovery, token, and key endpoints before fetching, disable redirects, and keep client secrets out of errors (GHSA-8g4w).
+- **Kiro**: validate AWS regions before building credentialed request URLs and fall back to the default region for invalid inputs (GHSA-6mwv).
+- **Providers**: redact secrets from connection responses while preserving stored credentials when clients edit returned metadata.
+
 # v0.5.123-enterprise.27 (2026-12-03)
 
 ## Fixes

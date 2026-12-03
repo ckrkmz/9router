@@ -28,9 +28,13 @@ export async function POST(request) {
     }
 
     const discovery = await fetchOidcDiscovery(issuerUrl);
+    const tokenEndpoint = discovery.token_endpoint;
+    if (typeof tokenEndpoint !== "string" || !tokenEndpoint.trim()) {
+      return NextResponse.json({ error: "OIDC discovery did not provide a token endpoint" }, { status: 500 });
+    }
     const redirectUri = `${getPublicOrigin(request)}/api/auth/oidc/callback`;
     const secretProbe = await probeOidcClientSecret({
-      tokenEndpoint: discovery.token_endpoint,
+      tokenEndpoint,
       clientId,
       clientSecret,
       redirectUri,
@@ -47,7 +51,7 @@ export async function POST(request) {
         scopes,
         redirectUri,
         authorizationEndpoint: discovery.authorization_endpoint || "",
-        tokenEndpoint: discovery.token_endpoint || "",
+        tokenEndpoint,
         jwksUri: discovery.jwks_uri || "",
         error: `Discovery loaded, but the client secret is not valid: ${secretProbe.message}`,
       });
@@ -63,7 +67,7 @@ export async function POST(request) {
       scopes,
       redirectUri,
       authorizationEndpoint: discovery.authorization_endpoint || "",
-      tokenEndpoint: discovery.token_endpoint || "",
+      tokenEndpoint,
       jwksUri: discovery.jwks_uri || "",
       message: secretProbe.message,
     });

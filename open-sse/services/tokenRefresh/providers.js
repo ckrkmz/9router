@@ -1,6 +1,7 @@
 import { OAUTH_PERMANENT_MARKERS } from "../../config/inferenceErrors.js";
 import { PROVIDERS, PROVIDER_OAUTH } from "../../config/providers.js";
 import { OAUTH_ENDPOINTS, GITHUB_COPILOT, buildKimiHeaders } from "../../config/appConstants.js";
+import { KIRO_DEFAULT_REGION, resolveKiroOidcTokenUrl } from "../../config/kiroConstants.js";
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { dedupRefresh } from "./dedup.js";
 import { buildExternalIdpRefreshParams } from "../../../src/lib/oauth/kiroExternalIdp.js";
@@ -372,10 +373,7 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
   }
 
   if (clientId && clientSecret) {
-    const isIDC = authMethod === "idc";
-    const endpoint = isIDC && region
-      ? `https://oidc.${region}.amazonaws.com/token`
-      : "https://oidc.us-east-1.amazonaws.com/token";
+    const endpoint = resolveKiroOidcTokenUrl(authMethod === "idc" ? region : KIRO_DEFAULT_REGION, log ?? console);
 
     const response = await proxyAwareFetch(endpoint, {
       method: "POST",

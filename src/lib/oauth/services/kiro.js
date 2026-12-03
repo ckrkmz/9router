@@ -1,4 +1,5 @@
 import { KIRO_CONFIG, assertValidAwsRegion } from "../constants/oauth.js";
+import { KIRO_DEFAULT_REGION, resolveKiroOidcTokenUrl } from "open-sse/config/kiroConstants.js";
 import { buildKiroIdentityHeaders } from "open-sse/shared/kiroIdentity.js";
 
 /**
@@ -176,13 +177,11 @@ export class KiroService {
    * Refresh token using refresh token
    */
   async refreshToken(refreshToken, providerSpecificData = {}) {
-    const { authMethod, clientId, clientSecret, region } = providerSpecificData;
+    const { clientId, clientSecret, region = KIRO_DEFAULT_REGION } = providerSpecificData;
 
     // AWS SSO OIDC refresh (Builder ID or IDC)
     if (clientId && clientSecret) {
-      const safeRegion = region || "us-east-1";
-      assertValidAwsRegion(safeRegion);
-      const endpoint = `https://oidc.${safeRegion}.amazonaws.com/token`;
+      const endpoint = resolveKiroOidcTokenUrl(region);
 
       const response = await fetch(endpoint, {
         method: "POST",

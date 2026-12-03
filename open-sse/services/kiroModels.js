@@ -23,8 +23,8 @@ import { v4 as uuidv4 } from "uuid";
 import { createHash } from "crypto";
 import { refreshKiroToken } from "./tokenRefresh.js";
 import { buildKiroIdentityHeaders } from "../shared/kiroIdentity.js";
+import { isValidAwsRegion, KIRO_DEFAULT_REGION } from "../config/kiroConstants.js";
 
-const DEFAULT_REGION = "us-east-1";
 const FETCH_TIMEOUT_MS = 30_000;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes per credential
 
@@ -48,10 +48,8 @@ function stripSyntheticSuffixes(id) {
  *   arn:aws:codewhisperer:us-east-1:123456789012:profile/ABC
  */
 function regionFromProfileArn(profileArn) {
-  if (!profileArn || typeof profileArn !== "string") return DEFAULT_REGION;
-  const parts = profileArn.split(":");
-  if (parts.length >= 4 && parts[3]) return parts[3];
-  return DEFAULT_REGION;
+  const region = typeof profileArn === "string" ? profileArn.split(":")[3] : undefined;
+  return isValidAwsRegion(region) ? region : KIRO_DEFAULT_REGION;
 }
 
 /**

@@ -511,6 +511,7 @@ Runtime visibility sources:
 Environment variables actively used by code:
 
 - App/auth: `JWT_SECRET`, `INITIAL_PASSWORD`
+- OIDC: `OIDC_ALLOWED_HOSTS` accepts comma-separated exact hostnames for internal identity providers. Matching ignores case, trailing dots and ports. Listed hosts may use HTTP or HTTPS; other hosts must use public HTTPS. Loopback, link-local and unspecified addresses are always blocked.
 - Storage: `DATA_DIR`, `ALLOW_SQLJS` (enterprise opt-in for the less durable fallback)
 - Security hashing: `API_KEY_SECRET`, `MACHINE_ID_SALT`
 - Logging: `ENABLE_REQUEST_LOGS`, `LOG_RETENTION_MAX_DAYS`

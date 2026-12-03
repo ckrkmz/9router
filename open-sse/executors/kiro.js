@@ -8,7 +8,9 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import {
+  isValidAwsRegion,
   KIRO_CODEWHISPERER_TARGET,
+  KIRO_DEFAULT_REGION,
   KIRO_ENDPOINT_FALLBACK_STATUSES,
   KIRO_RUNTIME_REGIONS,
   resolveKiroModel,
@@ -25,9 +27,9 @@ import { buildKiroIdentityHeaders } from "../shared/kiroIdentity.js";
 const KIRO_REPAIR_BUFFER_MAX_BYTES = 8 * 1024 * 1024;
 // Regions per service host; a region outside the set is never spliced into the hostname.
 const KIRO_SERVICE_REGIONS = {
-  q: new Set(["us-east-1", "eu-central-1"]),
+  q: new Set([KIRO_DEFAULT_REGION, "eu-central-1"]),
   runtime: KIRO_RUNTIME_REGIONS,
-  codewhisperer: new Set(["us-east-1"]),
+  codewhisperer: new Set([KIRO_DEFAULT_REGION]),
 };
 const KIRO_REPAIR_HEARTBEAT_MS = 10_000;
 const KIRO_SHORT_FINAL_MAX_CHARS = 800;
@@ -317,7 +319,9 @@ export class KiroExecutor extends BaseExecutor {
     // q/codewhisperer first is safe for every auth method (CLIRO parity).
 
     // Only a covered region reaches the hostname that receives the bearer token.
-    const requestedRegion = (credentials?.providerSpecificData?.region || "us-east-1").trim();
+    const region = credentials?.providerSpecificData?.region;
+    const trimmedRegion = typeof region === "string" ? region.trim() : "";
+    const requestedRegion = isValidAwsRegion(trimmedRegion) ? trimmedRegion : KIRO_DEFAULT_REGION;
     const regionalize = (u) => {
       if (!u.includes("amazonaws.com")) return u;
       const service = u.match(/\/\/([a-z]+)\.[a-z0-9-]+\.amazonaws\.com/)?.[1];

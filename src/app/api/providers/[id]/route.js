@@ -7,7 +7,7 @@ import {
   updateProviderConnection,
   deleteProviderConnection,
 } from "@/models";
-import { toProviderConnectionResponse, usesAwsCredentialForm } from "@/lib/providerConnectionResponse";
+import { mergeProviderSpecificData, toProviderConnectionResponse, usesAwsCredentialForm } from "@/lib/providerConnectionResponse";
 
 function normalizeProxyConfig(body = {}) {
   const hasAnyProxyField =
@@ -142,10 +142,9 @@ async function putHandler(request, { params }) {
       if (isAwsCredential && incomingProviderSpecificData.sessionToken === "") {
         delete incomingProviderSpecificData.sessionToken;
       }
-      updateData.providerSpecificData = {
-        ...(existing.providerSpecificData || {}),
-        ...incomingProviderSpecificData,
-      };
+      updateData.providerSpecificData = mergeProviderSpecificData(
+        existing.providerSpecificData, incomingProviderSpecificData
+      );
       if (isAwsCredential && incomingProviderSpecificData.sessionToken === null) {
         delete updateData.providerSpecificData.sessionToken;
       }
