@@ -1,4 +1,4 @@
-# v0.5.123-enterprise.29 (unreleased)
+# v0.5.123-enterprise.29 (2026-12-03)
 
 ## Security
 - **Image preload**: classify resolved addresses with the shared SSRF guard, blocking `::`, NAT64, IPv4-compatible and hex-mapped IPv6 forms of internal addresses.
