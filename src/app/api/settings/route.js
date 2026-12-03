@@ -3,12 +3,14 @@ import { validateHeadroomUrl } from "@/lib/headroom/transport.js";
 import { audit, auditActor } from "@/lib/observability/audit";
 import { ACCOUNT_STRATEGIES } from "@/shared/constants/accountRouting";
 import { normalizeRoleList } from "@/lib/auth/dashboardRoles";
+import { getInitialPassword, validateNewPassword } from "@/lib/auth/dashboardPassword";
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
 import { resetComboRotation } from "open-sse/services/combo.js";
 import { requireDashboardAdmin } from "@/dashboardGuard";
 import { validRetention } from "@/lib/db/logRetention";
+import { MAX_LOG_RETENTION_DAYS, MIN_LOG_RETENTION_DAYS } from "@/shared/constants/logStorage";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
@@ -66,6 +68,8 @@ export async function PATCH(request) {
 
     // If updating password, hash it
     if (body.newPassword) {
+      const problem = validateNewPassword(body.newPassword);
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 });
       const settings = await getSettings();
       const currentHash = settings.password;
 
@@ -80,8 +84,7 @@ export async function PATCH(request) {
         }
       } else {
         // First time setting password, no current password needed
-        // Allow empty currentPassword or default "123456"
-        if (body.currentPassword && body.currentPassword !== "123456") {
+        if (body.currentPassword && body.currentPassword !== getInitialPassword()) {
            return NextResponse.json({ error: "Invalid current password" }, { status: 401 });
         }
       }
@@ -107,7 +110,7 @@ export async function PATCH(request) {
       return NextResponse.json({ error: "Invalid provider routing settings" }, { status: 400 });
     }
     if ("auditRetentionDays" in updates && !validRetention(updates.auditRetentionDays))
-      return NextResponse.json({ error: "auditRetentionDays must be an integer from 1 to 3650" }, { status: 400 });
+      return NextResponse.json({ error: `auditRetentionDays must be an integer from ${MIN_LOG_RETENTION_DAYS} to ${MAX_LOG_RETENTION_DAYS}` }, { status: 400 });
     const identity = await auditActor(request);
     const settings = await updateSettings(updates, { providerRouting });
 

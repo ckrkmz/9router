@@ -29,6 +29,7 @@ beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "9router-rotation-"));
   vi.stubEnv("HOME", dir);
   vi.stubEnv("DATA_DIR", dir);
+  vi.stubEnv("INITIAL_PASSWORD", "fixture-admin-password");
   vi.stubEnv("API_KEY_SECRET", ""); // exercise persisted pepper by default
   vi.resetModules();
   delete global._dbAdapter;

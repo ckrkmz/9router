@@ -14,6 +14,7 @@ let exit;
 beforeEach(() => {
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
   vi.stubEnv("NEXT_PHASE", "phase-production-server");
+  vi.stubEnv("JWT_SECRET", "test-only-jwt-secret-for-startup-recovery");
   exit = vi.spyOn(process, "exit").mockImplementation(() => {});
 });
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllEnvs(); });

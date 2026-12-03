@@ -3,6 +3,18 @@ export async function register() {
     const { initConsoleLogCapture } = await import("@/lib/consoleLogBuffer");
     initConsoleLogCapture();
     if (!["phase-production-build", "phase-export", "phase-static"].includes(process.env.NEXT_PHASE)) {
+      if (process.env.NODE_ENV === "production") {
+        const { default: { validateDashboardStartup } } = await import("../startup-config.cjs");
+        const host = process.env.NINEROUTER_BIND_HOST ||
+          (process.env.__NEXT_PRIVATE_STANDALONE_CONFIG ? process.env.HOSTNAME : undefined);
+        try {
+          validateDashboardStartup(host, process.env.JWT_SECRET);
+        } catch (error) {
+          const { writeSync } = await import("node:fs");
+          try { writeSync(2, `[startup] Fatal configuration error: ${error.message} Exiting (1)\n`); }
+          finally { process.exit(1); }
+        }
+      }
       const { initDb } = await import("@/lib/db/index.js");
       const { startNotifications } = await import("@/lib/notifications/scheduler");
       try {

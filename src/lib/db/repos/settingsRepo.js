@@ -1,9 +1,9 @@
-import { endCaptureWindow } from "../logRetention.js";
+import { endCaptureWindow, logRetentionDays } from "../logRetention.js";
 import { COMPRESSION_PROFILES, isCompressionProfile } from "../../../../open-sse/config/compressionProfiles.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 
-import { nextSessionEpoch } from "../../auth/dashboardRoles.js";
+import { nextSessionEpoch, sessionEpoch } from "../../auth/dashboardRoles.js";
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
@@ -48,7 +48,6 @@ const DEFAULT_SETTINGS = {
   samlAttributeName: "name",
   enableObservability: process.env.OBSERVABILITY_ENABLED !== "false",
   debugBodyLoggingUntil: null,
-  auditRetentionDays: 180,
   observabilityMaxRecords: 200,
   observabilityBatchSize: 20,
   observabilityFlushIntervalMs: 5000,
@@ -90,6 +89,7 @@ async function readRaw() {
 // Merge raw settings with defaults; backward-compat for missing keys
 export function mergeWithDefaults(raw) {
   const merged = { ...DEFAULT_SETTINGS, ...(raw || {}) };
+  merged.auditRetentionDays = logRetentionDays(merged.auditRetentionDays);
   for (const [key, defVal] of Object.entries(DEFAULT_SETTINGS)) {
     if (merged[key] === undefined) {
       if (
@@ -123,12 +123,13 @@ export async function getSettings() {
 }
 
 // Atomic read-merge-write inside transaction (prevents losing concurrent updates)
-export async function updateSettings(updates, { revokeSessions = false, providerRouting } = {}) {
+export async function updateSettings(updates, { revokeSessions = false, providerRouting, expectedSessionEpoch } = {}) {
   const db = await getAdapter();
   let next;
   db.transaction(function () {
     const row = db.get(`SELECT data FROM settings WHERE id = 1`);
     const current = row ? parseJson(row.data, {}) : {};
+    if (expectedSessionEpoch !== undefined && sessionEpoch(current) !== expectedSessionEpoch) return;
     next = { ...current, ...updates, sessionEpoch: current.sessionEpoch ?? 0 };
     if (providerRouting) {
       const { provider, strategy, stickyLimit } = providerRouting;
@@ -148,7 +149,7 @@ export async function updateSettings(updates, { revokeSessions = false, provider
       [stringifyJson(next)],
     );
   });
-  return mergeWithDefaults(next);
+  return next ? mergeWithDefaults(next) : null;
 }
 
 export async function isCloudEnabled() {

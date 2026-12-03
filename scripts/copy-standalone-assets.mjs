@@ -31,11 +31,10 @@ export function copyStandaloneAssets({ projectRoot = process.cwd(), distDir = pr
   }
 
   // Without it beside server.js the standalone build serves requests unsanitized.
-  const serverWrapperSource = resolve(projectRoot, "custom-server.js");
-  const serverWrapperDestination = resolve(standaloneDir, "custom-server.js");
-  if (existsSync(serverWrapperSource)) {
-    cpSync(serverWrapperSource, serverWrapperDestination, { force: true });
-    console.log(`[standalone-assets] Copied custom-server.js to ${serverWrapperDestination}`);
+  if (existsSync(resolve(projectRoot, "custom-server.js"))) {
+    for (const file of ["custom-server.js", "trusted-proxies.cjs", "startup-config.cjs"]) {
+      cpSync(resolve(projectRoot, file), resolve(standaloneDir, file), { force: true });
+    }
   }
 }
 

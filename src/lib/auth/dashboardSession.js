@@ -7,17 +7,18 @@ import { DATA_DIR } from "@/lib/dataDir";
 import { getSettings } from "@/lib/localDb";
 
 import { ADMIN, VIEWER, sessionEpoch } from "./dashboardRoles.js";
+import { matchesDashboardPassword, usesDefaultPassword } from "./dashboardPassword.js";
+import startupConfig from "../../../startup-config.cjs";
 
-const DEFAULT_PASSWORD = "123456";
 const SESSION_MAX_AGE_SEC = 24 * 60 * 60;
 
 function loadJwtSecret() {
-  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (startupConfig.hasConfiguredJwtSecret(process.env.JWT_SECRET)) return process.env.JWT_SECRET;
   const file = path.join(DATA_DIR, "jwt-secret");
   try {
     return fs.readFileSync(file, "utf8").trim();
   } catch {}
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   const generated = crypto.randomBytes(32).toString("hex");
   fs.writeFileSync(file, generated, { mode: 0o600 });
   return generated;
@@ -42,7 +43,8 @@ export async function createDashboardAuthToken(claims, settings = null) {
 }
 
 export async function verifyDashboardAuthToken(token) {
-  return !!(await getDashboardAuthSession(token));
+  const session = await getDashboardAuthSession(token);
+  return Boolean(session && !session.mustChangePassword);
 }
 
 export async function getDashboardAuthSession(token) {
@@ -50,7 +52,14 @@ export async function getDashboardAuthSession(token) {
   try {
     const { payload } = await jwtVerify(token, SECRET, { algorithms: ["HS256"], requiredClaims: ["exp"] });
     if (payload.authenticated !== true || ![ADMIN, VIEWER].includes(payload.role)) return null;
-    return payload.sessionEpoch === sessionEpoch(await getSettings()) ? payload : null;
+    const settings = await getSettings();
+    if (payload.sessionEpoch !== sessionEpoch(settings)) return null;
+    if (payload.role === ADMIN && !payload.oidc && !payload.saml) {
+      // Cookies issued by older versions using the default were unrestricted.
+      // Require a fresh local login to obtain a password setup session.
+      if ((payload.mustChangePassword === true) !== await usesDefaultPassword(settings)) return null;
+    }
+    return payload;
   } catch {
     return null;
   }
@@ -73,10 +82,5 @@ export function clearDashboardAuthCookie(cookieStore) {
 
 // Verify the current dashboard password (re-auth for sensitive actions).
 export async function verifyDashboardPassword(password) {
-  if (typeof password !== "string" || !password) return false;
-  const settings = await getSettings();
-  const storedHash = settings?.password;
-  if (storedHash) return bcrypt.compare(password, storedHash);
-  const initialPassword = process.env.INITIAL_PASSWORD || DEFAULT_PASSWORD;
-  return password === initialPassword;
+  return matchesDashboardPassword(password, await getSettings());
 }

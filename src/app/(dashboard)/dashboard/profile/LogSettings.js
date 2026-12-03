@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Button, ConfirmModal, Input } from "@/shared/components";
+import { MAX_LOG_RETENTION_DAYS, MIN_LOG_RETENTION_DAYS } from "@/shared/constants/logStorage";
 
 import { SettingsCard } from "./SessionSettings";
 
 const warning =
-  "Debug capture stores prompts and responses. Credentials are masked, but personal information may remain. Bodies are cleared 24 hours after capture ends.";
+  "Debug capture stores prompts and responses. Credentials are masked, but personal information may remain. Bodies are cleared 24 hours after capture ends, or sooner if disk space is critical.";
 const pageSize = 20;
 export default function LogSettings({ settings }) {
   const [until, setUntil] = useState(() =>
@@ -16,7 +17,8 @@ export default function LogSettings({ settings }) {
   const [days, setDays] = useState(settings.auditRetentionDays);
   const [confirm, setConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [captureMessage, setCaptureMessage] = useState("");
+  const [retentionMessage, setRetentionMessage] = useState("");
   const [filters, setFilters] = useState({});
   const [page, setPage] = useState(1);
   const [revision, reload] = useState(0);
@@ -56,10 +58,10 @@ export default function LogSettings({ settings }) {
       });
       if (!r.ok) throw new Error();
       setUntil((await r.json()).debugBodyLoggingUntil);
-      setMessage("");
+      setCaptureMessage("");
       reload((v) => v + 1);
     } catch {
-      setMessage("Could not change debug capture.");
+      setCaptureMessage("Could not change debug capture.");
     } finally {
       setBusy(false);
       setConfirm(null);
@@ -76,10 +78,10 @@ export default function LogSettings({ settings }) {
         body: JSON.stringify({ auditRetentionDays: Number(days) }),
       });
       if (!r.ok) throw new Error();
-      setMessage("Retention saved.");
+      setRetentionMessage("Retention saved.");
       reload((v) => v + 1);
     } catch {
-      setMessage("Could not save retention.");
+      setRetentionMessage("Could not save retention.");
     } finally {
       setBusy(false);
     }
@@ -133,6 +135,7 @@ export default function LogSettings({ settings }) {
             </Button>
           </form>
         </div>
+        <p role="status" className="text-[13px] text-text-muted">{captureMessage}</p>
         <ConfirmModal
           isOpen={confirm !== null}
           onClose={() => setConfirm(null)}
@@ -143,15 +146,20 @@ export default function LogSettings({ settings }) {
           loading={busy}
         />
       </SettingsCard>
-      <SettingsCard icon="receipt_long" title="Audit log">
+      <SettingsCard icon="history" title="Log retention">
+        <p id="retention-hint" className="my-2 text-[13px] text-text-muted">
+          Applies to usage history, request details, and audit logs.
+        </p>
         <form className="my-3 flex flex-wrap items-end gap-3" onSubmit={saveDays}>
           <Input
             id="retention-days"
+            name="auditRetentionDays"
+            aria-describedby="retention-hint"
             label="Retention (days)"
             type="number"
             required
-            min={1}
-            max={3650}
+            min={MIN_LOG_RETENTION_DAYS}
+            max={MAX_LOG_RETENTION_DAYS}
             value={days}
             onChange={(e) => setDays(e.target.value)}
           />
@@ -159,6 +167,9 @@ export default function LogSettings({ settings }) {
             Save retention
           </Button>
         </form>
+        <p role="status" className="text-[13px] text-text-muted">{retentionMessage}</p>
+      </SettingsCard>
+      <SettingsCard icon="receipt_long" title="Audit log">
         <form className="my-3 flex flex-wrap items-end gap-3" onSubmit={filter}>
           <Input id="audit-action" name="action" label="Action" placeholder="key.rotate" />
           <Input id="audit-start" name="startDate" label="From" type="datetime-local" />
@@ -233,7 +244,6 @@ export default function LogSettings({ settings }) {
             Next
           </Button>
         </div>
-        <p role="status" className="text-[13px] text-text-muted">{message}</p>
       </SettingsCard>
     </>
   );

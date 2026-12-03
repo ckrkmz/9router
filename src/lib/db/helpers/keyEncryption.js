@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getDataDir } from "../../dataDir.js";
+import { getDataDir, restrictPermissions } from "../../dataDir.js";
 import { FatalStartupError } from "../fatalStartupError.js";
 
 const keys = new WeakMap();
@@ -25,13 +25,13 @@ export function initializeEncryption(db) {
   if (!encrypted && !fs.existsSync(file)) {
     const temp = file + "." + randomUUID();
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    fs.chmodSync(path.dirname(file), 0o700);
     try {
       fs.writeFileSync(temp, randomBytes(32), { flag: "wx", mode: 0o600, flush: true });
       try { fs.linkSync(temp, file); } catch (err) { if (err.code !== "EEXIST") throw err; }
     } finally { fs.rmSync(temp, { force: true }); }
   }
   const key = readKey(file);
+  restrictPermissions(file, 0o600);
   const check = createHmac("sha256", key).update("9router:gateway-kek-check:v1").digest("hex");
   const saved = db.get("SELECT value FROM _meta WHERE key='gatewayKekCheck'");
   if (encrypted && saved?.value !== check) throw unavailable(file);

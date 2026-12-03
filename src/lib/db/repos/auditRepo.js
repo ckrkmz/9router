@@ -1,4 +1,3 @@
-// Retention runs during driver startup; load the driver only for standalone requests.
 async function auditDatabase() {
   const { getAdapter } = await import("../driver.js");
   return getAdapter();
@@ -19,8 +18,4 @@ export async function listAuditEntries({ startDate, endDate, action, page, pageS
   const db = await auditDatabase();
   return db.all("SELECT * FROM auditLog" + filter + " ORDER BY timestamp DESC,id DESC LIMIT ? OFFSET ?",
     [...args, pageSize + 1, (page - 1) * pageSize]);
-}
-
-export function deleteAuditEntriesThrough(db, cutoff) {
-  db.run("DELETE FROM auditLog WHERE timestamp <= ?", [cutoff], { saveOnlyIfChanged: true });
 }

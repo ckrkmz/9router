@@ -61,12 +61,31 @@ describe("custom-server peer header sanitizing", () => {
   });
 
   it("marks via-proxy and adopts the forwarded IP for a loopback proxy hop", async () => {
-    const headers = await get({ "x-forwarded-for": "203.0.113.9, 10.0.0.1", "x-9r-socket-ip": "203.0.113.9" });
+    const headers = await get({
+      "x-forwarded-for": "203.0.113.9, 10.0.0.1",
+      "x-9r-socket-ip": "203.0.113.9",
+      "x-real-ip": "198.51.100.10",
+    });
 
     expect(headers["x-9r-via-proxy"]).toBe("1");
-    expect(headers["x-9r-real-ip"]).toBe("203.0.113.9");
+    expect(headers["x-9r-real-ip"]).toBe("10.0.0.1");
     expect(headers["x-9r-socket-ip"]).toMatch(/^(::ffff:)?127\.0\.0\.1$/);
     expect(headers["x-forwarded-for"]).toBeUndefined();
+  });
+
+  it("uses X-Real-IP alone for a loopback proxy and strips the raw header", async () => {
+    const headers = await get({ "x-real-ip": "2001:0db8::10" });
+
+    expect(headers["x-9r-via-proxy"]).toBe("1");
+    expect(headers["x-9r-real-ip"]).toBe("2001:db8::10");
+    expect(headers["x-real-ip"]).toBeUndefined();
+  });
+
+  it("does not stamp a client IP when the proxy supplies a malformed X-Real-IP", async () => {
+    const headers = await get({ "x-real-ip": "not-an-ip" });
+
+    expect(headers["x-9r-via-proxy"]).toBe("1");
+    expect(headers["x-9r-real-ip"]).toBeUndefined();
   });
 
   // chat.js snapshots every client header into the request detail. Anything that grants

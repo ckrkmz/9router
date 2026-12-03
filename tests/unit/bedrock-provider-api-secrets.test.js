@@ -41,6 +41,7 @@ describe("Bedrock connection API secrets", () => {
   beforeEach(async () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "9router-bedrock-api-secrets-"));
     process.env.DATA_DIR = tempDir;
+    vi.stubEnv("INITIAL_PASSWORD", "bedrock-test-dashboard-password");
     delete global._dbAdapter;
     vi.resetModules();
     vi.doMock("next/server", () => ({
@@ -60,6 +61,7 @@ describe("Bedrock connection API secrets", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.doUnmock("next/server");
     vi.resetModules();
     global._dbAdapter?.instance?.close?.();

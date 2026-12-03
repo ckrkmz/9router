@@ -11,6 +11,7 @@ let db, repo, update, list, admin, viewer, select, withKey;
 beforeAll(async () => {
   vi.stubEnv("DATA_DIR", dir);
   vi.stubEnv("JWT_SECRET", "key-pin-test-dashboard-session-secret");
+  vi.stubEnv("INITIAL_PASSWORD", "key-pin-test-password");
   db = await (await import("@/lib/db/driver.js")).getAdapter();
   repo = await import("@/lib/db/index.js");
   ({ PUT: update } = await import("@/app/api/keys/[id]/route.js"));

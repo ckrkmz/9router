@@ -45,7 +45,8 @@ describe("Driver fallback chain", () => {
     }
   });
 
-  it("falls back to sql.js when both native drivers unavailable", async () => {
+  it("falls back to sql.js when both native drivers unavailable and ALLOW_SQLJS=1", async () => {
+    vi.stubEnv("ALLOW_SQLJS", "1");
     vi.doMock("@/lib/db/adapters/betterSqliteAdapter.js", () => {
       throw new Error("simulated unavailable");
     });
@@ -55,5 +56,6 @@ describe("Driver fallback chain", () => {
     const { getAdapter } = await import("@/lib/db/driver.js");
     const db = await getAdapter();
     expect(db.driver).toBe("sql.js");
+    vi.unstubAllEnvs();
   });
 });

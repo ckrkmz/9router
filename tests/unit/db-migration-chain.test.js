@@ -76,7 +76,7 @@ describe("Schema migrations", () => {
   it("upgrades v6 usage rows to nullable indexed IDs; replay leaves data intact", async () => {
     const db = await (await import("@/lib/db/driver.js")).getAdapter();
     db.exec("DROP INDEX idx_uh_request; ALTER TABLE usageHistory DROP COLUMN requestId");
-    db.run("INSERT INTO usageHistory(timestamp,cost) VALUES('2026-01-01', 1.5)");
+    db.run("INSERT INTO usageHistory(timestamp,cost) VALUES(?, 1.5)", [new Date().toISOString()]);
     db.run("UPDATE _meta SET value='6' WHERE key='schemaVersion'");
     db.close();
     delete global._dbAdapter;
@@ -85,7 +85,7 @@ describe("Schema migrations", () => {
     (await import("@/lib/db/migrations/007-request-id.js")).default.up(upgraded);
     expect(upgraded.get("SELECT requestId,cost FROM usageHistory")).toMatchObject({ requestId: null, cost: 1.5 });
     expect(upgraded.all("PRAGMA index_info(idx_uh_request)").map(c => c.name)).toEqual(["requestId"]);
-    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("12");
+    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("13");
   });
 
   it("existing DB at older schemaVersion → re-applies pending migrations on restart", async () => {
@@ -167,7 +167,7 @@ it.each([8, 9])("upgrades v%i keys without changing credentials; ownership migra
   upgraded.run("UPDATE apiKeys SET project='Blue' WHERE id=?", [key.id]);
   migration.up(upgraded);
   expect((await (await import("@/lib/db/index.js")).getApiKeyByKey(key.key)).project).toBe("Blue");
-  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("12");
+  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("13");
 });
 
 it("upgrades v10 keys in place and makes a pre-upgrade backup", async () => {
@@ -183,5 +183,16 @@ it("upgrades v10 keys in place and makes a pre-upgrade backup", async () => {
   expect(upgraded.get("SELECT * FROM apiKeys WHERE id=?", [key.id])).toEqual({
     ...before, allowedConnections: null, connectionProviders: null,
   });
-  expect(fs.readdirSync(path.join(tempDir, "db/backups")).some(name => name.startsWith("schema-10-to-12"))).toBe(true);
+  expect(fs.readdirSync(path.join(tempDir, "db/backups")).some(name => name.startsWith("schema-10-to-13"))).toBe(true);
+});
+
+it("upgrades v12 request details with an index for body expiry", async () => {
+  const db = await (await import("@/lib/db/driver.js")).getAdapter();
+  db.exec("DROP INDEX idx_rd_body_expiry; UPDATE _meta SET value='12' WHERE key IN ('schemaVersion','backupSchemaVersion')");
+  db.close();
+  delete global._dbAdapter;
+  vi.resetModules();
+  const upgraded = await (await import("@/lib/db/driver.js")).getAdapter();
+  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("13");
+  expect(upgraded.get("PRAGMA index_info(idx_rd_body_expiry)")?.name).toBe("bodyExpiresAt");
 });

@@ -3,7 +3,9 @@ import { getSettings, validateApiKey, admitApiKey } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { ADMIN, VIEWER } from "@/lib/auth/dashboardRoles";
 import { getDashboardAuthSession } from "@/lib/auth/dashboardSession";
-import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
+import { hasTrustedPeerHeaders, isVerifiedLoopbackPeer } from "@/lib/auth/trustedPeer";
+import { PASSWORD_SETUP_API, PASSWORD_SETUP_PAGE } from "@/lib/auth/dashboardPassword";
+import trustedProxies from "../trusted-proxies.cjs";
 
 function admissionError(body, status, headers) {
   return NextResponse.json(body, { status, headers: { ...headers, "X-Request-Id": crypto.randomUUID() } });
@@ -97,11 +99,7 @@ const LOCAL_ONLY_PATHS = [
   "/api/headroom/proxy",
 ];
 
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-
-// Accepts a Host header, a URL hostname or a raw socket address. Splitting on the first
-// colon only works for IPv4 and would reduce every IPv6 form to "", so a dual-stack
-// listener handing back ::ffff:127.0.0.1 would not read as loopback.
+// Accept a browser Origin hostname or the development server's Host header.
 function isLoopbackHostname(h) {
   if (!h) return false;
   let name = String(h).trim().toLowerCase();
@@ -112,13 +110,12 @@ function isLoopbackHostname(h) {
   } else if (name.indexOf(":") !== -1 && name.indexOf(":") === name.lastIndexOf(":")) {
     name = name.slice(0, name.indexOf(":"));
   }
-  if (name.startsWith("::ffff:")) name = name.slice(7);
-  return LOOPBACK_HOSTS.has(name);
+  return name === "localhost" || trustedProxies.isLoopbackIp(name);
 }
 
 function isLoopbackPeer(request) {
   if (hasTrustedPeerHeaders(request)) {
-    return isLoopbackHostname(request.headers.get("x-9r-real-ip"));
+    return isVerifiedLoopbackPeer(request);
   }
   // Bare `next dev` forks its server, so the wrapper never loads and no peer address
   // reaches us. Host is spoofable, so this stays confined to development.
@@ -131,7 +128,7 @@ function isLoopbackPeer(request) {
 export function isLocalRequest(request) {
   // Stamped by custom-server.js when forwarding headers exist: request came through
   // a reverse proxy, so the loopback socket is the proxy hop, not the end-user.
-  if (request.headers.get("x-9r-via-proxy")) return false;
+  if (hasTrustedPeerHeaders(request) && request.headers.get("x-9r-via-proxy")) return false;
   if (!isLoopbackPeer(request)) return false;
   const origin = request.headers.get("origin");
   if (origin) {
@@ -140,6 +137,10 @@ export function isLocalRequest(request) {
     } catch { return false; }
   }
   return true;
+}
+
+export function isLocalPasswordSetup(request) {
+  return isVerifiedLoopbackPeer(request) && isLocalRequest(request);
 }
 
 function isPublicLlmApi(pathname) {
@@ -178,10 +179,13 @@ async function loadSettings() {
 }
 
 // An invalid presented cookie never falls back to anonymous admin access.
-export async function dashboardRole(request, { requireCredential = false } = {}) {
+export async function dashboardRole(request, { requireCredential = false, verifiedSession } = {}) {
   if (await hasValidCliToken(request)) return ADMIN;
   const token = request.cookies.get("auth_token")?.value;
-  if (token) return (await getDashboardAuthSession(token))?.role ?? null;
+  if (token) {
+    const session = verifiedSession === undefined ? await getDashboardAuthSession(token) : verifiedSession;
+    return session?.mustChangePassword ? null : session?.role ?? null;
+  }
   if (!requireCredential && (await loadSettings())?.requireLogin === false) return ADMIN;
   return null;
 }
@@ -239,6 +243,26 @@ export async function proxy(request) {
     return admissionError({ error: "API key required for remote API access" }, 401);
   }
 
+  const token = request.cookies.get("auth_token")?.value;
+  const session = token ? await getDashboardAuthSession(token) : null;
+  if (session?.mustChangePassword) {
+    if (pathname === "/api/auth/logout") return NextResponse.next();
+    const localSetup = isLocalPasswordSetup(request);
+    if (pathname.startsWith("/api/")) {
+      if (localSetup && pathname === PASSWORD_SETUP_API && request.method === "POST") return NextResponse.next();
+      return NextResponse.json(
+        { error: "Change the default password from a local connection before using the dashboard." },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    if (pathname === PASSWORD_SETUP_PAGE && localSetup && ["GET", "HEAD"].includes(request.method)) {
+      return NextResponse.next();
+    }
+    if (pathname.startsWith("/dashboard") || (pathname === "/login" && localSetup)) {
+      return NextResponse.redirect(new URL(localSetup ? PASSWORD_SETUP_PAGE : "/login", request.url));
+    }
+  }
+
   // Dashboard API: public entry points are exact paths, never whole subtrees.
   if (pathname.startsWith("/api/")) {
     if (PUBLIC_API_PATHS.has(pathname)) return NextResponse.next();
@@ -246,7 +270,7 @@ export async function proxy(request) {
     const localOnly = LOCAL_ONLY_PATHS.some(p => gatePath.startsWith(p));
     const requireCredential = ALWAYS_PROTECTED.some(p => gatePath.startsWith(p)) ||
       /^\/api\/keys\/[^/]+\/rotate\/?$/.test(gatePath);
-    const role = await dashboardRole(request, { requireCredential });
+    const role = await dashboardRole(request, { requireCredential, verifiedSession: session });
     if (role === VIEWER && (localOnly || requireCredential || !viewerMayAccess(request))) return administratorRequired();
     if (localOnly && !(await hasValidCliToken(request)) && (!isLocalRequest(request) || !role)) {
       return NextResponse.json({ error: "Local only: CLI token required" }, { status: 403 });
@@ -288,8 +312,10 @@ export async function proxy(request) {
       // On error, keep defaults (require login, block tunnel)
     }
 
-    const token = request.cookies.get("auth_token")?.value;
-    if (await hasValidCliToken(request) || (token ? await getDashboardAuthSession(token) : !requireLogin)) return NextResponse.next();
+    if (pathname === PASSWORD_SETUP_PAGE && (session || !requireLogin)) {
+      return NextResponse.redirect(new URL("/dashboard", request.url));
+    }
+    if (await hasValidCliToken(request) || (token ? session : !requireLogin)) return NextResponse.next();
 
     return NextResponse.redirect(new URL("/login", request.url));
   }

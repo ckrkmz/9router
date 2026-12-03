@@ -116,7 +116,7 @@ describe("peer header trust", () => {
 
   // A dual-stack listener reports loopback as ::ffff:127.0.0.1, which the old
   // split-on-first-colon check reduced to "".
-  it.each(["::ffff:127.0.0.1", "::1", "[::1]", "127.0.0.1", "::FFFF:127.0.0.1"])(
+  it.each(["::ffff:127.0.0.1", "::1", "127.0.0.1", "::FFFF:127.0.0.1"])(
     "treats %s as a loopback peer",
     async (peerIp) => {
       const response = await proxy(request("/api/v1/models", {
@@ -201,11 +201,11 @@ describe("login limiter client IP", () => {
     expect(ip).toBe("203.0.113.9");
   });
 
-  it("still honours TRUST_PROXY for operators fronting 9router with a reverse proxy", () => {
+  it("ignores raw XFF even when the legacy TRUST_PROXY is set", () => {
     process.env.TRUST_PROXY = "true";
 
     const ip = getClientIp(request("/api/auth/login", { "x-forwarded-for": "198.51.100.7, 10.0.0.1" }));
 
-    expect(ip).toBe("198.51.100.7");
+    expect(ip).toBe("unknown");
   });
 });

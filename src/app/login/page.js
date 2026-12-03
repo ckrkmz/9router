@@ -19,8 +19,6 @@ export default function LoginPage() {
   const [oidcLoginLabel, setOidcLoginLabel] = useState("Sign in with OIDC");
   const [samlConfigured, setSamlConfigured] = useState(false);
   const [samlLoginLabel, setSamlLoginLabel] = useState("Sign in with SAML SSO");
-  const [mustChange, setMustChange] = useState(false);
-  const [newPassword, setNewPassword] = useState("");
 
   // Countdown for rate-limit
   useEffect(() => {
@@ -81,40 +79,12 @@ export default function LoginPage() {
 
       if (res.ok) {
         const data = await res.json();
-        if (data.mustChangePassword) {
-          setMustChange(true);
-          return;
-        }
-        window.location.assign("/dashboard");
+        window.location.assign(data.mustChangePassword ? "/dashboard/profile/password" : "/dashboard");
       } else {
         const data = await res.json();
         setError(data.error || "Invalid password");
         if (data.resetHint) setResetHint(data.resetHint);
         if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
-      }
-    } catch (err) {
-      setError("An error occurred. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Force a new password before entering the dashboard (default + remote).
-  const handleSetNewPassword = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword: password, newPassword }),
-      });
-      if (res.ok) {
-        window.location.assign("/dashboard");
-      } else {
-        const data = await res.json();
-        setError(data.error || "Failed to set password");
       }
     } catch (err) {
       setError("An error occurred. Please try again.");
@@ -177,28 +147,6 @@ export default function LoginPage() {
         </div>
 
         <Card padding="lg" elev className="bg-surface/90 backdrop-blur">
-          {mustChange ? (
-            <form onSubmit={handleSetNewPassword} className="flex flex-col gap-4">
-              <p className="text-[13px] text-brand-300 text-center">
-                Set a new password before accessing the dashboard remotely.
-              </p>
-              <div className="flex flex-col gap-2">
-                <label className="text-[13px] font-medium text-text-muted">New password</label>
-                <Input
-                  type="password"
-                  placeholder="Enter new password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  required
-                  autoFocus
-                />
-                {error && <p className="text-[13px] text-danger">{error}</p>}
-              </div>
-              <Button type="submit" variant="primary" className="w-full" loading={loading} disabled={!newPassword}>
-                Set password
-              </Button>
-            </form>
-          ) : (
           <div className="flex flex-col gap-4">
             {samlAvailable && (
               <Button type="button" variant="primary" className="w-full" onClick={handleSamlLogin}>
@@ -267,7 +215,7 @@ export default function LoginPage() {
                 {hasPassword === false && (
                   <div className="banner-amber flex items-start gap-2 rounded-[8px] px-3 py-2 text-[12px] text-brand-300">
                     <span className="material-symbols-outlined text-[16px]">shield</span>
-                    <span>No password set. You will be asked to set one when logging in remotely.</span>
+                    <span>If you use the default password, sign in on the 9Router host to change it.</span>
                   </div>
                 )}
               </form>
@@ -275,7 +223,6 @@ export default function LoginPage() {
               error && <p className="text-[13px] text-danger">{error}</p>
             )}
           </div>
-          )}
         </Card>
         <p className="mt-5 flex items-center justify-center gap-2 text-[11px] text-text-subtle">
           <span className="size-1.5 rounded-full bg-success" />

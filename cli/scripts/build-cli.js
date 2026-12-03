@@ -246,6 +246,8 @@ function buildCliPackage() {
   const customServerSrc = path.join(appDir, "custom-server.js");
   if (fs.existsSync(customServerSrc)) {
     fs.copyFileSync(customServerSrc, path.join(cliAppDir, "custom-server.js"));
+    fs.copyFileSync(path.join(appDir, "trusted-proxies.cjs"), path.join(cliAppDir, "trusted-proxies.cjs"));
+    fs.copyFileSync(path.join(appDir, "startup-config.cjs"), path.join(cliAppDir, "startup-config.cjs"));
     console.log("✅ Copied custom-server.js\n");
   } else {
     console.error("❌ custom-server.js not found — without it no request can be proven local,");

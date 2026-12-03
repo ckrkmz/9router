@@ -3,6 +3,8 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { pathToFileURL } = require("url");
+const { parseTrustedProxies, resolveClientIp } = require("./trusted-proxies.cjs");
+const { validateDashboardStartup } = require("./startup-config.cjs");
 
 const origCreate = http.createServer.bind(http);
 
@@ -14,6 +16,19 @@ const PEER_TOKEN = crypto.randomBytes(24).toString("hex");
 process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
 
 let backgroundRefreshStarted = false;
+let proxyConfig, trustedProxies;
+
+function getTrustedProxies() {
+  const config = process.env.TRUSTED_PROXIES || "";
+  if (config !== proxyConfig) {
+    proxyConfig = config;
+    trustedProxies = parseTrustedProxies(config);
+    if (trustedProxies.invalid.length) {
+      console.warn("[startup] Ignoring invalid IP addresses or CIDRs in TRUSTED_PROXIES");
+    }
+  }
+  return trustedProxies;
+}
 
 function startBackgroundTokenRefreshFromCustomServer() {
   if (backgroundRefreshStarted) return;
@@ -56,24 +71,39 @@ http.createServer = (...args) => {
   const wrapped = (req, res) => {
     const socketIp = req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : "";
     const xff = req.headers["x-forwarded-for"];
-    const xRealIp = req.headers["x-real-ip"];
-    const viaProxy = !!(xff || xRealIp);
-    const isLoopbackProxy = socketIp === "127.0.0.1" || socketIp === "::1" || socketIp === "::ffff:127.0.0.1";
-    // Trust forwarding headers only when the TCP peer is a local reverse proxy.
-    // Direct/public sockets remain keyed by the unspoofable peer address.
-    const proxyIp = xRealIp || (xff ? String(xff).split(",")[0].trim() : "");
-    const ip = isLoopbackProxy && proxyIp ? proxyIp : socketIp;
+    const viaProxy = ["forwarded", "x-forwarded-for", "x-real-ip", "x-forwarded-host", "x-forwarded-proto"]
+      .some((header) => req.headers[header] !== undefined);
+    const ip = resolveClientIp(socketIp, xff, getTrustedProxies(), {
+      realIp: req.headers["x-real-ip"],
+      hasForwarding: viaProxy,
+    });
     delete req.headers["x-9r-real-ip"];
     delete req.headers["x-forwarded-for"];
+    delete req.headers["x-real-ip"];
     delete req.headers["x-9r-via-proxy"];
     delete req.headers["x-9r-peer-token"];
     req.headers["x-9r-socket-ip"] = socketIp; // Audit always records the TCP peer, even behind a local proxy.
-    req.headers["x-9r-real-ip"] = ip;
+    if (ip) req.headers["x-9r-real-ip"] = ip;
     req.headers["x-9r-peer-token"] = PEER_TOKEN;
     if (viaProxy) req.headers["x-9r-via-proxy"] = "1";
     return handler(req, res);
   };
   const server = origCreate(...rest, wrapped);
+  if (require.main === module) {
+    const listen = server.listen;
+    server.listen = function (port, hostname, ...args) {
+      // Next calls listen(port, hostname) before initializing instrumentation.
+      const bindHost = (typeof hostname === "string" && hostname) || "0.0.0.0";
+      try {
+        validateDashboardStartup(bindHost, process.env.JWT_SECRET);
+      } catch (error) {
+        fs.writeSync(2, `[startup] Fatal configuration error: ${error.message} Exiting (1)\n`);
+        process.exit(1);
+      }
+      process.env.NINEROUTER_BIND_HOST = bindHost;
+      return listen.call(this, port, hostname, ...args);
+    };
+  }
   server.once("listening", () => {
     startBackgroundTokenRefreshFromCustomServer();
   });
@@ -134,7 +164,13 @@ if (require.main === module) {
     // Repo checkout has no standalone build next to us. `next start` builds its HTTP
     // server in-process, so the wrapper above still sanitizes every request.
     const nextBin = require.resolve("next/dist/bin/next");
-    process.argv = [process.argv[0], nextBin, "start", ...process.argv.slice(2)];
+    const nextEnv = require.resolve("@next/env", { paths: [path.dirname(nextBin)] });
+    require(nextEnv).loadEnvConfig(process.cwd(), false);
+    const args = process.argv.slice(2);
+    if (process.env.HOSTNAME && !args.some(arg => /^(?:-H|--hostname)(?:=|$)/.test(arg) || arg.startsWith("-H"))) {
+      args.unshift("--hostname", process.env.HOSTNAME);
+    }
+    process.argv = [process.argv[0], nextBin, "start", ...args];
     require(nextBin);
   }
 }

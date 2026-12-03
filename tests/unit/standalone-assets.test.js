@@ -41,11 +41,15 @@ describe("standalone build assets", () => {
   it("copies the request-sanitizing server wrapper into the standalone output", () => {
     const projectRoot = createBuildFixture(".next");
     writeFileSync(join(projectRoot, "custom-server.js"), "wrapper");
+    writeFileSync(join(projectRoot, "trusted-proxies.cjs"), "proxy resolver");
+    writeFileSync(join(projectRoot, "startup-config.cjs"), "startup check");
 
     copyStandaloneAssets({ projectRoot, distDir: ".next" });
 
     expect(readFileSync(join(projectRoot, ".next", "standalone", "custom-server.js"), "utf8"))
       .toBe("wrapper");
+    expect(readFileSync(join(projectRoot, ".next", "standalone", "trusted-proxies.cjs"), "utf8")).toBe("proxy resolver");
+    expect(readFileSync(join(projectRoot, ".next", "standalone", "startup-config.cjs"), "utf8")).toBe("startup check");
   });
 
   it("does not modify workspace-traced CLI builds", () => {

@@ -9,6 +9,7 @@ import { viewerPage, viewerPages } from "../viewer/routes";
 import Sidebar from "../Sidebar";
 import Header from "../Header";
 import ViewerBanner from "../ViewerBanner";
+import DiskSpaceBanner from "../DiskSpaceBanner";
 
 const viewerHrefs = Object.keys(viewerPages);
 
@@ -144,6 +145,7 @@ function DashboardShell({ children }) {
       {/* Main content */}
       <main className="flex flex-col flex-1 h-full min-w-0 relative bg-bg isolate">
         <ViewerBanner role={role} />
+        {role === "admin" && <DiskSpaceBanner />}
         <Header key={pathname} onMenuClick={() => setSidebarOpen(true)} />
         <div className={`flex-1 overflow-y-auto overscroll-contain custom-scrollbar ${isChat ? "flex flex-col overflow-hidden" : "p-4 lg:p-6"}`}>
           <div key={pathname} className={isChat ? "flex-1 w-full h-full flex flex-col" : "route-in max-w-[1480px] mx-auto"}>

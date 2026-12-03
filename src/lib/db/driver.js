@@ -1,6 +1,9 @@
 import { startLogMaintenance } from "./logRetention.js";
 import { ensureDirs, DATA_FILE } from "./paths.js";
 import { stripNullBytes } from "./helpers/nullBytes.js";
+import { isEnterpriseBuild } from "../enterpriseUpdate.js";
+import { FatalStartupError } from "./fatalStartupError.js";
+import pkg from "../../../package.json" with { type: "json" };
 
 // Use global to survive Next.js dev hot-reload (module state resets on reload)
 if (!global._dbAdapter) global._dbAdapter = { instance: null, initPromise: null, logged: false };
@@ -90,7 +93,12 @@ async function initAdapter() {
   let adapter = await tryBunSqlite();
   if (!adapter) adapter = await tryBetterSqlite();
   if (!adapter) adapter = await tryNodeSqlite();
-  if (!adapter) adapter = await trySqlJs();
+  if (!adapter) {
+    if (isEnterpriseBuild(pkg.version) && process.env.ALLOW_SQLJS !== "1") {
+      throw new FatalStartupError("Enterprise requires better-sqlite3, node:sqlite (Node >= 22.5), or bun:sqlite. To explicitly allow the less durable sql.js fallback, set ALLOW_SQLJS=1.");
+    }
+    adapter = await trySqlJs();
+  }
   if (!adapter) throw new Error("[DB] No SQLite driver available (bun/better/node/sql.js all failed)");
 
   adapter = withNullByteSafeParams(adapter);

@@ -5,6 +5,8 @@ import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DAY_MS, cleanLogs, startLogMaintenance } from "@/lib/db/logRetention";
 
+vi.mock("@/lib/diskSpace", () => ({ getDiskLevel: () => "ok" }));
+
 const jar = new Map();
 vi.mock("next/headers", () => ({ cookies: async () => ({
   get: k => ({ value: jar.get(k) }), set: (k,v) => jar.set(k,v), delete: k => jar.delete(k),
@@ -58,6 +60,9 @@ describe("request log storage boundary", () => {
     const settings = await import("@/app/api/settings/route");
     await settings.PATCH(req("settings","PATCH",{ debugBodyLoggingUntil:"2999-01-01T00:00:00Z" }));
     expect((await repo.getSettings()).debugBodyLoggingUntil).toBeNull();
+    for (const days of [0, 91, "90", 1.5]) {
+      expect((await settings.PATCH(req("settings", "PATCH", { auditRetentionDays: days }))).status).toBe(400);
+    }
   });
   it("masks nested names, header values, structured strings and error text before truncation", async () => {
     expect((await start(1440)).status).toBe(200);
