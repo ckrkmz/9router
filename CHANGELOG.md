@@ -1,3 +1,9 @@
+# v0.5.123-enterprise.34 (2026-12-04)
+
+## Fixes
+- **Codex**: Daybreak Blue requests rejected by an upstream account that is not enrolled in the access program now fall back to the next account instead of failing; that account is skipped for the model on Blue requests for 10 minutes. No model lock, ordinary keys unaffected.
+- **Codex**: "access program is not authorized for this model" is recognised as a Daybreak rejection instead of a plain 403 that locked the model.
+
 # v0.5.123-enterprise.33 (2026-12-04)
 
 ## Features
