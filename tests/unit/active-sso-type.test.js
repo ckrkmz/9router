@@ -39,7 +39,11 @@ vi.mock("@/lib/auth/loginLimiter", () => ({
   recordSuccess: vi.fn(),
   getClientIp: vi.fn(),
 }));
-vi.mock("@/dashboardGuard", () => ({ isLocalPasswordSetup: vi.fn(), hasValidCliToken: async () => false }));
+vi.mock("@/dashboardGuard", () => ({
+  isLocalPasswordSetup: vi.fn(),
+  hasValidCliToken: async () => false,
+  requireDashboardIngress: async () => null,
+}));
 vi.mock("@/lib/observability/audit", () => ({ audit: vi.fn(), sessionActor: vi.fn() }));
 
 const origin = "https://router.example.test";

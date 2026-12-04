@@ -175,6 +175,21 @@ fi
 grep -qxE "[0-9a-f]{64}  ${name//./\\.}" "$CACHE/$name.sha256" || fail "Malformed checksum file" "$target"
 (cd "$CACHE" && sha256sum --quiet -c "$name.sha256") || { rm -f "$CACHE/$name"; fail "Checksum mismatch" "$target"; }
 
+# A fresh cache and prefix prove that this archive can install without using
+# the registry, packages installed on this host, or cached dependency code.
+install_work="$(mktemp -d "$CACHE/.install.XXXXXX")" || fail "Could not create install work directory" "$target"
+trap 'rm -rf -- "$install_work"' EXIT
+install_offline() {
+  npm install -g --offline --ignore-scripts --no-audit --no-fund --cache "$install_work/npm-cache" "$@"
+}
+stage_root="$(npm root -g --prefix "$install_work/stage")" || fail "Could not locate staged package" "$target"
+if ! install_offline --prefix "$install_work/stage" "$CACHE/$name" >&2 ||
+   ! node -e 'const p = require(process.argv[1]); if (p.name !== "9router" || p.version !== process.argv[2]) process.exit(1)' \
+       "$stage_root/9router/package.json" "$target" ||
+   ! npm ls --prefix "$stage_root/9router" --cache "$install_work/npm-cache" --offline --all --omit=dev >&2; then
+  fail "Release cannot install offline with bundled dependencies; nothing was installed" "$target"
+fi
+
 if [[ "$BACKUP" == 1 ]]; then
   status backing_up "Backing up the database" "$target"
   if [[ -f "$LIB/backup.py" ]]; then
@@ -200,8 +215,8 @@ healthy() {
 }
 
 install_tarball() {
-  systemctl stop "$UNIT"
-  npm install -g --ignore-scripts --no-audit --no-fund "$1" >&2 || return 1
+  systemctl stop "$UNIT" || return 1
+  install_offline "$1" >&2 || return 1
   systemctl start "$UNIT" && healthy
 }
 
@@ -209,7 +224,7 @@ install_tarball() {
 # none in the cache, so snapshot the installed package first.
 previous="$CACHE/9router-$current.tgz"
 if [[ -n "$current" && ! -f "$previous" && -d "$GLOBAL_ROOT/9router" ]]; then
-  npm pack --ignore-scripts --silent --pack-destination "$CACHE" "$GLOBAL_ROOT/9router" >/dev/null \
+  npm pack --offline --ignore-scripts --silent --pack-destination "$CACHE" "$GLOBAL_ROOT/9router" >/dev/null \
     || log "Could not snapshot v$current; rollback will not be possible"
 fi
 

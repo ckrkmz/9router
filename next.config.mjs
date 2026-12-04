@@ -44,7 +44,7 @@ const nextConfig = {
   images: {
     unoptimized: true
   },
-  env: {},
+  env: { NINEROUTER_BUNDLED_RUNTIME: process.env.NINEROUTER_BUNDLED_RUNTIME || "0" },
   experimental: {
     // #1529/#1572: LLM clients can send long context or base64 image payloads through /v1 rewrites.
     proxyClientMaxBodySize: startupConfig.resolveProxyBodyLimit(),

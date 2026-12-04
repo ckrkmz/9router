@@ -214,6 +214,7 @@ function buildCliPackage() {
         LOCALAPPDATA: path.join(buildHomeDir, "AppData", "Local"),
         NEXT_DIST_DIR: buildDistDirName,
         NEXT_TRACING_ROOT_MODE: "workspace",
+        NINEROUTER_BUNDLED_RUNTIME: /-enterprise\.\d+$/.test(cliPkg.version) ? "1" : "0",
       }
     });
     console.log("✅ Next.js build completed\n");
@@ -262,13 +263,12 @@ function buildCliPackage() {
   console.log("✅ Copied DeepSeek PoW worker files\n");
 
   // Step 3c: Ensure sql.js (pure JS fallback) bundled in app/cli/app/node_modules.
-  // Strip better-sqlite3 (native) — it lives in ~/.9router/runtime to avoid
-  // Windows EBUSY during global CLI updates. node:sqlite (Node ≥22.5) is also
-  // available as a no-install middle tier.
+  // Strip better-sqlite3 (native) for portability. Enterprise runs on
+  // node:sqlite, or on this bundled sql.js when explicitly enabled.
   console.log("3️⃣ c Configuring SQLite drivers...");
-  function ensureModuleInBundle(pkg) {
+  function ensureModuleInBundle(pkg, complete = false) {
     const dest = path.join(cliAppDir, "node_modules", pkg);
-    if (fs.existsSync(dest)) {
+    if (!complete && fs.existsSync(dest)) {
       console.log(`✅ ${pkg} already bundled`);
       return;
     }
@@ -278,8 +278,7 @@ function buildCliPackage() {
     ];
     const src = candidates.find((p) => fs.existsSync(p));
     if (!src) {
-      console.warn(`⚠️  ${pkg} not found locally — bundle will rely on node:sqlite or runtime install`);
-      return;
+      throw new Error(`Required app dependency ${pkg} is missing; install build dependencies before packing`);
     }
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     copyRecursive(src, dest);
@@ -290,10 +289,15 @@ function buildCliPackage() {
   // the bundle's node_modules or every importer throws MODULE_NOT_FOUND at runtime. Output
   // tracing normally copies it; this is the same belt-and-braces guard used for sql.js.
   ensureModuleInBundle("open");
+  if (/-enterprise\.\d+$/.test(cliPkg.version)) {
+    // Dynamic imports are invisible to standalone tracing. Include the lazy
+    // packages and the wreq native bindings installed for this build.
+    for (const pkg of ["playwright-core", "wreq-js", "@wreq-js"]) ensureModuleInBundle(pkg, true);
+  }
   const betterDir = path.join(cliAppDir, "node_modules", "better-sqlite3");
   if (fs.existsSync(betterDir)) {
     fs.rmSync(betterDir, { recursive: true, force: true });
-    console.log("✅ Stripped better-sqlite3 (lives in ~/.9router/runtime)");
+    console.log("✅ Stripped platform-specific better-sqlite3");
   }
   console.log("");
 

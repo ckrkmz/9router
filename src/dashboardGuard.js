@@ -43,9 +43,18 @@ const PUBLIC_API_PATHS = new Set([
   "/api/settings/require-login",
 ]);
 
-// Public top-level prefixes (LLM API endpoints with their own API key auth).
-// Keep root-level rewrites here too: middleware runs before Next.js rewrites.
-const PUBLIC_PREFIXES = ["/v1", "/v1beta", "/api/v1", "/api/v1beta", "/codex", "/responses"];
+// Proxy runs before rewrites. Use the target path for all admission policy
+// decisions, including the legacy and doubled aliases in next.config.mjs.
+function llmApiPath(pathname) {
+  const path = pathname.replace(/\/$/, "");
+  if (/^\/api\/v1(?:beta)?(?:\/|$)/.test(path)) return path;
+  if (/^\/codex(?:\/|$)/i.test(path)) return "/api/v1/responses";
+  if (/^\/(?:responses|systemone)$/i.test(path)) return `/api/v1${path.toLowerCase()}`;
+  const alias = /^(\/(?:v1\/v1|v1beta|v1))(?=\/|$)/i.exec(path);
+  if (!alias) return null;
+  const target = alias[0].toLowerCase() === "/v1beta" ? "/api/v1beta" : "/api/v1";
+  return target + path.slice(alias[0].length);
+}
 
 // Always require JWT token regardless of requireLogin setting
 const ALWAYS_PROTECTED = [
@@ -144,7 +153,7 @@ export function isLocalPasswordSetup(request) {
 }
 
 function isPublicLlmApi(pathname) {
-  return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  return llmApiPath(pathname) !== null;
 }
 
 function extractApiKey(request) {
@@ -176,6 +185,14 @@ async function loadSettings() {
   } catch {
     return null;
   }
+}
+
+export async function requireDashboardIngress(request, settings) {
+  if (hasTrustedPeerHeaders(request) && !request.headers.has("x-9r-via-proxy")) return null;
+  const current = settings === undefined ? await loadSettings() : settings;
+  if (current?.tunnelDashboardAccess !== false) return null;
+  return NextResponse.json({ error: "Dashboard access through a tunnel or proxy is disabled" },
+    { status: 403, headers: { "Cache-Control": "no-store" } });
 }
 
 // An invalid presented cookie never falls back to anonymous admin access.
@@ -217,23 +234,17 @@ export async function proxy(request) {
   // the API namespace fall through to the unguarded page branch.
   let decodedPath;
   try { decodedPath = decodeURIComponent(pathname); } catch { return unauthorized(); }
-  if (/^\/api(?:\/|$)/i.test(decodedPath) && !pathname.startsWith("/api/")) {
-    return await dashboardRole(request) === VIEWER ? administratorRequired() : unauthorized();
-  }
 
-  // /systemone is a legacy rewrite: apply admission to a presented key
-  // without changing the existing rules for requests that present no key.
-  const publicLlm = isPublicLlmApi(pathname);
-  const keyedSystemone = pathname === "/systemone" && request.method === "POST" && extractApiKey(request);
-  if (publicLlm || keyedSystemone) {
+  const apiPath = llmApiPath(pathname);
+  if (apiPath) {
     const key = extractApiKey(request);
     if (key) {
       const post = request.method === "POST";
       // Voice lookup and video polling can contact a provider on GET (or HEAD).
-      const mediaRead = ["GET", "HEAD"].includes(request.method) && /^\/(?:api\/)?v1\/(?:audio|videos)(?:\/|$)/.test(pathname);
-      const videoPoll = mediaRead && /^\/(?:api\/)?v1\/videos\/[^/]+\/?$/.test(pathname);
+      const mediaRead = ["GET", "HEAD"].includes(request.method) && /^\/api\/v1\/(?:audio|videos)(?:\/|$)/.test(apiPath);
+      const videoPoll = mediaRead && /^\/api\/v1\/videos\/[^/]+$/.test(apiPath);
       if (post || mediaRead) {
-        const { status, retryAfter, windows } = await admitApiKey(key, pathname, post || videoPoll);
+        const { status, retryAfter, windows } = await admitApiKey(key, apiPath, post || videoPoll);
         if (status === 403) return admissionError({ error: "Budgeted keys support chat completions, messages and responses endpoints" }, status);
         if (status === 200) return NextResponse.next();
         if (status === 429) return admissionError({ error: "API key request limit exceeded", windows },
@@ -242,6 +253,16 @@ export async function proxy(request) {
       } else if (await validateApiKey(key)) return NextResponse.next();
     } else if (await canAccessPublicLlmApi(request)) return NextResponse.next();
     return admissionError({ error: "API key required for remote API access" }, 401);
+  }
+
+  const dashboardApi = /^\/api(?:\/|$)/i.test(decodedPath);
+  const dashboardPage = /^\/(?:dashboard|login|callback)(?:\/|$)/i.test(decodedPath);
+  if ((dashboardApi && pathname !== "/api/health") || dashboardPage || request.headers.has("next-action")) {
+    const denied = await requireDashboardIngress(request);
+    if (denied) return denied;
+  }
+  if (dashboardApi && !pathname.startsWith("/api/")) {
+    return await dashboardRole(request) === VIEWER ? administratorRequired() : unauthorized();
   }
 
   const token = request.cookies.get("auth_token")?.value;
@@ -290,28 +311,7 @@ export async function proxy(request) {
 
   // Protect all dashboard routes
   if (pathname.startsWith("/dashboard")) {
-    let requireLogin = true;
-    let tunnelDashboardAccess = true;
-
-    try {
-      const settings = await loadSettings();
-      if (settings) {
-        requireLogin = settings.requireLogin !== false;
-        tunnelDashboardAccess = settings.tunnelDashboardAccess === true;
-
-        // Block tunnel/tailscale access if disabled (redirect to login)
-        if (!tunnelDashboardAccess) {
-          const host = (request.headers.get("host") || "").split(":")[0].toLowerCase();
-          const tunnelHost = settings.tunnelUrl ? new URL(settings.tunnelUrl).hostname.toLowerCase() : "";
-          const tailscaleHost = settings.tailscaleUrl ? new URL(settings.tailscaleUrl).hostname.toLowerCase() : "";
-          if ((tunnelHost && host === tunnelHost) || (tailscaleHost && host === tailscaleHost)) {
-            return NextResponse.redirect(new URL("/login", request.url));
-          }
-        }
-      }
-    } catch {
-      // On error, keep defaults (require login, block tunnel)
-    }
+    const requireLogin = (await loadSettings())?.requireLogin !== false;
 
     if (pathname === PASSWORD_SETUP_PAGE && (session || !requireLogin)) {
       return NextResponse.redirect(new URL("/dashboard", request.url));

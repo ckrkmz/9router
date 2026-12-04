@@ -69,6 +69,7 @@ jobs:
           if grep -E '(^|/)(\.env|docs/production-upgrade-plan\.md|AGENTS\.md|.*\.sqlite)$' <<<"$files"; then
             echo "Tarball contains files that must not ship" >&2; exit 1
           fi
+          bash scripts/enterprise/test-update.sh "$tgz"
       - if: steps.version.outputs.skip != 'true'
         name: Publish release
         run: |

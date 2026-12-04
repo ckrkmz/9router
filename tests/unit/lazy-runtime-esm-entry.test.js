@@ -21,7 +21,7 @@ let dataDir;
 // vitest rewrites every import in transformed modules with its own CJS interop,
 // which synthesizes named exports and masks exactly the bug under test. Run the
 // loader in a plain child Node process — the same way production loads it.
-function loadFixtureInChildProcess() {
+function loadFixtureInChildProcess({ bundled = false, cwd } = {}) {
   const sourceUrl = pathToFileURL(path.resolve(__dirname, "../../open-sse/services/lazyRuntime.js")).href;
   const script = [
     `import(${JSON.stringify(sourceUrl)}).then(async ({ loadRuntimeDep }) => {`,
@@ -30,7 +30,8 @@ function loadFixtureInChildProcess() {
     `}).catch((error) => { console.error(String(error?.stack || error)); process.exit(1); });`,
   ].join("\n");
   return spawnSync(process.execPath, ["-e", script], {
-    env: { ...process.env, DATA_DIR: dataDir },
+    env: { ...process.env, DATA_DIR: dataDir, NINEROUTER_BUNDLED_RUNTIME: bundled ? "1" : "0" },
+    cwd,
     encoding: "utf8",
     timeout: 60000,
   });
@@ -75,5 +76,21 @@ describe("lazyRuntime runtime-dir fallback keeps named exports", () => {
     const { chromium, defaultChromium } = JSON.parse(result.stdout.trim());
     expect(chromium).toEqual({ kind: "chromium" });
     expect(defaultChromium).toEqual({ kind: "chromium" });
+  });
+
+  it("uses the signed app tree and rejects a package present only in the runtime cache", () => {
+    const app = path.join(dataDir, "app");
+    const modules = path.join(app, "node_modules");
+    mkdirSync(modules, { recursive: true });
+    const missing = loadFixtureInChildProcess({ bundled: true, cwd: app });
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain(`Cannot find module '${PKG}'`);
+
+    const bundled = path.join(modules, PKG);
+    mkdirSync(bundled);
+    writeFileSync(path.join(bundled, "index.js"), "exports.chromium = { kind: 'signed' };\n");
+    const found = loadFixtureInChildProcess({ bundled: true, cwd: app });
+    expect(found.status).toBe(0);
+    expect(JSON.parse(found.stdout).chromium).toEqual({ kind: "signed" });
   });
 });

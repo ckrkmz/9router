@@ -2,10 +2,10 @@
 
 Run locally on the host. Output is confidential; no secrets are printed.
 
---no-secrets (used by the release updater) leaves the key-encryption-key, .env,
-key-verifier-pepper and machine-id out of the backup. The database is still checked
-against the live KEK, so restoring it on the same host works; for a full restore
-elsewhere keep an offline copy of those files.
+--no-secrets (used by the release updater) omits the key-encryption-key, .env,
+key-verifier-pepper and machine-id, and removes provider credentials from the
+database copy. Restoring it requires reconnecting providers and reconfiguring
+authenticated proxies and provider header overrides. Use a full backup for recovery.
 """
 import argparse
 import hmac
@@ -18,6 +18,7 @@ import stat
 import tempfile
 import uuid
 from contextlib import closing, contextmanager
+from urllib.parse import urlsplit
 
 
 def backup(data, unit, package, parent, secrets=True):
@@ -114,9 +115,64 @@ def open_source(directory):
             os.setgroups(groups)
 
 
+def scrub_provider_credentials(target):
+    # Keep only known routing metadata. Provider-specific data and past errors
+    # can contain credentials under arbitrary names or inside nested objects.
+    safe_fields = {"weight", "displayName", "globalPriority", "defaultModel", "projectId"}
+    target.execute("PRAGMA journal_mode=DELETE")
+    target.execute("PRAGMA secure_delete=ON")
+    with target:
+        tables = {row[0] for row in target.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "providerConnections" in tables:
+            for key, data in target.execute("SELECT id, data FROM providerConnections").fetchall():
+                routing = {k: v for k, v in json.loads(data).items()
+                           if k in safe_fields and isinstance(v, (str, int, float))}
+                target.execute("UPDATE providerConnections SET data=?, isActive=0 WHERE id=?",
+                               (json.dumps(routing), key))
+        if "proxyPools" in tables:
+            for key, data in target.execute("SELECT id, data FROM proxyPools").fetchall():
+                pool = json.loads(data)
+                if remove_proxy_credentials(pool, "proxyUrl"):
+                    pool.pop("lastError", None)
+                    target.execute("UPDATE proxyPools SET data=?, isActive=0 WHERE id=?",
+                                   (json.dumps(pool), key))
+        if "settings" in tables:
+            row = target.execute("SELECT data FROM settings WHERE id=1").fetchone()
+            if row:
+                settings = json.loads(row[0])
+                settings.pop("providerOverrides", None)
+                if remove_proxy_credentials(settings, "outboundProxyUrl"):
+                    settings["outboundProxyEnabled"] = False
+                target.execute("UPDATE settings SET data=? WHERE id=1", (json.dumps(settings),))
+    # The source can already contain deleted or replaced values on free pages.
+    target.execute("VACUUM")
+
+
+def remove_proxy_credentials(data, field):
+    value = data.get(field)
+    if not value:
+        return False
+    try:
+        url = urlsplit(value if "://" in value else "//" + value)
+        if url.username is None and url.password is None:
+            return False
+    except (TypeError, ValueError):
+        pass
+    data.pop(field)
+    return True
+
+
 def _backup(directory, unit, package, parent, secrets):
-    # mkdtemp is exclusive; partial backups never receive a completion marker.
     dest = Path(tempfile.mkdtemp(prefix="9router-", dir=parent))
+    try:
+        write_backup(directory, unit, package, dest, secrets)
+    except BaseException:
+        shutil.rmtree(dest)
+        raise
+    return dest
+
+
+def write_backup(directory, unit, package, dest, secrets):
     with closing(open_source(directory)) as source:
         with closing(sqlite3.connect(dest / "data.sqlite")) as target:
             source.backup(target, pages=128)
@@ -128,6 +184,8 @@ def _backup(directory, unit, package, parent, secrets):
             if target.execute("SELECT 1 FROM sqlite_master WHERE name='notificationChannels'").fetchone():
                 needs_kek = needs_kek or target.execute("SELECT 1 FROM notificationChannels LIMIT 1").fetchone()
             expected = target.execute("SELECT value FROM _meta WHERE key='gatewayKekCheck'").fetchone() if needs_kek else None
+            if not secrets:
+                scrub_provider_credentials(target)
     with data_file(directory, "key-encryption-key", optional=not needs_kek) as stream:
         if stream is not None:
             key = stream.read(33)
@@ -153,9 +211,9 @@ def _backup(directory, unit, package, parent, secrets):
     else:
         (dest / "SECRETS-NOT-INCLUDED").write_text(
             "key-encryption-key, .env, key-verifier-pepper and machine-id are not in this backup.\n"
+            "Reconnect all providers and restore authenticated proxies and provider header overrides.\n"
             "The database matched the live key-encryption-key in DATA_DIR when it was taken.\n")
     (dest / "COMPLETE").write_text(json.loads(package.read_text())["version"] + "\n")
-    return dest
 
 
 if __name__ == "__main__":
@@ -165,7 +223,7 @@ if __name__ == "__main__":
     parser.add_argument("--package", type=Path, default=Path("/usr/lib/node_modules/9router/package.json"))
     parser.add_argument("--parent", type=Path, default=Path("/var/backups"))
     parser.add_argument("--no-secrets", action="store_true",
-                        help="leave the KEK, .env, pepper and machine-id out of the backup")
+                        help="omit secret files and scrub provider credentials; restores need provider reconnection")
     args = parser.parse_args()
     os.umask(0o077)
     print(backup(args.data, args.unit, args.package, args.parent, secrets=not args.no_secrets))

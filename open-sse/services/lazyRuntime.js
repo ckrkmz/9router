@@ -5,8 +5,8 @@
 // cli/hooks/sqliteRuntime.js) and imported from there. Resolution order:
 // app node_modules (dev / traced standalone) → runtime dir → npm install.
 //
-// Never throws at import time of THIS module — failures surface from
-// loadRuntimeDep() with a manual-install hint.
+// Signed enterprise builds load only from their bundled node_modules.
+// Failures surface from loadRuntimeDep(), never on import of this module.
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -95,6 +95,19 @@ function unwrapCjsNamespace(mod) {
 }
 
 async function load(pkg) {
+  if (process.env.NINEROUTER_BUNDLED_RUNTIME === "1") {
+    // Next's standalone entry sets the working directory to the app root.
+    // Do not resolve from DATA_DIR, NODE_PATH, or ancestor directories.
+    const createRequire = await getCreateRequire();
+    const resolveFromApp = createRequire(path.join(process.cwd(), "package.json"));
+    const bundled = fs.realpathSync(path.join(process.cwd(), "node_modules"));
+    const entry = fs.realpathSync(resolveRuntimeEntry(resolveFromApp, pkg));
+    if (!entry.startsWith(bundled + path.sep)) {
+      throw new Error(`${pkg} is not in the signed app bundle`);
+    }
+    return unwrapCjsNamespace(await import(/* webpackIgnore: true */ /* @vite-ignore */ pathToFileURL(entry).href));
+  }
+
   // 1) Resolvable from the app install (dev machine / traced standalone).
   try {
     return await import(/* webpackIgnore: true */ /* @vite-ignore */ pkg);

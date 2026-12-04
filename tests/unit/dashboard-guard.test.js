@@ -8,8 +8,9 @@ const mocks = vi.hoisted(() => ({
   })),
   getSettings: vi.fn(),
   validateApiKey: vi.fn(),
+  admitApiKey: vi.fn(),
   getConsistentMachineId: vi.fn(),
-  verifyDashboardAuthToken: vi.fn(),
+  getDashboardAuthSession: vi.fn(),
 }));
 
 vi.mock("next/server", () => ({
@@ -23,6 +24,7 @@ vi.mock("next/server", () => ({
 vi.mock("@/lib/localDb", () => ({
   getSettings: mocks.getSettings,
   validateApiKey: mocks.validateApiKey,
+  admitApiKey: mocks.admitApiKey,
 }));
 
 vi.mock("@/shared/utils/machineId", () => ({
@@ -30,7 +32,7 @@ vi.mock("@/shared/utils/machineId", () => ({
 }));
 
 vi.mock("@/lib/auth/dashboardSession", () => ({
-  verifyDashboardAuthToken: mocks.verifyDashboardAuthToken,
+  getDashboardAuthSession: mocks.getDashboardAuthSession,
 }));
 
 const { proxy, __test__ } = await import("../../src/dashboardGuard.js");
@@ -60,7 +62,7 @@ describe("dashboard guard public LLM API access", () => {
     mocks.getSettings.mockResolvedValue({ requireLogin: true });
     mocks.validateApiKey.mockResolvedValue(false);
     mocks.getConsistentMachineId.mockResolvedValue("cli-token");
-    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+    mocks.getDashboardAuthSession.mockResolvedValue(null);
   });
 
   it("allows loopback public LLM API without API key", async () => {
@@ -130,6 +132,24 @@ describe("dashboard guard public LLM API access", () => {
 
     expect(response.status).toBe(401);
     expect(response.body.error).toBe("API key required for remote API access");
+  });
+
+  it.each(["/systemone", "/v1/systemone", "/api/v1/systemone"])("requires a key for a remote POST to %s", async pathname => {
+    const response = await proxy({ ...request(pathname), method: "POST" });
+    expect(response).toMatchObject({ status: 401, body: { error: "API key required for remote API access" } });
+    expect(await proxy({ ...localRequest(pathname), method: "POST" })).toBe(mocks.nextResponse);
+  });
+
+  it.each([
+    ["/systemone", "/api/v1/systemone"],
+    ["/responses", "/api/v1/responses"],
+    ["/codex/client", "/api/v1/responses"],
+    ["/v1/v1/chat/completions", "/api/v1/chat/completions"],
+  ])("uses target policy for POST %s", async (alias, target) => {
+    mocks.admitApiKey.mockResolvedValueOnce({ status: 403 });
+    const response = await proxy({ ...request(alias, { authorization: "Bearer fixture" }), method: "POST" });
+    expect(response.status).toBe(403);
+    expect(mocks.admitApiKey).toHaveBeenCalledWith("fixture", target, true);
   });
 
   it("allows remote /responses rewrite with a valid API key", async () => {
@@ -216,6 +236,50 @@ describe("dashboard guard public LLM API access", () => {
   });
 });
 
+describe("dashboard tunnel ingress", () => {
+  const proxied = (pathname, headers) => localRequest(pathname, {
+    host: "localhost",
+    "x-9r-via-proxy": "1",
+    ...headers,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: false, tunnelDashboardAccess: false });
+  });
+
+  it.each([
+    ["GET", "/dashboard"], ["GET", "/login"], ["GET", "/api/settings"],
+    ["POST", "/api/settings"], ["POST", "/api/keys"], ["POST", "/api/auth/login"],
+    ["GET", "/api/settings/require-login"], ["GET", "/api/auth/oidc/callback"],
+  ])("blocks tunneled %s %s even when login is off", async (method, pathname) => {
+    expect((await proxy({ ...proxied(pathname), method })).status).toBe(403);
+    expect(await proxy({ ...localRequest(pathname), method })).toBe(mocks.nextResponse);
+  });
+
+  it("blocks a tunneled admin session before processing its role", async () => {
+    mocks.getDashboardAuthSession.mockResolvedValueOnce({ role: "admin" });
+    const req = proxied("/api/keys");
+    req.cookies.get.mockReturnValue({ value: "session-fixture" });
+    expect((await proxy(req)).status).toBe(403);
+    expect(mocks.getDashboardAuthSession).not.toHaveBeenCalled();
+    expect(await proxy({ ...localRequest("/api/keys"), cookies: req.cookies })).toBe(mocks.nextResponse);
+  });
+
+  it("preserves health and keyed inference through the tunnel", async () => {
+    expect(await proxy(proxied("/api/health"))).toBe(mocks.nextResponse);
+    expect((await proxy(proxied("/v1/models"))).status).toBe(401);
+    mocks.validateApiKey.mockResolvedValueOnce(true);
+    expect(await proxy(proxied("/v1/models", { authorization: "Bearer fixture" }))).toBe(mocks.nextResponse);
+  });
+
+  it("allows dashboard requests over the tunnel when enabled", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false, tunnelDashboardAccess: true });
+    expect(await proxy(proxied("/api/settings"))).toBe(mocks.nextResponse);
+  });
+});
+
 describe("dashboard guard local-only access", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -223,7 +287,7 @@ describe("dashboard guard local-only access", () => {
     mocks.getSettings.mockResolvedValue({ requireLogin: true });
     mocks.validateApiKey.mockResolvedValue(false);
     mocks.getConsistentMachineId.mockResolvedValue("cli-token");
-    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+    mocks.getDashboardAuthSession.mockResolvedValue(null);
   });
 
   it("rejects local-only route from non-loopback host without CLI token", async () => {

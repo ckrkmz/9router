@@ -19,9 +19,13 @@ and [log privacy](architecture/log-privacy.md).
 - Set `DATA_DIR` explicitly. SQLite lives at `DATA_DIR/db/data.sqlite`, with
   WAL/SHM sidecars; migration backups live under `DATA_DIR/db/backups/`.
   Encryption keys, machine identity, and catalog files also live in `DATA_DIR`.
-- Enterprise requires native SQLite (`bun:sqlite`, `better-sqlite3`, or
-  `node:sqlite` on Node 22.5+). `ALLOW_SQLJS=1` opts into the less durable
-  in-memory fallback, which can lose writes on a crash.
+- Use Node 22.5+ with the signed enterprise CLI for built-in SQLite.
+  `ALLOW_SQLJS=1` opts into the bundled in-memory fallback, which can lose
+  writes on a crash. The enterprise CLI does not download SQLite or Unix tray
+  packages at startup. Use the signed updater for new versions.
+- The signed archive includes the browser automation package and the HTTP
+  client’s native bindings for the release build platform. Provision any
+  browser executable required by a provider separately.
 
 ## Reverse Proxy
 
@@ -34,6 +38,10 @@ and [log privacy](architecture/log-privacy.md).
   they can identify the proxy rather than the original client.
 - Configure TLS and appropriate external access controls at the proxy. Set
   secure cookie behavior appropriately for the deployment.
+- Turning off tunnel dashboard access blocks dashboard pages and APIs on
+  forwarded traffic, including traffic from reverse proxies. Use the direct
+  server connection to administer the dashboard. The health probe and the
+  separately keyed inference API remain available through the proxy.
 
 ## Signed Updates
 
@@ -48,10 +56,13 @@ and [log privacy](architecture/log-privacy.md).
   the privileged updater, which ignores the file contents and selects the latest
   release. Its default watch path is `/opt/9router_data/update-request`: if
   `DATA_DIR` differs, configure the path unit and updater environment to match.
-- The updater verifies the SSH signature and SHA-256 checksum before install,
-  backs up by default, restarts the service, and rolls back the package if the
-  health check fails. Automatic latest updates refuse downgrades; explicit
-  version selection on the host is a separate operator action.
+- The updater verifies the SSH signature and SHA-256 checksum and tests the
+  archive with an empty npm cache before stopping the service. It installs
+  offline with lifecycle scripts disabled. It backs up by default, restarts
+  the service, and rolls back if the health check fails and the previous
+  package can also install offline. Keep a recovery copy when upgrading from
+  a release that did not bundle its dependencies. Automatic latest updates
+  refuse downgrades; explicit version selection is a separate operator action.
 - Update backups use `--no-secrets`: do not treat them as complete recovery
   backups. Check update status and service health after an update.
 
@@ -61,6 +72,10 @@ and [log privacy](architecture/log-privacy.md).
   encryption key and environment/identity files. Use a SQLite-consistent
   backup procedure, or stop the service before copying the complete directory;
   never mix a restored database with stale WAL/SHM files.
+- A `--no-secrets` backup omits secret files and removes provider credentials
+  from the database copy. After restoring it, reconnect providers and
+  reconfigure authenticated proxies and provider header overrides. Keep a
+  full backup for recovery.
 - Keep the service unit, drop-ins, proxy configuration, and matching release
   artifact separately. Test restores in an isolated environment before relying
   on them. Reapply key revocations made since the backup before reopening traffic.

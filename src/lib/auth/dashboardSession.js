@@ -47,6 +47,34 @@ export async function verifyDashboardAuthToken(token) {
   return Boolean(session && !session.mustChangePassword);
 }
 
+const PROVIDER_CALLBACK_AUDIENCE = "9router:provider-oauth-callback";
+
+function providerCallbackBinding(request, { provider, state, redirectUri, codeVerifier }) {
+  return crypto.createHash("sha256").update(JSON.stringify([
+    provider, state, redirectUri, codeVerifier, request.cookies?.get("auth_token")?.value,
+  ])).digest("base64url");
+}
+
+export function createProviderCallbackProof(request, flow) {
+  return new SignJWT({ binding: providerCallbackBinding(request, flow) })
+    .setProtectedHeader({ alg: "HS256" })
+    .setAudience(PROVIDER_CALLBACK_AUDIENCE)
+    .setExpirationTime("10m")
+    .sign(SECRET);
+}
+
+export async function verifyProviderCallbackProof(request, proof, flow) {
+  if (typeof proof !== "string" || typeof flow.state !== "string" || !flow.state) return false;
+  try {
+    const { payload } = await jwtVerify(proof, SECRET, {
+      algorithms: ["HS256"], audience: PROVIDER_CALLBACK_AUDIENCE, requiredClaims: ["exp"],
+    });
+    return payload.binding === providerCallbackBinding(request, flow);
+  } catch {
+    return false;
+  }
+}
+
 export async function getDashboardAuthSession(token) {
   if (!token) return null;
   try {

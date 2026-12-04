@@ -46,6 +46,7 @@ import {
 } from "@/lib/oauth/utils/server";
 import { detectIdeInstalled } from "@/lib/oauth/utils/ideDetect";
 import { ZED_HOSTED_CONFIG } from "@/lib/oauth/constants/oauth";
+import { createProviderCallbackProof, verifyProviderCallbackProof } from "@/lib/auth/dashboardSession";
 
 async function completeXaiManualCode(code, state) {
   const session = state ? getXaiSessionStatus(state) : null;
@@ -136,7 +137,10 @@ async function getHandler(request, { params }) {
         try { const p = new URL(redirectUri).port; if (p) meta.nativeAppPort = p; } catch { /* ignore */ }
       }
       const authData = await generateAuthData(provider, redirectUri, Object.keys(meta).length ? meta : undefined);
-      return NextResponse.json(authData);
+      const callbackProof = authData.authUrl
+        ? await createProviderCallbackProof(request, { provider, ...authData })
+        : undefined;
+      return NextResponse.json({ ...authData, callbackProof }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (action === "start-proxy") {
@@ -377,6 +381,12 @@ async function postHandler(request, { params }) {
 
     if (action === "exchange") {
       const { code, redirectUri, codeVerifier, state, meta, systemId } = body;
+      // Browser callbacks carry a server proof. Explicit token imports and
+      // legacy manual exchanges continue through the authenticated API.
+      if (Object.hasOwn(body, "callbackProof") &&
+          !await verifyProviderCallbackProof(request, body.callbackProof, { provider, state, redirectUri, codeVerifier })) {
+        return NextResponse.json({ error: "OAuth callback does not match the authorization attempt" }, { status: 400 });
+      }
 
       // Xiaomi MiMo: no token exchange needed — the callback already decrypted the sk.
       // Just read the session result and create the connection.

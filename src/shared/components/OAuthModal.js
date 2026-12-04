@@ -1,14 +1,19 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 import PropTypes from "prop-types";
 import { useTf } from "@/i18n/runtime";
 import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { parseOAuthCallback, readOAuthPopupMessage } from "@/shared/utils/oauthCallbackMessage";
 
 // Providers using the dynamic-port local callback proxy.
 // Browser OAuth: popup → auto callback → auto exchange → poll-status.
 const PROXY_OAUTH_PROVIDERS = new Set(["trae", "windsurf", "zed"]);
+const MANUAL_CALLBACK_PROVIDERS = new Set(["cline", "clinepass"]);
+const subscribeToOrigin = () => () => {}; // The origin is constant for this document.
+const getOrigin = () => window.location.origin;
+const getServerOrigin = () => "";
 
 // Providers offering a paste-token fallback (import-token flow).
 // UX warns if the IDE (which issues the token) is not installed.
@@ -67,25 +72,14 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const startOAuthFlowRef = useRef(null);
   const { copied, copy } = useCopyToClipboard();
 
-  // State for client-only values to avoid hydration mismatch
-  const [isLocalhost, setIsLocalhost] = useState(false);
-  const [placeholderUrl, setPlaceholderUrl] = useState("/callback?code=...");
+  const origin = useSyncExternalStore(subscribeToOrigin, getOrigin, getServerOrigin);
+  const placeholderUrl = `${origin}/callback?code=...`;
   const callbackProcessedRef = useRef(false);
-
-  // Detect if running on localhost (client-side only)
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setIsLocalhost(
-        window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
-      );
-      setPlaceholderUrl(`${window.location.origin}/callback?code=...`);
-    }
-  }, []);
 
   // Define all useCallback hooks BEFORE the useEffects that reference them
 
   // Exchange tokens
-  const exchangeTokens = useCallback(async (code, state) => {
+  const exchangeTokens = useCallback(async (code, state, automatic = false) => {
     if (!authData) return;
     try {
       const res = await fetch(`/api/oauth/${provider}/exchange`, {
@@ -96,6 +90,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           redirectUri: authData.redirectUri,
           codeVerifier: authData.codeVerifier,
           state,
+          ...(automatic ? { callbackProof: authData.callbackProof ?? null } : {}),
           // Zed: thread the login attempt's system_id so the stored
           // connection keeps the id sent to zed.dev (see register-session).
           ...(authData.systemId ? { systemId: authData.systemId } : {}),
@@ -362,6 +357,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       }
 
       // Authorization code flow - build redirect URI (some providers require fixed ports)
+      const isLocalhost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
       const appPort = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
       let redirectUri;
       if (provider === "codex") {
@@ -458,10 +454,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         if (!popupRef.current) {
           setStep("input");
         }
-      } else if (!isLocalhost || provider === "codex" || provider === "xai") {
+      } else if (!isLocalhost || window.location.protocol !== "http:" ||
+          provider === "codex" || provider === "xai" || MANUAL_CALLBACK_PROVIDERS.has(provider)) {
         // Non-localhost or proxy failed: manual input mode
         setStep("input");
-        window.open(data.authUrl, "_blank");
+        window.open(data.authUrl, "_blank", "noopener,noreferrer");
       } else {
         // Localhost (non-Codex/xAI): Open popup and wait for message
         setStep("waiting");
@@ -491,6 +488,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     if (!isOpen || !provider) return;
     if (openedRef.current) return;
     openedRef.current = true;
+    popupRef.current = null;
     setAuthData(null);
     setCallbackUrl("");
     setError(null);
@@ -577,12 +575,12 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
 
   // Listen for OAuth callback via multiple methods
   useEffect(() => {
-    if (!authData) return;
+    if (!isOpen || !authData?.callbackProof) return;
     callbackProcessedRef.current = false; // Reset when authData changes
 
     // Handler for callback data - only process once
     const handleCallback = async (data) => {
-      if (callbackProcessedRef.current) return; // Already processed
+      if (!data || callbackProcessedRef.current) return;
 
       const { code, token, state, error: callbackError, errorDescription } = data;
 
@@ -595,20 +593,18 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
 
       if (token || code) {
         callbackProcessedRef.current = true;
-        await exchangeTokens(token || code, state);
+        await exchangeTokens(token || code, state, true);
       }
     };
 
     // Method 1: postMessage from popup
     const handleMessage = (event) => {
-      // Allow messages from same origin or localhost (any port)
-      const isLocalhost = event.origin.includes("localhost") || event.origin.includes("127.0.0.1");
-      const isSameOrigin = event.origin === window.location.origin;
-      if (!isLocalhost && !isSameOrigin) return;
-      
-      if (event.data?.type === "oauth_callback") {
-        handleCallback(event.data.data);
-      }
+      handleCallback(readOAuthPopupMessage(event, {
+        origin: window.location.origin,
+        popup: popupRef.current,
+        redirectUri: authData.redirectUri,
+        state: authData.state,
+      }));
     };
     window.addEventListener("message", handleMessage);
 
@@ -616,7 +612,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     let channel;
     try {
       channel = new BroadcastChannel("oauth_callback");
-      channel.onmessage = (event) => handleCallback(event.data);
+      channel.onmessage = (event) => handleCallback(parseOAuthCallback(event.data, authData.state));
     } catch (e) {
       console.log("BroadcastChannel not supported");
     }
@@ -626,7 +622,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       if (event.key === "oauth_callback" && event.newValue) {
         try {
           const data = JSON.parse(event.newValue);
-          handleCallback(data);
+          handleCallback(parseOAuthCallback(data, authData.state));
           localStorage.removeItem("oauth_callback");
         } catch (e) {
           console.log("Failed to parse localStorage data");
@@ -641,7 +637,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       if (stored) {
         const data = JSON.parse(stored);
         if (data.timestamp && Date.now() - data.timestamp < 30000) {
-          handleCallback(data);
+          handleCallback(parseOAuthCallback(data, authData.state));
         }
         localStorage.removeItem("oauth_callback");
       }
@@ -654,7 +650,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       window.removeEventListener("storage", handleStorage);
       if (channel) channel.close();
     };
-  }, [authData, exchangeTokens]);
+  }, [authData, exchangeTokens, isOpen]);
 
   // Handle manual URL input
   const handleManualSubmit = async () => {
@@ -722,6 +718,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       const token = url.searchParams.get("token");
       const state = url.searchParams.get("state");
       const errorParam = url.searchParams.get("error");
+
+      if (state && state !== authData?.state) {
+        throw new Error("This callback does not match the current authorization attempt.");
+      }
 
       if (errorParam) {
         throw new Error(url.searchParams.get("error_description") || errorParam);

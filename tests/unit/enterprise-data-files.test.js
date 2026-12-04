@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,7 @@ describe.skipIf(process.platform !== "linux")("enterprise data files", () => {
   it("publishes updater status without writing through status or request links", () => {
     const output = execFileSync("bash", [join(scripts, "test-update.sh")], { encoding: "utf8" });
     expect(output).toContain("ok   status and request symlinks are replaced or removed");
-  });
+  }, 30000);
 
   it("rejects service environment links while preserving a regular file", () => {
     const output = execFileSync("bash", [join(scripts, "test-harden.sh")], { encoding: "utf8" });
@@ -54,14 +54,42 @@ describe.skipIf(process.platform !== "linux")("enterprise data files", () => {
       mkdirSync(join(data, "db"), { recursive: true });
       writeFileSync(unit, "[Service]\n");
       writeFileSync(pkg, '{"version":"1.0.0"}');
-      execFileSync("python3", ["-I", "-c",
-        "import sqlite3,sys; sqlite3.connect(sys.argv[1]).execute('CREATE TABLE apiKeys (id INTEGER)')",
-        join(data, "db", "data.sqlite")]);
+      const dbFile = join(data, "db", "data.sqlite");
+      const sentinels = Object.fromEntries([
+        "accessToken", "refreshToken", "apiKey", "idToken", "cookies", "storageState", "secretAccessKey",
+        "proxyPassword", "oldToken",
+      ].map((field, index) => [field, `backup-sentinel-${index}-${"x".repeat(70)}`]));
+      execFileSync("python3", ["-I", "-c", `
+import json, sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+fields = json.loads(sys.argv[2])
+db.execute("CREATE TABLE apiKeys (id INTEGER)")
+db.execute("CREATE TABLE providerConnections (id TEXT, data TEXT, isActive INTEGER)")
+db.execute("CREATE TABLE proxyPools (id TEXT, data TEXT, isActive INTEGER)")
+db.execute("PRAGMA secure_delete=OFF")
+conn = {k: fields[k] for k in ("accessToken", "refreshToken", "apiKey", "idToken")}
+conn["providerSpecificData"] = {"cookies": [fields["cookies"]], "storageState": fields["storageState"],
+                               "credentials": {"secretAccessKey": fields["secretAccessKey"]}}
+conn["defaultModel"] = "saved-model"
+db.execute("INSERT INTO providerConnections VALUES (?, ?, ?)", ("provider", json.dumps(conn), 1))
+proxy = {"proxyUrl": "http://operator:" + fields["proxyPassword"] + "@proxy.example.test"}
+db.execute("INSERT INTO proxyPools VALUES (?, ?, ?)", ("proxy", json.dumps(proxy), 1))
+db.execute("INSERT INTO providerConnections VALUES (?, ?, ?)", ("old", fields["oldToken"], 1))
+db.execute("DELETE FROM providerConnections WHERE id='old'")
+db.commit()`, dbFile, JSON.stringify(sentinels)]);
       const args = ["-I", join(scripts, "backup.py"), "--no-secrets", "--data", data, "--unit", unit, "--package", pkg, "--parent", root];
       const normal = spawnSync("python3", args, { encoding: "utf8" });
       expect(normal.stderr).toBe("");
       expect(normal.status).toBe(0);
       expect(JSON.parse(readFileSync(join(data, "backup-status.json"), "utf8"))).toEqual({ status: "ok" });
+      const backedUp = readFileSync(join(normal.stdout.trim(), "data.sqlite"));
+      const live = readFileSync(dbFile);
+      for (const [field, value] of Object.entries(sentinels)) {
+        expect(live.includes(value), field).toBe(true);
+        expect(backedUp.includes(value), field).toBe(false);
+      }
+      expect(backedUp.includes("saved-model")).toBe(true);
+      expect(existsSync(join(normal.stdout.trim(), "data.sqlite-wal"))).toBe(false);
 
       symlinkSync(unit, join(data, "model-catalog.json"));
       const linked = spawnSync("python3", args, { encoding: "utf8" });

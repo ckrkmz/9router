@@ -58,6 +58,10 @@ function initTray(options) {
   if (process.platform === "win32") {
     return initWindowsTray(options);
   }
+  if (/-enterprise\.\d+$/.test(require("../../../package.json").version)) {
+    options.onError?.(new Error("The signed enterprise build does not include a Unix tray binary"));
+    return null;
+  }
   return initUnixTray(options);
 }
 

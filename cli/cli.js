@@ -63,6 +63,7 @@ function createSpinner(text) {
 }
 
 const pkg = require("./package.json");
+const enterpriseBuild = /-enterprise\.\d+$/.test(pkg.version);
 const {
   getPidFilePath,
   writePidRecord,
@@ -107,10 +108,14 @@ if (args[0] === "connect" || args[0] === "show") {
 // Self-heal SQLite runtime deps (sql.js + better-sqlite3) into ~/.9router/runtime
 // so the server can resolve them via NODE_PATH. Best-effort — sql.js is required,
 // better-sqlite3 is optional. Logs to stderr only on failure.
-try { ensureSqliteRuntime({ silent: true }); } catch {}
+if (!enterpriseBuild) {
+  try { ensureSqliteRuntime({ silent: true }); } catch {}
+}
 
 // Self-heal tray runtime (systray for macOS/Linux only). Windows skipped.
-try { ensureTrayRuntime({ silent: true }); } catch {}
+if (!enterpriseBuild) {
+  try { ensureTrayRuntime({ silent: true }); } catch {}
+}
 
 // Configuration constants
 const APP_NAME = pkg.name; // Use from package.json
@@ -485,7 +490,7 @@ function isRestrictedEnvironment() {
 // Check if new version available, return latest version or null
 function checkForUpdate() {
   return new Promise((resolve) => {
-    if (skipUpdate) {
+    if (skipUpdate || enterpriseBuild) {
       resolve(null);
       return;
     }
@@ -669,7 +674,7 @@ function startServer(updatePromise) {
       detached: true,
       windowsHide: true,
       env: {
-        ...buildEnvWithRuntime(process.env),
+        ...(enterpriseBuild ? { ...process.env, NODE_PATH: "" } : buildEnvWithRuntime(process.env)),
         PORT: port.toString(),
         HOSTNAME: host
       }
