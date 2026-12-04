@@ -9,6 +9,16 @@ const { getProviderConnectionById, updateProviderConnection } = vi.hoisted(() =>
 vi.mock("@/models", () => ({ getProviderConnectionById, updateProviderConnection }));
 vi.mock("@/lib/observability/providerAudit", () => ({ withProviderAudit: (handler) => handler }));
 
+const proxyUrl = new URL("https://proxy.example.test/");
+const relayUrl = new URL("https://relay.example.test/forward");
+const fixtureSecret = crypto.randomUUID();
+const credentialed = (source) => {
+  const url = new URL(source);
+  url.username = "fixture";
+  url.password = fixtureSecret;
+  return url.href;
+};
+
 const connection = {
   id: "example",
   provider: "kiro",
@@ -19,11 +29,15 @@ const connection = {
     clientId: "example-client",
     clientSecret: "saved-client-secret",
     sessionToken: "saved-session-token",
+    storageState: JSON.stringify({ cookies: [{ name: "session", value: fixtureSecret }] }),
+    cookieHeader: fixtureSecret,
+    connectionProxyUrl: credentialed(proxyUrl),
     secretAccessKey: "saved-aws-secret",
     authMethod: "idc",
     region: "us-east-1",
     profileArn: "example-profile",
     nested: {
+      vercelRelayUrl: credentialed(relayUrl),
       refreshToken: "saved-refresh",
       servicePrivate_key: "private-key",
       tokenExpiresAt: 1234,
@@ -46,13 +60,29 @@ describe("provider connection response secrets", () => {
       authType: "oauth",
       providerSpecificData: {
         clientId: "example-client",
+        connectionProxyUrl: proxyUrl.href,
         authMethod: "idc",
         region: "us-east-1",
         profileArn: "example-profile",
-        nested: { tokenExpiresAt: 1234, tokenType: "bearer" },
+        nested: { tokenExpiresAt: 1234, tokenType: "bearer", vercelRelayUrl: relayUrl.href },
         entries: [{ email: "user@example.test" }],
       },
     });
+  });
+
+  it("keeps stored proxy userinfo when the legacy edit form echoes a masked URL or only toggles the proxy", async () => {
+    for (const fields of [{ connectionProxyUrl: proxyUrl.href }, {}]) {
+      const context = { params: Promise.resolve({ id: connection.id }) };
+      const response = await PUT(new Request("https://router.example.test/api/providers/example", {
+        method: "PUT",
+        body: JSON.stringify({ connectionProxyEnabled: true, ...fields }),
+      }), context);
+      expect(response.status).toBe(200);
+      expect((await response.json()).connection.providerSpecificData.connectionProxyUrl).toBe(proxyUrl.href);
+      expect(updateProviderConnection).toHaveBeenLastCalledWith(connection.id, {
+        providerSpecificData: { ...connection.providerSpecificData, connectionProxyEnabled: true },
+      });
+    }
   });
 
   it("preserves redacted secrets when a client reads, edits and saves metadata", async () => {

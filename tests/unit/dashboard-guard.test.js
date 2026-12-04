@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   nextResponse: Symbol("next"),
@@ -233,6 +233,83 @@ describe("dashboard guard public LLM API access", () => {
 
     expect(response).toBe(mocks.nextResponse);
     expect(mocks.validateApiKey).toHaveBeenCalledWith("sk-valid");
+  });
+});
+
+describe("dashboard write origins", () => {
+  const origin = "https://router.example.test";
+  const sibling = "https://other.example.test";
+  function write(pathname, headers = {}, withSession = true) {
+    return {
+      ...request(pathname, headers),
+      method: "POST",
+      url: `${origin}${pathname}`,
+      ...(withSession && { cookies: { get: (name) => name === "auth_token" ? { value: "session-cookie" } : undefined } }),
+    };
+  }
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_BASE_URL", undefined);
+    vi.stubEnv("NINEROUTER_PEER_TOKEN", PEER_TOKEN);
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.getDashboardAuthSession.mockResolvedValue({ role: "admin" });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    [{ origin: sibling }, 403],
+    [{}, 403],
+    [{ origin }, 200],
+    [{ referer: `${origin}/dashboard` }, 200],
+    [{ origin: "null", referer: `${origin}/dashboard` }, 403],
+    [{ origin: sibling, "x-forwarded-host": new URL(sibling).host, "x-forwarded-proto": "https" }, 403],
+  ])("checks Origin or Referer for a POST with a session (%j)", async (headers, status) => {
+    const result = await proxy(write("/api/auth/sessions/revoke", headers));
+    if (status === 200) expect(result).toBe(mocks.nextResponse);
+    else expect(result).toMatchObject({ status, body: { error: "Invalid dashboard request origin" } });
+  });
+
+  it.each([
+    [{ origin: sibling }, 403],
+    [{ referer: `${sibling}/form` }, 403],
+    [{ origin: "null" }, 403],
+    [{}, 200],
+    [{ origin }, 200],
+    [{ referer: `${origin}/dashboard` }, 200],
+  ])("checks browser POSTs and allows scripts when login is disabled (%j)", async (headers, status) => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const result = await proxy(write("/api/keys", headers, false));
+    if (status === 200) expect(result).toBe(mocks.nextResponse);
+    else expect(result).toMatchObject({ status, body: { error: "Invalid dashboard request origin" } });
+  });
+
+  it("still requires a credential for version updates when login is disabled", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    expect(await proxy(write("/api/version/update", { origin }, false))).toMatchObject({ status: 401 });
+  });
+
+  it("accepts the configured public origin and same-origin login", async () => {
+    vi.stubEnv("NEXT_PUBLIC_BASE_URL", `${sibling}/`);
+    expect(await proxy(write("/api/auth/login", { origin }))).toBe(mocks.nextResponse);
+    expect(await proxy(write("/api/version/update", { origin: sibling }))).toBe(mocks.nextResponse);
+  });
+
+  it("uses forwarded origin metadata only for a trusted proxy peer", async () => {
+    const loopbackPeer = localRequest("/").headers.get("x-9r-real-ip");
+    expect(await proxy(write("/api/version/update", {
+      origin: sibling, "x-9r-peer-token": PEER_TOKEN, "x-9r-socket-ip": loopbackPeer,
+      "x-forwarded-host": new URL(sibling).host, "x-forwarded-proto": "https",
+    }))).toBe(mocks.nextResponse);
+  });
+
+  it.each(["/v1/chat/completions", "/api/v1/chat/completions", "/responses"])("keeps keyed gateway POST %s independent of the cookie origin", async path => {
+    mocks.admitApiKey.mockResolvedValueOnce({ status: 200 });
+    expect(await proxy(write(path, { origin: sibling, authorization: "Bearer fixture" }))).toBe(mocks.nextResponse);
+  });
+
+  it("allows an independently authenticated CLI and the cross-site SAML POST", async () => {
+    mocks.getConsistentMachineId.mockResolvedValue("cli-token");
+    expect(await proxy(write("/api/version/update", { "x-9r-cli-token": "cli-token" }))).toBe(mocks.nextResponse);
+    expect(await proxy(write("/api/auth/saml/acs", { origin: sibling }))).toBe(mocks.nextResponse);
   });
 });
 

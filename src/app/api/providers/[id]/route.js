@@ -9,31 +9,17 @@ import {
 } from "@/models";
 import { mergeProviderSpecificData, toProviderConnectionResponse, usesAwsCredentialForm } from "@/lib/providerConnectionResponse";
 
-function normalizeProxyConfig(body = {}) {
-  const hasAnyProxyField =
-    Object.prototype.hasOwnProperty.call(body, "connectionProxyEnabled") ||
-    Object.prototype.hasOwnProperty.call(body, "connectionProxyUrl") ||
-    Object.prototype.hasOwnProperty.call(body, "connectionNoProxy");
-
-  if (!hasAnyProxyField) return { hasAnyProxyField: false };
-
-  const enabled = body?.connectionProxyEnabled === true;
-  const url = typeof body?.connectionProxyUrl === "string" ? body.connectionProxyUrl.trim() : "";
-  const noProxy = typeof body?.connectionNoProxy === "string" ? body.connectionNoProxy.trim() : "";
-
-  if (enabled && !url) {
-    return {
-      hasAnyProxyField: true,
-      error: "Connection proxy URL is required when connection proxy is enabled",
-    };
+function normalizeProxyConfig(body, current) {
+  const fields = {};
+  if (Object.hasOwn(body, "connectionProxyEnabled")) fields.connectionProxyEnabled = body.connectionProxyEnabled === true;
+  for (const key of ["connectionProxyUrl", "connectionNoProxy"]) {
+    if (Object.hasOwn(body, key)) fields[key] = typeof body[key] === "string" ? body[key].trim() : "";
   }
-
-  return {
-    hasAnyProxyField: true,
-    connectionProxyEnabled: enabled,
-    connectionProxyUrl: url,
-    connectionNoProxy: noProxy,
-  };
+  const { connectionProxyEnabled, connectionProxyUrl } = { ...current, ...fields };
+  if (Object.keys(fields).length && connectionProxyEnabled && !connectionProxyUrl) {
+    return { error: "Connection proxy URL is required when connection proxy is enabled" };
+  }
+  return { fields };
 }
 
 async function normalizeProxyPoolUpdate(proxyPoolIdInput) {
@@ -105,7 +91,7 @@ async function putHandler(request, { params }) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 });
     }
 
-    const proxyConfig = normalizeProxyConfig(body);
+    const proxyConfig = normalizeProxyConfig(body, { ...existing.providerSpecificData, ...providerSpecificData });
     if (proxyConfig.error) {
       return NextResponse.json({ error: proxyConfig.error }, { status: 400 });
     }
@@ -131,11 +117,11 @@ async function putHandler(request, { params }) {
       shouldMergeProviderSpecificData(
         existing.providerSpecificData,
         providerSpecificData,
-        proxyConfig.hasAnyProxyField,
+        Object.keys(proxyConfig.fields).length > 0,
         proxyPoolResult.hasProxyPoolField
       )
     ) {
-      const incomingProviderSpecificData = { ...(providerSpecificData || {}) };
+      const incomingProviderSpecificData = { ...providerSpecificData, ...proxyConfig.fields };
       const isAwsCredential = usesAwsCredentialForm(existing.provider);
       // The edit form cannot read the stored token back. An empty password field means
       // keep the saved credential; null explicitly removes it.
@@ -147,12 +133,6 @@ async function putHandler(request, { params }) {
       );
       if (isAwsCredential && incomingProviderSpecificData.sessionToken === null) {
         delete updateData.providerSpecificData.sessionToken;
-      }
-
-      if (proxyConfig.hasAnyProxyField) {
-        updateData.providerSpecificData.connectionProxyEnabled = proxyConfig.connectionProxyEnabled;
-        updateData.providerSpecificData.connectionProxyUrl = proxyConfig.connectionProxyUrl;
-        updateData.providerSpecificData.connectionNoProxy = proxyConfig.connectionNoProxy;
       }
 
       if (proxyPoolResult.hasProxyPoolField) {

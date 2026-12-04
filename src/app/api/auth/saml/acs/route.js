@@ -8,6 +8,8 @@ import {
   pickSamlDisplayName,
   pickSamlEmail,
   samlRoleAttributes,
+  SAML_STATE_COOKIE,
+  samlStateCookieOptions,
   validateSamlResponse,
 } from "@/lib/auth/saml.js";
 import { ssoRole } from "@/lib/auth/dashboardRoles";
@@ -19,35 +21,31 @@ async function callback(request, outcome) {
   const settings = await getSettings();
   const origin = getSamlBaseUrl(request, settings);
   const ip = getClientIp(request);
+  const redirect = (path) => NextResponse.redirect(new URL(path, origin), 303);
+
+  const cookieStore = await cookies();
+  const storedRequestId = cookieStore.get(SAML_STATE_COOKIE)?.value;
+  // Deleting by name alone would clear the default path instead of the ACS path.
+  cookieStore.set(SAML_STATE_COOKIE, "", { ...samlStateCookieOptions(request), maxAge: 0 });
 
   const lock = checkLock(ip);
   if (lock.locked) {
-    return NextResponse.redirect(
-      new URL(
-        `/login?error=${encodeURIComponent(`Too many failed attempts. Try again in ${lock.retryAfter}s.`)}`,
-        origin
-      )
-    );
+    return redirect(`/login?error=${encodeURIComponent(`Too many failed attempts. Try again in ${lock.retryAfter}s.`)}`);
   }
-
-  const cookieStore = await cookies();
-  const storedRequestId = cookieStore.get("saml_state")?.value || "";
-
-  // Always clear saml_state cookie after attempt
-  cookieStore.delete("saml_state");
 
   try {
     if (activeSsoType(settings) !== "saml" || !isSamlConfigured(settings)) {
       recordFail(ip);
-      return NextResponse.redirect(new URL("/login?error=saml_not_configured", origin));
+      return redirect("/login?error=saml_not_configured");
     }
+    if (!storedRequestId) return redirect("/login?error=saml_missing_state");
 
     const formData = await request.formData();
     const SAMLResponse = formData.get("SAMLResponse");
 
     if (!SAMLResponse) {
       recordFail(ip);
-      return NextResponse.redirect(new URL("/login?error=saml_missing_response", origin));
+      return redirect("/login?error=saml_missing_response");
     }
 
     const profile = await validateSamlResponse(request, { SAMLResponse }, storedRequestId, settings);
@@ -67,12 +65,10 @@ async function callback(request, outcome) {
     await setDashboardAuthCookie(cookieStore, request, claims, settings);
     outcome.identity = sessionActor(claims);
 
-    return NextResponse.redirect(new URL("/dashboard", origin));
-  } catch (error) {
+    return redirect("/dashboard");
+  } catch {
     recordFail(ip);
-    return NextResponse.redirect(
-      new URL(`/login?error=${encodeURIComponent(error.message || "saml_acs_failed")}`, origin)
-    );
+    return redirect("/login?error=saml_acs_failed");
   }
 }
 

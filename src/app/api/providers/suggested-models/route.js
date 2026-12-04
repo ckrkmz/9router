@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { fetchProviderUrl, providerUrlPolicyError } from "@/lib/network/providerUrlPolicy";
 import { FILTERS } from "./filters.js";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export async function GET(request) {
   }
 
   try {
-    const res = await fetch(url);
+    const res = await fetchProviderUrl(url);
     if (!res.ok) {
       return NextResponse.json({ data: [] });
     }
@@ -28,7 +29,9 @@ export async function GET(request) {
     // single-element array so every filter keeps an array input contract.
     const data = filter(Array.isArray(raw) ? raw : typeof raw === "object" && raw !== null ? [raw] : []);
     return NextResponse.json({ data });
-  } catch {
+  } catch (error) {
+    const blocked = providerUrlPolicyError(error);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 400 });
     return NextResponse.json({ data: [] });
   }
 }

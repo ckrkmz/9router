@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { getProxyPoolById, updateProxyPool } from "@/models";
 import { testProxyUrl } from "@/lib/network/proxyTest";
-import { fetch as undiciFetch } from "undici";
+import { fetchProviderUrl, providerUrlPolicyError } from "@/lib/network/providerUrlPolicy";
 
 async function testVercelRelay(relayUrl, timeoutMs = 10000) {
   const controller = new AbortController();
   const startedAt = Date.now();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await undiciFetch(relayUrl, {
+    const res = await fetchProviderUrl(relayUrl, {
       method: "GET",
       headers: {
         "x-relay-target": "https://httpbin.org",
@@ -16,6 +16,7 @@ async function testVercelRelay(relayUrl, timeoutMs = 10000) {
       },
       signal: controller.signal,
     });
+    await res.body?.cancel();
     return {
       ok: res.ok,
       status: res.status,
@@ -23,6 +24,7 @@ async function testVercelRelay(relayUrl, timeoutMs = 10000) {
       elapsedMs: Date.now() - startedAt,
     };
   } catch (err) {
+    if (providerUrlPolicyError(err)) throw err;
     return {
       ok: false,
       status: 500,
@@ -45,7 +47,8 @@ export async function POST(request, { params }) {
 
     const result = proxyPool.type === "vercel" || proxyPool.type === "cloudflare" || proxyPool.type === "deno" || proxyPool.type === "netlify"
       ? await testVercelRelay(proxyPool.proxyUrl)
-      : await testProxyUrl({ proxyUrl: proxyPool.proxyUrl });
+      // The proxy itself can be private. Only contact the fixed HTTPS test target through it.
+      : await testProxyUrl({ proxyUrl: proxyPool.proxyUrl, redirect: "manual" });
     const now = new Date().toISOString();
 
     await updateProxyPool(id, {
@@ -64,6 +67,8 @@ export async function POST(request, { params }) {
       testedAt: now,
     });
   } catch (error) {
+    const blocked = providerUrlPolicyError(error);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 400 });
     console.log("Error testing proxy pool:", error);
     return NextResponse.json({ error: "Failed to test proxy pool" }, { status: 500 });
   }

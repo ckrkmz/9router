@@ -20,6 +20,7 @@
 
 import dns from "node:dns";
 import { Agent } from "undici";
+import trustedProxies from "../../../trusted-proxies.cjs";
 
 const BLOCKED_HOSTNAMES = new Set(["localhost", "ip6-localhost", "ip6-loopback"]);
 const BLOCKED_SUFFIXES = [".internal", ".local", ".localhost"];
@@ -235,6 +236,7 @@ export function createGuardedLookup(isBlocked = (address) => isBlockedAddress(ad
 // name itself and could hand the request to a proxy that reaches internal hosts.
 let publicDispatcher;
 let reservedOnlyDispatcher;
+let privateProviderDispatcher;
 export function getPublicDispatcher() {
   publicDispatcher ??= new Agent({ connect: { lookup: createGuardedLookup() } });
   return publicDispatcher;
@@ -247,21 +249,35 @@ export function getReservedOnlyDispatcher() {
   return reservedOnlyDispatcher;
 }
 
+const isBlockedPrivateProviderAddress = (address) =>
+  isBlockedAddress(address, true) && !trustedProxies.isLoopbackIp(address.replace(/^\[|\]$/g, ""));
+
+export async function assertFetchUrlResolved(rawUrl, { allowPrivate = false, requireResolution = true } = {}) {
+  let url;
+  try { url = new URL(rawUrl); } catch { throw new Error("Blocked URL: invalid URL"); }
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("Blocked URL: expected an HTTP(S) URL without credentials");
+  }
+  if (!allowPrivate) return assertPublicUrlResolved(url, { requireResolution });
+
+  if (isBlockedPrivateProviderAddress(url.hostname)) throw new Error("Blocked URL: reserved address");
+  await assertResolvedAddresses(url.hostname, isBlockedPrivateProviderAddress, requireResolution);
+}
+
 // fetch() with SSRF-safe manual redirect handling: each hop's target is
 // re-validated through assertPublicUrlResolved before being followed, so a
 // validated public URL can't 30x its way to an internal target. Bounded to
 // maxRedirects hops (fetch's own default following behavior has no bound
 // relevant here since we never let it auto-follow).
-export async function fetchPublic(url, init = {}, { maxRedirects = 5 } = {}) {
+export async function fetchPublic(url, init = {}, { maxRedirects = 5, allowPrivate = false } = {}) {
   const signal = init.signal;
+  const dispatcher = allowPrivate
+    ? (privateProviderDispatcher ??= new Agent({ connect: { lookup: createGuardedLookup(isBlockedPrivateProviderAddress) } }))
+    : getPublicDispatcher();
   let currentUrl = url;
   for (let hop = 0; ; hop++) {
-    const parsed = new URL(currentUrl);
-    if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) {
-      throw new Error("Blocked URL: expected an HTTP(S) URL without credentials");
-    }
     signal?.throwIfAborted();
-    const resolved = assertPublicUrlResolved(parsed, { requireResolution: true });
+    const resolved = assertFetchUrlResolved(currentUrl, { allowPrivate });
     // DNS lookups cannot be cancelled, but they must not hold up a timed out fetch.
     if (signal) {
       let abort;
@@ -276,7 +292,7 @@ export async function fetchPublic(url, init = {}, { maxRedirects = 5 } = {}) {
     } else {
       await resolved;
     }
-    const res = await fetch(currentUrl, { ...init, redirect: "manual", dispatcher: getPublicDispatcher() });
+    const res = await fetch(currentUrl, { ...init, redirect: "manual", dispatcher });
     const isRedirect = res.status >= 300 && res.status < 400;
     const location = isRedirect ? res.headers.get("location") : null;
     if (!location) return res;

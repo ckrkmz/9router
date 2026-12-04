@@ -19,11 +19,13 @@ const data = join(scratch, "data");
 let db, repo, login, logout, change, guard, session;
 let originalEnv;
 const peer = "setup-test-peer";
+const origin = "http://localhost";
 
 const request = (path, { method = "GET", body, ip = "127.0.0.1", token, proxied = false, proof = peer } = {}) =>
-  new NextRequest("http://localhost" + path, {
+  new NextRequest(origin + path, {
     method, body: body === undefined ? undefined : JSON.stringify(body),
     headers: {
+      origin,
       "x-9r-real-ip": ip, "x-9r-peer-token": proof, "x-forwarded-for": "127.0.0.1",
       ...(proxied && { "x-9r-via-proxy": "1" }),
       ...(token && { cookie: "auth_token=" + token }),

@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   buildSamlAuthorizeUrl: vi.fn(),
   validateSamlResponse: vi.fn(),
   setDashboardAuthCookie: vi.fn(),
+  cookieGet: vi.fn(),
+  cookieSet: vi.fn(),
 }));
 
 vi.mock("@/lib/localDb", () => ({ getSettings: mocks.getSettings }));
@@ -22,7 +24,7 @@ vi.mock("@/lib/auth/saml.js", async (importOriginal) => ({
   validateSamlResponse: mocks.validateSamlResponse,
 }));
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ set: vi.fn(), delete: vi.fn(), get: () => ({ value: "state" }) }),
+  cookies: async () => ({ set: mocks.cookieSet, delete: vi.fn(), get: mocks.cookieGet }),
 }));
 vi.mock("@/lib/auth/dashboardPassword", () => ({
   usesDefaultPassword: async () => false,
@@ -63,6 +65,7 @@ describe("active dashboard SSO method", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("BASE_URL", origin);
+    mocks.cookieGet.mockReturnValue({ value: "state" });
     mocks.buildSamlAuthorizeUrl.mockResolvedValue({ authorizeUrl: configured.samlEntryPoint, requestId: "state" });
   });
   afterEach(() => {
@@ -114,6 +117,22 @@ describe("active dashboard SSO method", () => {
     const form = new FormData();
     form.set("SAMLResponse", "test-assertion");
     expect(errorCode(await samlAcs(new Request(origin, { method: "POST", body: form })))).toBe("saml_not_configured");
+    expect(mocks.validateSamlResponse).not.toHaveBeenCalled();
+    expect(mocks.setDashboardAuthCookie).not.toHaveBeenCalled();
+  });
+
+  it("scopes the cross-site SAML cookie to ACS and clears it when the response lacks state", async () => {
+    mocks.getSettings.mockResolvedValue({ ...configured, authMode: "both", ssoType: "saml" });
+    const options = { httpOnly: true, secure: true, sameSite: "none", path: "/api/auth/saml/acs", maxAge: 600 };
+    await startSaml(new Request(origin));
+    expect(mocks.cookieSet).toHaveBeenCalledWith("saml_state", "state", options);
+    mocks.cookieGet.mockReturnValue(undefined);
+    const form = new FormData();
+    form.set("SAMLResponse", "test-assertion");
+    const response = await samlAcs(new Request(`${origin}${options.path}`, { method: "POST", body: form }));
+    expect(response.status).toBe(303);
+    expect(errorCode(response)).toBe("saml_missing_state");
+    expect(mocks.cookieSet).toHaveBeenLastCalledWith("saml_state", "", { ...options, maxAge: 0 });
     expect(mocks.validateSamlResponse).not.toHaveBeenCalled();
     expect(mocks.setDashboardAuthCookie).not.toHaveBeenCalled();
   });

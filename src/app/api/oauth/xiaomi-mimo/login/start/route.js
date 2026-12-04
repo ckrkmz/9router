@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { request as httpRequest } from "node:http";
-import { beginSession, encodeSessionCookie, rewriteMimoBases, absorbSetCookies as absorbResponseCookies, originOf, loginUpstreamFetch, SESSION_COOKIE } from "@/lib/mimoLoginSession";
+import { attachSessionCookie, beginSession, rewriteMimoBases, absorbSetCookies as absorbResponseCookies, originOf, loginUpstreamFetch } from "@/lib/mimoLoginSession";
 
 /**
  * POST /api/oauth/xiaomi-mimo/login/start
@@ -126,13 +126,7 @@ export async function POST(request) {
     console.log(`${new Date().toISOString().slice(11,23)} [mimo-login] start region=${sess.region} origin=${origin} egress=${egressSource}${egressLog ? ` (${egressLog})` : ""} page=${pageUrl.pathname}`);
 
     const res = NextResponse.json({ success: true, state: sess.state, pageUrl: proxiedPath, region });
-    res.cookies.set(SESSION_COOKIE, encodeSessionCookie(sess), {
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      maxAge: 15 * 60,
-    });
-    return res;
+    return attachSessionCookie(res, sess, request);
   } catch (error) {
     console.log(`${new Date().toISOString().slice(11,23)} [mimo-login] start error:`, error?.message || error);
     return NextResponse.json({ error: error?.message || "login start failed" }, { status: 500 });

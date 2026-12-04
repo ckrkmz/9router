@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sessionFromRequest, readSessionIdentity, attachSessionCookie } from "@/lib/mimoLoginSession";
+import { sessionFromRequest, readSessionIdentity, attachSessionCookie, clearSessionCookie } from "@/lib/mimoLoginSession";
 
 /**
  * GET /api/oauth/xiaomi-mimo/login/status?state=...
@@ -26,7 +26,7 @@ export async function GET(request) {
     // Re-arm the session cookie on every poll — the modal may sit on the login
     // form much longer than the 15min TTL, and only proxied responses used to
     // refresh it (browser silently drops an expired cookie before the POST).
-    return attachSessionCookie(NextResponse.json({ status: "pending", region: sess.region }), sess);
+    return attachSessionCookie(NextResponse.json({ status: "pending", region: sess.region }), sess, request);
   }
 
   const id = readSessionIdentity(sess);
@@ -34,12 +34,11 @@ export async function GET(request) {
     return attachSessionCookie(
       NextResponse.json({ status: "error", error: "session captured but passToken missing" }),
       sess,
+      request,
     );
   }
 
   const payload = { status: "done", region: sess.region, ...id };
   // One-shot: don't let the identity linger past the client reading it.
-  const res = NextResponse.json(payload);
-  res.cookies.set("9r_mimo_login", "", { path: "/", httpOnly: true, maxAge: 0 });
-  return res;
+  return clearSessionCookie(NextResponse.json(payload), request);
 }

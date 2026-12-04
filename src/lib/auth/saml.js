@@ -1,5 +1,22 @@
-import { SAML } from "@node-saml/node-saml";
+import { InMemoryCacheProvider, SAML } from "@node-saml/node-saml";
 import { getSettings } from "../db/repos/settingsRepo.js";
+import { shouldUseSecureCookie } from "./cookieTransport.js";
+
+export const SAML_STATE_COOKIE = "saml_state";
+export const SAML_ACS_PATH = "/api/auth/saml/acs";
+const STATE_MAX_AGE = 10 * 60;
+const cacheOptions = { keyExpirationPeriodMs: STATE_MAX_AGE * 1000 };
+const requestCacheKey = Symbol.for("9router.samlRequestCache");
+
+function requestCache() {
+  // Route handlers can be bundled separately within the same server process.
+  return (globalThis[requestCacheKey] ??= new InMemoryCacheProvider(cacheOptions));
+}
+
+export function samlStateCookieOptions(request) {
+  const secure = shouldUseSecureCookie(request);
+  return { httpOnly: true, secure, sameSite: secure ? "none" : "lax", path: SAML_ACS_PATH, maxAge: STATE_MAX_AGE };
+}
 
 /**
  * Formats a raw Base64 string or unformatted X.509 certificate into standard PEM format.
@@ -87,9 +104,9 @@ export function getSamlBaseUrl(request, settings) {
   return "http://localhost:20128";
 }
 
-export function createSamlInstance(settings, origin) {
+export function createSamlInstance(settings, origin, cacheProvider = requestCache()) {
   const cert = formatX509Certificate(settings?.samlCert || "") || DUMMY_FALLBACK_CERT;
-  const callbackUrl = `${origin}/api/auth/saml/acs`;
+  const callbackUrl = `${origin}${SAML_ACS_PATH}`;
   return new SAML({
     entryPoint: settings?.samlEntryPoint || "https://example.com/sso",
     issuer: settings?.samlIssuer || "urn:9router:sp",
@@ -98,8 +115,10 @@ export function createSamlInstance(settings, origin) {
     callbackUrl: callbackUrl,
     acceptedClockSkewMs: 60000,
     wantAssertionsSigned: true,
-    validateInResponseTo: "never",
-    requestIdExpirationMs: 28800000, // 8 hours
+    wantAuthnResponseSigned: true,
+    validateInResponseTo: "always",
+    requestIdExpirationPeriodMs: cacheOptions.keyExpirationPeriodMs,
+    cacheProvider,
   });
 }
 
@@ -116,6 +135,7 @@ export async function buildSamlAuthorizeUrl(request, settings) {
   const xml = await samlInstance.generateAuthorizeRequestAsync(false, false);
   const match = xml.match(/ID="([^"]+)"/);
   const requestId = match ? match[1] : "";
+  if (!requestId) throw new Error("SAML request ID missing");
 
   const authorizeUrl = await samlInstance._requestToUrlAsync(xml, null, "authorize", {});
 
@@ -135,31 +155,27 @@ export async function validateSamlResponse(request, body, expectedRequestId, set
     throw new Error("IdP X.509 Certificate (samlCert) is missing or not configured");
   }
 
-  const origin = getSamlBaseUrl(request, settings);
-  const samlInstance = createSamlInstance(settings, origin);
-
   const container = typeof body === "object" && body !== null ? body : { SAMLResponse: body };
   const rawSamlResponse = container.SAMLResponse;
-
-  if (!rawSamlResponse) {
+  if (typeof rawSamlResponse !== "string" || !rawSamlResponse) {
     throw new Error("Missing SAMLResponse parameter in assertion POST body");
   }
-
-  // Parse response XML to inspect InResponseTo for replay protection
-  if (expectedRequestId) {
-    const xml = Buffer.from(rawSamlResponse, "base64").toString("utf8");
-    const match = xml.match(/InResponseTo=["']([^"']+)["']/i);
-    const inResponseTo = match ? match[1] : null;
-
-    if (!inResponseTo || inResponseTo !== expectedRequestId) {
-      throw new Error(`InResponseTo mismatch: expected ${expectedRequestId}, received ${inResponseTo || "none"}`);
-    }
+  if (typeof expectedRequestId !== "string" || !/^_[0-9a-f]{40}$/.test(expectedRequestId)) {
+    throw new Error("Missing or invalid SAML request ID");
   }
 
+  // Consume the issued ID once. This validator can only answer that browser's
+  // request ID, even if another login is pending for the same IdP.
+  const issuedAt = await requestCache().consumeAsync(expectedRequestId);
+  if (!issuedAt) throw new Error("SAML request ID is unknown, expired or already used");
+  const cache = new InMemoryCacheProvider(cacheOptions);
+  await cache.saveAsync(expectedRequestId, issuedAt);
+  const samlInstance = createSamlInstance(settings, getSamlBaseUrl(request, settings), cache);
   const result = await samlInstance.validatePostResponseAsync({ SAMLResponse: rawSamlResponse });
-  const profile = result?.profile || result;
-
-  return profile;
+  if (result?.loggedOut || result?.profile?.inResponseTo !== expectedRequestId) {
+    throw new Error("SAML InResponseTo mismatch");
+  }
+  return result.profile;
 }
 
 /**

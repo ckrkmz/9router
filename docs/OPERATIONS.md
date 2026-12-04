@@ -34,6 +34,9 @@ and [log privacy](architecture/log-privacy.md).
 - The proxy must append the actual peer to `X-Forwarded-For` or replace the
   header. If using only `X-Real-IP`, overwrite incoming values with the
   observed client address. `TRUST_PROXY` is not used.
+- Preserve the public `Host`, or overwrite `X-Forwarded-Host` and
+  `X-Forwarded-Proto` with the public host and scheme. Dashboard API writes
+  using a session cookie must come from that origin or `NEXT_PUBLIC_BASE_URL`.
 - Audit IPs are the verified TCP peer, not `X-Forwarded-For`; behind a proxy
   they can identify the proxy rather than the original client.
 - Configure TLS and appropriate external access controls at the proxy. Set
@@ -42,6 +45,21 @@ and [log privacy](architecture/log-privacy.md).
   forwarded traffic, including traffic from reverse proxies. Use the direct
   server connection to administer the dashboard. The health probe and the
   separately keyed inference API remain available through the proxy.
+- SAML sign-in requires HTTPS outside localhost development. Route the SAML
+  start and assertion endpoints to the same server process; request IDs expire
+  after ten minutes and are lost on restart.
+
+## Private Providers
+
+Provider model discovery, provider node validation and registration, and HTTP
+relay tests block private destinations by default. The probes connect directly
+so they can verify the destination address. Set
+`ALLOW_PRIVATE_PROVIDER_URLS=true` and restart to use intentionally private
+providers such as local Ollama or LM Studio. Use this only when dashboard
+administrators are trusted to reach services on the instance's private networks.
+The opt-in still blocks link-local and unspecified addresses. Standard forward
+proxy pools may use a private proxy without this setting; their test connects to
+a fixed public HTTPS destination and never follows redirects.
 
 ## Signed Updates
 

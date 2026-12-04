@@ -3,7 +3,7 @@ import { COMPRESSION_PROFILES, isCompressionProfile } from "../../../../open-sse
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 
-import { nextSessionEpoch, sessionEpoch } from "../../auth/dashboardRoles.js";
+import { nextSessionEpoch, normalizeRoleList, sessionEpoch } from "../../auth/dashboardRoles.js";
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
@@ -123,6 +123,23 @@ export async function getSettings() {
   return mergeWithDefaults(raw);
 }
 
+function ssoSessionPolicy(raw) {
+  const { authMode, ssoType, ssoAdminEmails, ssoAdminGroups, samlAttributeEmail, samlAttributeGroups,
+    oidcIssuerUrl, oidcClientId, oidcClientSecret, oidcScopes, samlEntryPoint, samlCert, samlIssuer } = {
+    ...DEFAULT_SETTINGS, ...raw,
+  };
+  const trim = (value) => typeof value === "string" ? value.trim() : "";
+  // Group IDs are case sensitive in the role mapper; only email addresses fold case.
+  return JSON.stringify([
+    authMode, raw.ssoType || (authMode === "saml" ? "saml" : ssoType),
+    (normalizeRoleList(ssoAdminEmails, true) || []).sort(),
+    (normalizeRoleList(ssoAdminGroups) || []).sort(),
+    samlAttributeEmail || DEFAULT_SETTINGS.samlAttributeEmail, samlAttributeGroups || "groups",
+    trim(oidcIssuerUrl).replace(/\/+$/, ""), trim(oidcClientId), trim(oidcClientSecret), trim(oidcScopes) || DEFAULT_SETTINGS.oidcScopes,
+    samlEntryPoint, samlCert, samlIssuer,
+  ]);
+}
+
 // Atomic read-merge-write inside transaction (prevents losing concurrent updates)
 export async function updateSettings(updates, { revokeSessions = false, providerRouting, expectedSessionEpoch } = {}) {
   const db = await getAdapter();
@@ -144,7 +161,9 @@ export async function updateSettings(updates, { revokeSessions = false, provider
       else delete strategies[provider];
       next.providerStrategies = strategies;
     }
-    if (revokeSessions || Object.hasOwn(updates, "password")) next.sessionEpoch = nextSessionEpoch(current);
+    if (revokeSessions || Object.hasOwn(updates, "password") || ssoSessionPolicy(current) !== ssoSessionPolicy(next)) {
+      next.sessionEpoch = nextSessionEpoch(current);
+    }
     db.run(
       `INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
       [stringifyJson(next)],

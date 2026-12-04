@@ -19,11 +19,12 @@ vi.mock("@/lib/auth/saml.js", async original => ({
 
 const dir = mkdtempSync(join(tmpdir(), "dashboard-rbac-"));
 const secret = "rbac-test-fixture-not-production";
+const origin = "http://localhost";
 let repo, guard, session, viewer, admin, jar, driver;
 const req = (path, method = "GET", token = viewer, extra = {}) =>
-  new NextRequest("http://localhost" + path, { method, headers: { ...(token ? { cookie: "auth_token=" + token } : {}), ...extra } });
+  new NextRequest(origin + path, { method, headers: { origin, ...(token ? { cookie: "auth_token=" + token } : {}), ...extra } });
 const gate = (...args) => guard(req(...args));
-const passwordRequest = (url, body) => new NextRequest("http://localhost" + url, { method: "POST", body: JSON.stringify(body) });
+const passwordRequest = (url, body) => new NextRequest(origin + url, { method: "POST", headers: { origin }, body: JSON.stringify(body) });
 
 beforeAll(async () => {
   vi.stubEnv("DATA_DIR", dir); vi.stubEnv("HOME", dir); vi.stubEnv("JWT_SECRET", secret);
@@ -36,7 +37,7 @@ beforeAll(async () => {
   session = await import("@/lib/auth/dashboardSession");
 });
 beforeEach(async () => {
-  await repo.updateSettings({ requireLogin: true, authMode: "password", password: null,
+  await repo.updateSettings({ requireLogin: true, authMode: "password", ssoType: "oidc", password: null,
     ssoAdminEmails: ["Admin@Example.org"], ssoAdminGroups: ["Operators"],
     oidcIssuerUrl: "https://idp.test", oidcClientId: "fixture", oidcClientSecret: "fixture-secret",
     samlCert: "fixture", samlEntryPoint: "https://idp.test/saml" });
@@ -88,6 +89,7 @@ describe("dashboard identities", () => {
     [{ attributes: { email: " ADMIN@example.org " } }, "admin"],
   ])("maps signed SAML profile %j to %s", async (profile, role) => {
     await repo.updateSettings({ authMode: "both", ssoType: "saml" });
+    jar.set("saml_state", "request-id");
     mocks.samlProfile.mockResolvedValue(profile);
     const body = new FormData(); body.set("SAMLResponse", "fixture");
     const { POST } = await import("@/app/api/auth/saml/acs/route");
@@ -98,6 +100,26 @@ describe("dashboard identities", () => {
     expect(event).toMatchObject({ actorRole: role, result: "success", actor: expect.stringMatching(/^saml:/) });
     expect(event.actor).not.toContain("example.org");
   });
+});
+
+it("revokes existing SSO sessions for role changes but not normalized no-op saves", async () => {
+  const settings = await repo.updateSettings({ ssoAdminEmails: ["first@example.test", "second@example.test"] });
+  const token = await session.createDashboardAuthToken({ role: "admin", oidc: true });
+  const unchanged = await repo.updateSettings({ ssoAdminEmails: [" SECOND@example.test ", "FIRST@example.test", "first@example.test"] });
+  expect(unchanged.sessionEpoch).toBe(settings.sessionEpoch);
+  expect(await session.getDashboardAuthSession(token)).toMatchObject({ role: "admin" });
+
+  const changed = await repo.updateSettings({ ssoAdminEmails: ["second@example.test"] });
+  expect(changed.sessionEpoch).toBe(settings.sessionEpoch + 1);
+  expect(await session.getDashboardAuthSession(token)).toBeNull();
+});
+
+it.each([
+  { ssoAdminGroups: ["operators"] }, { samlAttributeGroups: "customGroups" }, { samlAttributeEmail: "customEmail" },
+  { authMode: "both" }, { ssoType: "saml" }, { samlCert: "" }, { oidcIssuerUrl: "" },
+])("revokes sessions when this SSO policy changes: %j", async update => {
+  const { sessionEpoch } = await repo.getSettings();
+  expect((await repo.updateSettings(update)).sessionEpoch).toBe(sessionEpoch + 1);
 });
 
 describe("dashboard policy", () => {
@@ -270,14 +292,16 @@ it("invalidates sessions on password change and CLI reset, prevents epoch rollba
   const patch = async body => PATCH(passwordRequest("/api/settings", body));
   const before = (await repo.getSettings()).sessionEpoch;
   expect((await patch({ ssoAdminEmails: [" Team@Example.Org "], ssoAdminGroups: [" Staff "], sessionEpoch: 4242 })).status).toBe(200);
-  expect(await repo.getSettings()).toMatchObject({ sessionEpoch: before, ssoAdminEmails: ["team@example.org"], ssoAdminGroups: ["Staff"] });
+  expect(await repo.getSettings()).toMatchObject({ sessionEpoch: before + 1, ssoAdminEmails: ["team@example.org"], ssoAdminGroups: ["Staff"] });
+  expect(await session.getDashboardAuthSession(admin)).toBeNull();
   expect((await patch({ ssoAdminGroups: "Staff" })).status).toBe(400);
+  const beforePasswordChange = await session.createDashboardAuthToken({ role: "admin" });
   expect((await patch({ newPassword: "replacement-fixture" })).status).toBe(200);
-  expect((await gate("/api/models", "GET", admin)).status).toBe(401);
+  expect((await gate("/api/models", "GET", beforePasswordChange)).status).toBe(401);
   const fresh = await session.createDashboardAuthToken({ role: "admin" });
   expect((await reset()).status).toBe(200);
   expect((await gate("/api/models", "GET", fresh)).status).toBe(401);
-  expect((await repo.getSettings()).sessionEpoch).toBe(before + 2);
+  expect((await repo.getSettings()).sessionEpoch).toBe(before + 3);
 });
 
 it("serves only viewer-safe fields, even with credentials in connections and nested imported data", async () => {

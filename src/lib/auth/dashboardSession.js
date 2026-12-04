@@ -8,7 +8,10 @@ import { getSettings } from "@/lib/localDb";
 
 import { ADMIN, VIEWER, sessionEpoch } from "./dashboardRoles.js";
 import { matchesDashboardPassword, usesDefaultPassword } from "./dashboardPassword.js";
+import { shouldUseSecureCookie } from "./cookieTransport.js";
 import startupConfig from "../../../startup-config.cjs";
+
+export { shouldUseSecureCookie } from "./cookieTransport.js";
 
 const SESSION_MAX_AGE_SEC = 24 * 60 * 60;
 
@@ -25,13 +28,6 @@ function loadJwtSecret() {
 }
 
 const SECRET = new TextEncoder().encode(loadJwtSecret());
-
-export function shouldUseSecureCookie(request) {
-  const forceSecureCookie = process.env.AUTH_COOKIE_SECURE === "true";
-  const forwardedProto = request?.headers?.get?.("x-forwarded-proto");
-  const isHttpsRequest = forwardedProto === "https";
-  return forceSecureCookie || isHttpsRequest;
-}
 
 export async function createDashboardAuthToken(claims, settings = null) {
   if (![ADMIN, VIEWER].includes(claims?.role)) throw new Error("Invalid dashboard role");

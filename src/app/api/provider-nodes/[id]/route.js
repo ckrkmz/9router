@@ -1,6 +1,7 @@
 import { withProviderAudit } from "@/lib/observability/providerAudit";
 import { NextResponse } from "next/server";
 import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, updateProviderConnection, updateProviderNode } from "@/models";
+import { assertProviderUrl, providerUrlPolicyError } from "@/lib/network/providerUrlPolicy";
 
 // PUT /api/provider-nodes/[id] - Update provider node
 async function putHandler(request, { params }) {
@@ -27,7 +28,7 @@ async function putHandler(request, { params }) {
       return NextResponse.json({ error: "Invalid OpenAI compatible API type" }, { status: 400 });
     }
 
-    if (!baseUrl?.trim()) {
+    if (typeof baseUrl !== "string" || !baseUrl.trim()) {
       return NextResponse.json({ error: "Base URL is required" }, { status: 400 });
     }
 
@@ -49,6 +50,7 @@ async function putHandler(request, { params }) {
       }
     }
 
+    await assertProviderUrl(sanitizedBaseUrl);
     const updates = {
       name: name.trim(),
       prefix: prefix.trim(),
@@ -76,6 +78,8 @@ async function putHandler(request, { params }) {
 
     return NextResponse.json({ node: updated });
   } catch (error) {
+    const blocked = providerUrlPolicyError(error);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 400 });
     console.log("Error updating provider node:", error);
     return NextResponse.json({ error: "Failed to update provider node" }, { status: 500 });
   }

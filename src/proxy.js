@@ -7,6 +7,7 @@ import {
   proxyAccountRequest,
   runTakeover,
   attachSessionCookie,
+  clearSessionCookie,
   originOf,
 } from "./lib/mimoLoginSession";
 
@@ -28,10 +29,7 @@ export default async function proxy(request) {
   }
   if (hasSessionCookie && await dashboardRole(request) !== "admin") {
     // Forged or stale session cookie without dashboard auth — drop it early.
-    const res = await dashboardProxy(request);
-    const headers = new Headers(res.headers);
-    headers.append("Set-Cookie", "9r_mimo_login=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    return clearSessionCookie(await dashboardProxy(request), request);
   }
   if (!hasSessionCookie && /^\/(fe\/|pass)/.test(pathname) && !pathname.startsWith("/_next")) {
     // Anomaly: a login-flow XHR arrived without the session — the classic
@@ -46,10 +44,10 @@ export default async function proxy(request) {
       try {
         if (isMimoTakeoverPath(pathname)) {
           const upstreamUrl = `${sess.upstreamBase}${takeoverUpstreamPath(pathname)}${request.nextUrl.search || ""}`;
-          return attachSessionCookie(await runTakeover(sess, upstreamUrl, origin), sess);
+          return attachSessionCookie(await runTakeover(sess, upstreamUrl, origin), sess, request);
         }
         if (isAccountProxyPath(pathname)) {
-          return attachSessionCookie(await proxyAccountRequest(sess, request, origin), sess);
+          return attachSessionCookie(await proxyAccountRequest(sess, request, origin), sess, request);
         }
       } catch (e) {
         console.log(`${new Date().toISOString().slice(11,23)} [mimo-login] proxy error:`, e?.message || e);
@@ -63,10 +61,7 @@ export default async function proxy(request) {
 
   // Cookie present but expired/invalid — clear it on the way past.
   if (hasSessionCookie) {
-    const res = await dashboardProxy(request);
-    const headers = new Headers(res.headers);
-    headers.append("Set-Cookie", "9r_mimo_login=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    return clearSessionCookie(await dashboardProxy(request), request);
   }
 
   return dashboardProxy(request);

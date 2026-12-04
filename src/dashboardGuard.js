@@ -43,6 +43,42 @@ const PUBLIC_API_PATHS = new Set([
   "/api/settings/require-login",
 ]);
 
+const DASHBOARD_WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const IDP_CALLBACK_PATHS = new Set(["/api/auth/saml/acs", "/api/auth/oidc/callback"]);
+
+function httpOrigin(value) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+function dashboardRequestOrigin(request) {
+  const url = new URL(request.url);
+  const stampedPeer = hasTrustedPeerHeaders(request);
+  const proxyPeer = stampedPeer && trustedProxies.parseTrustedProxies(process.env.TRUSTED_PROXIES)
+    .isTrusted(request.headers.get("x-9r-socket-ip"));
+  const host = (proxyPeer && request.headers.get("x-forwarded-host")) || request.headers.get("host") || url.host;
+  const forwardedProto = proxyPeer && request.headers.get("x-forwarded-proto");
+  // The standalone wrapper listens over HTTP. Only a trusted proxy can report TLS termination.
+  const protocol = forwardedProto ? `${forwardedProto}:` : stampedPeer ? "http:" : url.protocol;
+  if (/[/\\?#@,\s]/.test(host)) return null;
+  return httpOrigin(`${protocol}//${host}`);
+}
+
+function allowsDashboardWriteOrigin(request, requireOrigin) {
+  const origin = request.headers.get("origin");
+  const referer = request.headers.get("referer");
+  // Scripts without a session can omit both headers. A present header still has to match.
+  if (origin === null && referer === null) return !requireOrigin;
+  const source = origin ?? httpOrigin(referer);
+  if (!source) return false;
+  return source === dashboardRequestOrigin(request) || source === httpOrigin(process.env.NEXT_PUBLIC_BASE_URL);
+}
+
 // Proxy runs before rewrites. Use the target path for all admission policy
 // decisions, including the legacy and doubled aliases in next.config.mjs.
 function llmApiPath(pathname) {
@@ -267,6 +303,12 @@ export async function proxy(request) {
 
   const token = request.cookies.get("auth_token")?.value;
   const session = token ? await getDashboardAuthSession(token) : null;
+  let deniedOrigin = null;
+  if (dashboardApi && DASHBOARD_WRITE_METHODS.has(request.method) && !IDP_CALLBACK_PATHS.has(pathname) &&
+      !allowsDashboardWriteOrigin(request, Boolean(session)) && !await hasValidCliToken(request)) {
+    deniedOrigin = NextResponse.json({ error: "Invalid dashboard request origin" }, { status: 403 });
+  }
+  if (session && deniedOrigin) return deniedOrigin;
   if (session?.mustChangePassword) {
     if (pathname === "/api/auth/logout") return NextResponse.next();
     const localSetup = isLocalPasswordSetup(request);
@@ -287,7 +329,7 @@ export async function proxy(request) {
 
   // Dashboard API: public entry points are exact paths, never whole subtrees.
   if (pathname.startsWith("/api/")) {
-    if (PUBLIC_API_PATHS.has(pathname)) return NextResponse.next();
+    if (PUBLIC_API_PATHS.has(pathname)) return deniedOrigin ?? NextResponse.next();
     const gatePath = decodedPath.toLowerCase();
     const localOnly = LOCAL_ONLY_PATHS.some(p => gatePath.startsWith(p));
     const requireCredential = ALWAYS_PROTECTED.some(p => gatePath.startsWith(p)) ||
@@ -297,7 +339,7 @@ export async function proxy(request) {
     if (localOnly && !(await hasValidCliToken(request)) && (!isLocalRequest(request) || !role)) {
       return NextResponse.json({ error: "Local only: CLI token required" }, { status: 403 });
     }
-    if (role) return NextResponse.next();
+    if (role) return deniedOrigin ?? NextResponse.next();
     return unauthorized();
   }
 

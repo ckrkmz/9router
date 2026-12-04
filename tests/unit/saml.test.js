@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { generateKeyPairSync } from "node:crypto";
+import { signXml } from "@node-saml/node-saml/lib/xml.js";
+import forge from "node-forge";
 import {
+  buildSamlAuthorizeUrl,
+  SAML_ACS_PATH,
   formatX509Certificate,
   isSamlConfigured,
   generateSamlMetadata,
@@ -8,6 +13,27 @@ import {
   validateSamlResponse,
 } from "../../src/lib/auth/saml.js";
 import { mergeWithDefaults } from "../../src/lib/db/repos/settingsRepo.js";
+
+function testIdp() {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = forge.pki.publicKeyFromPem(publicKey);
+  cert.serialNumber = "01";
+  cert.validity.notBefore = new Date(Date.now() - 60_000);
+  cert.validity.notAfter = new Date(Date.now() + 60_000);
+  cert.setSubject([{ name: "commonName", value: "SAML fixture" }]);
+  cert.setIssuer(cert.subject.attributes);
+  cert.sign(forge.pki.privateKeyFromPem(privateKey), forge.md.sha256.create());
+
+  const sign = (xml, node) => signXml(xml, node, { reference: `${node}/*[local-name()='Issuer']`, action: "after" }, {
+    privateKey, signatureAlgorithm: "sha256", digestAlgorithm: "sha256",
+  });
+  return { cert: forge.pki.certificateToPem(cert), sign };
+}
 
 describe("SAML 2.0 Auth Engine Utilities", () => {
   describe("formatX509Certificate", () => {
@@ -71,20 +97,44 @@ describe("SAML 2.0 Auth Engine Utilities", () => {
   });
 
   describe("InResponseTo Replay Validation", () => {
-    it("throws error when expectedRequestId is supplied but InResponseTo is missing", async () => {
-      const settings = { samlCert: "dummy-cert" };
-      const rawXml = Buffer.from('<Response ID="123"></Response>').toString("base64");
-      await expect(
-        validateSamlResponse(null, { SAMLResponse: rawXml }, "req-123", settings)
-      ).rejects.toThrow(/InResponseTo mismatch/);
+    const settings = { samlCert: "dummy-cert", baseUrl: "https://router.example.test" };
+    const samlResponse = (attributes = "") => ({ SAMLResponse: Buffer.from(`<Response ${attributes}/>`).toString("base64") });
+
+    it("rejects an unsolicited response without a browser request ID", async () => {
+      await expect(validateSamlResponse(null, samlResponse(), "", settings)).rejects.toThrow(/SAML request ID/);
     });
 
-    it("throws error when expectedRequestId is supplied but InResponseTo does not match", async () => {
-      const settings = { samlCert: "dummy-cert" };
-      const rawXml = Buffer.from('<Response InResponseTo="wrong-id"></Response>').toString("base64");
-      await expect(
-        validateSamlResponse(null, { SAMLResponse: rawXml }, "req-123", settings)
-      ).rejects.toThrow(/InResponseTo mismatch/);
+    it.each([
+      ["", /InResponseTo is missing/],
+      ['InResponseTo="wrong-id"', /InResponseTo is not valid/],
+    ])("uses node-saml to reject a missing or mismatched InResponseTo (%s)", async (attributes, error) => {
+      const { requestId } = await buildSamlAuthorizeUrl(null, settings);
+      await expect(validateSamlResponse(null, samlResponse(attributes), requestId, settings)).rejects.toThrow(error);
+    });
+
+    it("accepts a matching signed response and consumes the issued ID once", async () => {
+      const idp = testIdp();
+      const config = { ...settings, samlCert: idp.cert, samlIssuer: "urn:example:sp" };
+      const { requestId } = await buildSamlAuthorizeUrl(null, config);
+      const responsePath = "/*[local-name()='Response']";
+      const callback = `${config.baseUrl}${SAML_ACS_PATH}`;
+      const issued = new Date().toISOString();
+      const expiry = new Date(Date.now() + 60_000).toISOString();
+      const response = `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_response" InResponseTo="${requestId}" Version="2.0" IssueInstant="${issued}" Destination="${callback}">
+        <saml:Issuer>urn:example:idp</saml:Issuer>
+        <samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>
+        <saml:Assertion ID="_assertion" Version="2.0" IssueInstant="${issued}">
+          <saml:Issuer>urn:example:idp</saml:Issuer>
+          <saml:Subject><saml:NameID>user@example.test</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">
+            <saml:SubjectConfirmationData InResponseTo="${requestId}" NotOnOrAfter="${expiry}" Recipient="${callback}"/>
+          </saml:SubjectConfirmation></saml:Subject>
+          <saml:Conditions NotOnOrAfter="${expiry}"><saml:AudienceRestriction><saml:Audience>${config.samlIssuer}</saml:Audience></saml:AudienceRestriction></saml:Conditions>
+        </saml:Assertion>
+      </samlp:Response>`;
+      const signed = idp.sign(idp.sign(response, `${responsePath}/*[local-name()='Assertion']`), responsePath);
+      const body = { SAMLResponse: Buffer.from(signed).toString("base64") };
+      await expect(validateSamlResponse(null, body, requestId, config)).resolves.toMatchObject({ inResponseTo: requestId, nameID: "user@example.test" });
+      await expect(validateSamlResponse(null, body, requestId, config)).rejects.toThrow(/already used/);
     });
 
     it("throws error if samlCert is not configured", async () => {

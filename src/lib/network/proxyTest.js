@@ -25,7 +25,7 @@ function normalizeString(value) {
   return String(value).trim();
 }
 
-export async function testProxyUrl({ proxyUrl, testUrl, timeoutMs } = {}) {
+export async function testProxyUrl({ proxyUrl, testUrl, timeoutMs, redirect } = {}) {
   const normalizedProxyUrl = normalizeString(proxyUrl);
   if (!normalizedProxyUrl) {
     return { ok: false, status: 400, error: "proxyUrl is required" };
@@ -60,13 +60,14 @@ export async function testProxyUrl({ proxyUrl, testUrl, timeoutMs } = {}) {
         method: "HEAD",
         dispatcher,
         signal: controller.signal,
+        redirect,
         headers: {
           "User-Agent": "9Router",
         },
       });
 
       return {
-        ok: res.ok,
+        ok: res.ok || (redirect === "manual" && res.status >= 300 && res.status < 400),
         status: res.status,
         statusText: res.statusText,
         url: normalizedTestUrl,

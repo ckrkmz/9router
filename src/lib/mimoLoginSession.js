@@ -16,6 +16,8 @@
  * Edge-safe: no Node-only APIs (used from both middleware and API routes).
  */
 
+import { shouldUseSecureCookie } from "./auth/cookieTransport.js";
+
 const ACCOUNT_HOST = "account.xiaomi.com";
 export const SESSION_COOKIE = "9r_mimo_login";
 const SESSION_TTL_MS = 15 * 60 * 1000;
@@ -172,21 +174,26 @@ function parseCookieHeader(header) {
 }
 
 /** Append the re-encoded session to any Response (proxy writes go through here). */
-export function attachSessionCookie(response, sess) {
+export function attachSessionCookie(response, sess, request) {
+  return withSessionCookie(response, request, encodeSessionCookie(sess), Math.floor(SESSION_TTL_MS / 1000));
+}
+
+export function clearSessionCookie(response, request) {
+  return withSessionCookie(response, request, "", 0);
+}
+
+function withSessionCookie(response, request, value, maxAge) {
   const headers = new Headers(response.headers);
+  const secure = shouldUseSecureCookie(request) ? "; Secure" : "";
   headers.append(
     "Set-Cookie",
-    `${SESSION_COOKIE}=${encodeSessionCookie(sess)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+    `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`,
   );
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
     headers,
   });
-}
-
-export function clearedSessionCookie() {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
 // ---------- cookie jar (server-side) ----------

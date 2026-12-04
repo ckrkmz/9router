@@ -19,6 +19,7 @@ import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { buildOAuthResolver, parseOpenAIStyleModels, resolveCodexPickerModels } from "@/lib/providerModelResolvers";
+import { fetchProviderUrl, providerUrlPolicyError } from "@/lib/network/providerUrlPolicy";
 
 /**
  * Fill in what the provider omitted, in the field names the pickers already read.
@@ -510,7 +511,7 @@ const PROVIDER_MODELS_CONFIG = {
   "ollama-local": {
     customResolver: async (connection) => {
       const url = `${resolveOllamaLocalHost(connection)}/api/tags`;
-      const response = await fetch(url, {
+      const response = await fetchProviderUrl(url, {
         method: "GET",
         headers: { "Content-Type": "application/json" }
       });
@@ -543,7 +544,8 @@ export async function GET(request, { params }) {
         return NextResponse.json({ error: "No base URL configured for OpenAI compatible provider" }, { status: 400 });
       }
       const url = `${baseUrl.replace(/\/$/, "")}/models`;
-      const response = await fetch(url, {
+      const response = await fetchProviderUrl(url, {
+        redirect: "error",
         method: "GET",
         headers: {
           "Content-Type": "application/json",
@@ -582,7 +584,8 @@ export async function GET(request, { params }) {
       }
 
       const url = `${baseUrl}/models`;
-      const response = await fetch(url, {
+      const response = await fetchProviderUrl(url, {
+        redirect: "error",
         method: "GET",
         headers: {
           "Content-Type": "application/json",
@@ -681,6 +684,8 @@ export async function GET(request, { params }) {
       models: withModelCapabilities(connection.provider, models)
     });
   } catch (error) {
+    const blocked = providerUrlPolicyError(error);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 400 });
     console.log("Error fetching provider models:", error);
     return NextResponse.json({ error: "Failed to fetch models" }, { status: 500 });
   }
