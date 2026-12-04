@@ -1,3 +1,14 @@
+# v0.5.123-enterprise.39 (2026-12-04)
+
+## Security
+- **No fixed default dashboard password**: `123456` / `change-me` are no longer accepted unless set explicitly via `INITIAL_PASSWORD`. Without it, a random password is generated on first start and written once to `initial-password` in the data directory (mode 0600); the file is removed when the password is changed. `9router` CLI reset generates a new one the same way.
+- **Upstream URL logging**: request logs show only the origin and path of upstream URLs; query strings and tokens are no longer logged.
+- **Gateway keys in backups**: on every start, plaintext gateway keys are removed from schema-migration and legacy JSON backups. Keys restored from a scrubbed backup are randomized and disabled and must be reissued.
+- **Release signing**: `sign-release.sh` only signs an archive packed by `pack-release.sh` from a clean, pushed commit, and checks both the target commit and the archive SHA-256 against the local manifest.
+- **Daybreak Blue context markers**: Blue keys requesting a `[1m]` model variant get 403 `DAYBREAK_BLUE_UNAVAILABLE` (chat and `count_tokens`); those variants are hidden from `/v1/models` for Blue keys.
+- **Error mapping**: upstream 403 responses are reported as `permission_denied`.
+- **Hardening scripts**: `harden-data.py` restore skips hard links and special files and reports them; `harden-service.sh` revert always restores and restarts the previous unit and reports failures.
+
 # v0.5.123-enterprise.38 (2026-12-04)
 
 ## Security
