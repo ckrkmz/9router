@@ -1,3 +1,8 @@
+# v0.5.123-enterprise.31 (2026-12-04)
+
+## Changes
+- **Dashboard**: removed the header Donate button (and its external donate-info fetch) and the 9Remote / 9English sidebar links.
+
 # v0.5.123-enterprise.30 (2026-12-04)
 
 ## Security
