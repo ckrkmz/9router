@@ -61,7 +61,7 @@ const sources = [
   ["/v1/messages", messages, { ...chatInput, max_tokens: 64 }],
 ];
 const blueFlag = { cyber: "daybreak_blue" };
-let blueKey, ordinaryKey;
+let blueKey, ordinaryKey, connections;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -70,9 +70,12 @@ beforeEach(() => {
   mocks.keys.clear();
   mocks.keys.set(blueKey, { id: "blue", accessProgram: "daybreak_blue", isActive: true });
   mocks.keys.set(ordinaryKey, { id: "ordinary", accessProgram: null, isActive: true });
-  mocks.getProviderCredentials.mockImplementation(async () => ({
-    connectionId: "fixture", connectionName: "fixture", accessToken: randomUUID(),
-  }));
+  // Fresh ids per test: the access-program skip list is module state.
+  connections = [randomUUID()];
+  mocks.getProviderCredentials.mockImplementation(async (_provider, exclude) => {
+    const connectionId = connections.find(id => !exclude?.has(id));
+    return connectionId ? { connectionId, connectionName: connectionId, accessToken: `token-${connectionId}` } : null;
+  });
   mocks.markAccountUnavailable.mockResolvedValue({ shouldFallback: false });
   mocks.upstream.mockImplementation(async () => Response.json({ error: { message: "fixture stop" } }, { status: 400 }));
 });
@@ -122,7 +125,7 @@ describe("Daybreak Blue upstream rejection", () => {
     { detail: "Daybreak isn't available for this model. Turn off Daybreak or choose another model." },
     { error: { code: "unsupported_access_program" } },
     { code: "access_program_not_enabled" },
-  ])("returns 400 without refreshing, cooling down or trying another account (%j)", async (rejection) => {
+  ])("returns 400 without refreshing or cooling down once every account rejects (%j)", async (rejection) => {
     const refresh = vi.spyOn(CodexExecutor.prototype, "refreshCredentials").mockResolvedValue(null);
     mocks.upstream.mockResolvedValueOnce(Response.json(rejection, { status: 403 }));
     const response = await responses(request(sources[1][0], responsesInput, blueKey));
@@ -131,7 +134,7 @@ describe("Daybreak Blue upstream rejection", () => {
     expect(refresh).not.toHaveBeenCalled();
     expect(mocks.markAccountUnavailable).not.toHaveBeenCalled();
     expect(mocks.observeConnection).not.toHaveBeenCalled();
-    expect(mocks.getProviderCredentials).toHaveBeenCalledTimes(1);
+    expect(mocks.getProviderCredentials).toHaveBeenCalledTimes(2);
     expect(mocks.upstream).toHaveBeenCalledTimes(1);
   });
 
@@ -146,7 +149,27 @@ describe("Daybreak Blue upstream rejection", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(mocks.upstream.mock.calls.map(([, options]) => JSON.parse(options.body).access_programs))
       .toEqual([blueFlag, blueFlag]);
-    expect(mocks.getProviderCredentials).toHaveBeenCalledTimes(1);
+    expect(mocks.getProviderCredentials).toHaveBeenCalledTimes(2);
     expect(mocks.markAccountUnavailable).not.toHaveBeenCalled();
+  });
+
+  it("moves to an enrolled account without locking, then skips the rejecting account", async () => {
+    const [denied, enrolled] = connections = [randomUUID(), randomUUID()];
+    const auth = (call) => call[1].headers.Authorization ?? call[1].headers.authorization;
+    mocks.upstream
+      .mockResolvedValueOnce(Response.json({ detail: "The requested Cyber access program is not authorized for this model." }, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ error: { message: "fixture stop" } }, { status: 400 }));
+    await responses(request(sources[1][0], responsesInput, blueKey));
+    expect(mocks.upstream.mock.calls.map(auth)).toEqual([`Bearer token-${denied}`, `Bearer token-${enrolled}`]);
+    expect(mocks.markAccountUnavailable).not.toHaveBeenCalledWith(denied, expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything());
+
+    mocks.upstream.mockClear();
+    await responses(request(sources[1][0], responsesInput, blueKey));
+    expect(mocks.upstream.mock.calls.map(auth)).toEqual([`Bearer token-${enrolled}`]);
+
+    // Ordinary keys are not affected by the access-program skip list.
+    mocks.upstream.mockClear();
+    await responses(request(sources[1][0], responsesInput, ordinaryKey));
+    expect(mocks.upstream.mock.calls.map(auth)).toEqual([`Bearer token-${denied}`]);
   });
 });

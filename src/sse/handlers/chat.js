@@ -34,6 +34,22 @@ import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 import { getKeyAccessContext, enforceKeyAccess, enforceKeyAccessResolved, filterAdapterModels } from "../services/keyAccess.js";
 import { DEFAULT_SYSTEMONE_ROUTER_MODEL } from "open-sse/services/systemoneRouter.js";
 import { resolveSmartChoice } from "../services/systemoneRouter.js";
+import { DAYBREAK_BLUE_UNAVAILABLE } from "open-sse/config/accessPrograms.js";
+
+// Access programs (Daybreak) are enrolled per upstream account. An account that
+// rejects one is skipped for that model on access-program requests only, in RAM;
+// ordinary traffic and other accounts are untouched (no model lock).
+const ACCESS_PROGRAM_DENY_MS = 10 * 60 * 1000;
+const accessProgramDenied = new Map();
+const deniedKey = (connectionId, model) => `${connectionId}\u0000${model}`;
+function accessProgramDeniedFor(connectionId, model) {
+  const key = deniedKey(connectionId, model);
+  const until = accessProgramDenied.get(key);
+  if (!until) return false;
+  if (until > Date.now()) return true;
+  accessProgramDenied.delete(key);
+  return false;
+}
 
 // Declared combo members are granted through the combo. Extra paid dispatches
 // (judge/router) need their own grant if they are not members.
@@ -326,6 +342,14 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable", lastHeaders);
     }
 
+    if (keyAccess?.accessProgram && accessProgramDeniedFor(credentials.connectionId, model)) {
+      credentials.releaseSelection?.();
+      excludeConnectionIds.add(credentials.connectionId);
+      lastError ??= DAYBREAK_BLUE_UNAVAILABLE;
+      lastStatus ??= HTTP_STATUS.BAD_REQUEST;
+      continue;
+    }
+
     let result, refreshedCredentials;
     try {
       // Account selection shown in the unified "▶" line (acc:...)
@@ -431,7 +455,17 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       failure = classifyInferenceError({ status: result.status, quotaExhausted: true, resetsAtMs: Date.parse(reportedQuota.resetAt) });
     }
     currentInference().failure = failure;
-    if (result.skipAccountFallback) return result.response;
+    if (result.skipAccountFallback) {
+      // Access-program rejection: try the next account without locking the model.
+      if (!keyAccess?.accessProgram) return result.response;
+      accessProgramDenied.set(deniedKey(credentials.connectionId, model), Date.now() + ACCESS_PROGRAM_DENY_MS);
+      log.warn("FALLBACK", `⇄ ACC:${credentials.connectionName} access program rejected → NEXT ACCOUNT`);
+      excludeConnectionIds.add(credentials.connectionId);
+      lastError = result.error;
+      lastStatus = result.status;
+      lastHeaders = upstreamResponseHeaders(result.response?.headers);
+      continue;
+    }
 
     // Exhausted Antigravity model is blocked only in RAM cache until upstream resetAt.
     // Do not persist a modelLock_* for this path.

@@ -61,7 +61,7 @@ function sanitizeAccessPrograms(value) {
 const ACCESS_PROGRAM_REJECTIONS = new Set(["unsupported_access_program", "access_program_not_enabled"]);
 function isAccessProgramRejection(bodyText) {
   const unavailable = value => typeof value === "string" &&
-    /\b(?:daybreak|access[_ ]program)\b[^.\n]*(?:isn['’]t available|is not available|unavailable|not enabled|not supported)/i.test(value);
+    /\b(?:daybreak|access[_ ]program)\b[^.\n]*(?:isn['’]t available|is not available|unavailable|not enabled|not supported|not authorized)/i.test(value);
   try {
     const envelope = JSON.parse(bodyText);
     return [envelope, envelope?.detail, envelope?.error].some(part =>
