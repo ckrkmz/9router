@@ -1,3 +1,8 @@
+# v0.5.123-enterprise.32 (2026-12-04)
+
+## Features
+- **Codex**: forward the OpenAI Daybreak Blue access program (`access_programs: {"cyber": "daybreak_blue"}`, sent by Codex CLI with `-c daybreak=true`) to the Codex backend. Other programs, including Daybreak Red, are stripped.
+
 # v0.5.123-enterprise.31 (2026-12-04)
 
 ## Changes
