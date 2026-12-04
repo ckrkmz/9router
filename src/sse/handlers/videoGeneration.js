@@ -1,39 +1,28 @@
+import { createHash } from "node:crypto";
 import { dispatchMedia } from "@/lib/observability/mediaDispatch.js";
 import {
   getProviderCredentials,
   markAccountUnavailable,
   clearAccountError,
-  extractApiKey,
-  isValidApiKey,
 } from "../services/auth.js";
-import { getSettings, getProviderConnectionById } from "@/lib/localDb";
+import { getSettings } from "@/lib/localDb";
+import { getOwnedVideoJob, recordVideoJob } from "@/lib/db/index.js";
+import { extractClientApiKey } from "@/shared/utils/clientApiKey.js";
 import { getModelInfo } from "../services/model.js";
-import { getKeyAccessContext, enforceKeyAccessResolved, enforceChatOnlyAccessProgram } from "../services/keyAccess.js";
+import { keyAccessForRecord, enforceKeyAccessResolved } from "../services/keyAccess.js";
+import { readRequestKey } from "../services/requestKey.js";
 import { handleVideoProxyCore, getVideoConfig, sanitizeSecrets } from "open-sse/handlers/videoCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
+import { MAX_VIDEO_REQUEST_BYTES } from "open-sse/config/mediaConfig.js";
+import { readBoundedBody } from "open-sse/utils/boundedBody.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
+import * as log from "../utils/logger.js";
 
 const NO_AUTH_VIDEO_PROVIDERS = new Set(["veoaifree-web"]);
-import * as log from "../utils/logger.js";
 
 // Requests without a provider prefix (bare model id or a form body) default to xAI.
 const DEFAULT_VIDEO_PROVIDER = "xai";
-
-/**
- * Poll requests carry no model, so the provider comes from the pinned
- * connection (`x-connection-id`, returned on create) or an explicit
- * `?provider=` — falling back to the historical xAI default.
- */
-async function resolveGetProvider(request, connectionId) {
-  if (connectionId) {
-    const conn = await getProviderConnectionById(connectionId).catch(() => null);
-    if (conn?.provider && getVideoConfig(conn.provider)) return conn.provider;
-  }
-  const queried = new URL(request.url).searchParams.get("provider");
-  if (queried && getVideoConfig(queried)) return queried;
-  return DEFAULT_VIDEO_PROVIDER;
-}
 
 // Creation POSTs are billable jobs — only rotate to another account for
 // errors that upstream rejects BEFORE creating a job (auth/quota). A 5xx may
@@ -44,15 +33,15 @@ const CREATE_ROTATION_STATUSES = new Set([
   HTTP_STATUS.RATE_LIMITED,
 ]);
 
-async function requireValidApiKey(request) {
-  const apiKey = extractApiKey(request);
-  const settings = await getSettings();
-  if (settings.requireApiKey) {
-    if (!apiKey) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Missing API key");
-    const valid = await isValidApiKey(apiKey);
-    if (!valid) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key");
+async function readVideoKey(request, required) {
+  if (!extractClientApiKey(request)) {
+    return required ? { error: errorResponse(HTTP_STATUS.UNAUTHORIZED, "Missing API key") } : {};
   }
-  return null;
+  const key = await readRequestKey(request);
+  if (!key?.isActive || (key.expiresAt && key.expiresAt <= new Date().toISOString())) {
+    return { error: errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key") };
+  }
+  return { key };
 }
 
 /**
@@ -61,8 +50,16 @@ async function requireValidApiKey(request) {
  */
 async function readForwardableBody(request) {
   const contentType = request.headers.get("content-type") || "";
+  let buf;
+  try {
+    buf = await readBoundedBody(request, MAX_VIDEO_REQUEST_BYTES);
+  } catch (error) {
+    const tooLarge = error.status === HTTP_STATUS.PAYLOAD_TOO_LARGE;
+    return { error: tooLarge ? errorResponse(error.status, error.message) :
+      errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid video request body") };
+  }
   if (contentType.includes("application/json")) {
-    const raw = await request.text();
+    const raw = new TextDecoder().decode(buf);
     let parsed;
     try {
       parsed = JSON.parse(raw);
@@ -71,7 +68,6 @@ async function readForwardableBody(request) {
     }
     return { raw, parsed, contentType };
   }
-  const buf = Buffer.from(await request.arrayBuffer());
   if (contentType.toLowerCase().startsWith("multipart/form-data") && buf.includes("access_programs")) {
     try {
       const form = await new Response(buf, { headers: { "Content-Type": contentType } }).formData();
@@ -115,8 +111,7 @@ async function resolveVideoProvider(parsedBody) {
 function withConnectionHeader(response, connectionId) {
   if (!connectionId) return response;
   const headers = new Headers(response.headers);
-  // Video jobs are account-bound upstream — clients echo this back as
-  // `x-connection-id` on GET polls so the same account is used.
+  // Retained for clients that display the selected upstream connection.
   headers.set("x-9router-connection-id", String(connectionId));
   return new Response(response.body, { status: response.status, headers });
 }
@@ -125,8 +120,8 @@ function withConnectionHeader(response, connectionId) {
  * POST /v1/videos/{generations|edits|extensions} — async job creation proxy.
  */
 export async function handleVideoCreate(request, action) {
-  const authError = await requireValidApiKey(request);
-  if (authError) return authError;
+  const { key, error } = await readVideoKey(request, (await getSettings()).requireApiKey);
+  if (error) return error;
 
   const bodyInfo = await readForwardableBody(request);
   if (bodyInfo.error) return bodyInfo.error;
@@ -134,11 +129,14 @@ export async function handleVideoCreate(request, action) {
   const resolved = await resolveVideoProvider(bodyInfo.parsed);
   if (resolved.error) return resolved.error;
   const { provider, model } = resolved;
+  if (!key && !getVideoConfig(provider).executorDriven) {
+    return errorResponse(HTTP_STATUS.UNAUTHORIZED, "An API key is required to create an async video job");
+  }
 
   // Per-key access control: the routed provider/model must be listed. A body
   // we cannot read a model from (multipart) is denied for restricted keys.
   const keyAccessDenied = await enforceKeyAccessResolved(
-    await getKeyAccessContext(request), bodyInfo.parsed?.model ? String(bodyInfo.parsed.model) : "", provider, model
+    key && keyAccessForRecord(key), bodyInfo.parsed?.model ? String(bodyInfo.parsed.model) : "", provider, model
   );
   if (keyAccessDenied) return keyAccessDenied;
 
@@ -151,7 +149,11 @@ export async function handleVideoCreate(request, action) {
   }
 
   const preferredConnectionId = request.headers.get("x-connection-id") || null;
-  const idempotencyKey = request.headers.get("idempotency-key") || null;
+  const clientIdempotencyKey = request.headers.get("idempotency-key");
+  // A shared upstream connection must not replay one key's submission for another.
+  const idempotencyKey = key && clientIdempotencyKey
+    ? createHash("sha256").update(JSON.stringify([key.id, clientIdempotencyKey])).digest("hex")
+    : null;
 
   // noAuth providers — executor-driven generation, no credential needed
   if (NO_AUTH_VIDEO_PROVIDERS.has(provider)) {
@@ -213,6 +215,11 @@ export async function handleVideoCreate(request, action) {
     });
 
     if (result.success) {
+      if (result.jobId && !await recordVideoJob({
+        requestId: result.jobId, apiKeyId: key.id, provider, model, connectionId: credentials.connectionId,
+      })) {
+        return errorResponse(HTTP_STATUS.NOT_FOUND, "Video job not found");
+      }
       await clearAccountError(credentials.connectionId, credentials, model);
       log.info("VIDEO", `${provider.toUpperCase()} | ${action} accepted (connection ${credentials.connectionId})`);
       return withConnectionHeader(result.response, credentials.connectionId);
@@ -237,23 +244,24 @@ export async function handleVideoCreate(request, action) {
 
 /**
  * GET /v1/videos/{request_id} — poll job status.
- * Jobs are account-bound upstream, so no cross-account rotation here: the
- * caller pins the creating account via `x-connection-id` (returned on create).
+ * Jobs are account-bound upstream. The stored job owns routing and authorization.
  */
 export async function handleVideoGet(request, requestId) {
-  const authError = await requireValidApiKey(request);
-  if (authError) return authError;
+  const { key, error } = await readVideoKey(request, true);
+  if (error) return error;
 
   if (!requestId) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing video request id");
-  const denied = enforceChatOnlyAccessProgram(await getKeyAccessContext(request), "videos");
+  const job = await getOwnedVideoJob(requestId, key.id);
+  if (!job) return errorResponse(HTTP_STATUS.NOT_FOUND, "Video job not found");
+  const { provider, model, connectionId } = job;
+  const denied = await enforceKeyAccessResolved(keyAccessForRecord(key), "", provider, model);
   if (denied) return denied;
 
-  const preferredConnectionId = request.headers.get("x-connection-id") || null;
-  const provider = await resolveGetProvider(request, preferredConnectionId);
-
-  const credentials = await getProviderCredentials(provider, null, null, { preferredConnectionId });
+  const credentials = await getProviderCredentials(provider, null, model, {
+    preferredConnectionId: connectionId, requirePreferredConnection: true,
+  });
   if (credentials?.blockedProvider) return errorResponse(HTTP_STATUS.FORBIDDEN, credentials.lastError);
-  if (!credentials || credentials.allRateLimited) {
+  if (!credentials || credentials.allRateLimited || credentials.connectionId !== connectionId) {
     return errorResponse(HTTP_STATUS.BAD_REQUEST, `No credentials for provider: ${provider}`);
   }
 
@@ -276,13 +284,13 @@ export async function handleVideoGet(request, requestId) {
   });
 
   if (result.success) {
-    await clearAccountError(credentials.connectionId, credentials, null);
+    await clearAccountError(credentials.connectionId, credentials, model);
     return withConnectionHeader(result.response, credentials.connectionId);
   }
 
   if (result.requestScoped) return result.response;
   await markAccountUnavailable(
-    credentials.connectionId, result.status, sanitizeSecrets(result.error, refreshedCredentials), provider, null
+    credentials.connectionId, result.status, sanitizeSecrets(result.error, refreshedCredentials), provider, model
   );
   return result.response;
 }

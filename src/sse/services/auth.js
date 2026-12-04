@@ -91,7 +91,10 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
 
     const active = await getProviderConnections({ provider: providerId, isActive: true });
     const scoped = allowed ? active.filter(connection => allowed.has(connection.id)) : active;
-    const connections = scoped.filter(connection => !needsReauth(connection));
+    const eligible = options.requirePreferredConnection
+      ? scoped.filter(connection => connection.id === preferredConnectionId)
+      : scoped;
+    const connections = eligible.filter(connection => !needsReauth(connection));
     log.debug("AUTH", `${provider} | total connections: ${connections.length}, excludeIds: ${excludeSet.size > 0 ? [...excludeSet].join(",") : "none"}, model: ${model || "any"}`);
 
     if (connections.length === 0) {

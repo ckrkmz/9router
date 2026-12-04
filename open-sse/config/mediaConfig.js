@@ -2,6 +2,8 @@
 
 // Max bytes accepted from a remote image fetch (reject larger to prevent memory DoS).
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
+export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
+export const MAX_VIDEO_REQUEST_BYTES = 64 * 1024 * 1024;
 
 // Fetch timeout for remote media.
 export const FETCH_TIMEOUT_MS = 10000;

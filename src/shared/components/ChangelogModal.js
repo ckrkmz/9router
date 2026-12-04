@@ -4,30 +4,30 @@ import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { GITHUB_CONFIG } from "@/shared/constants/config";
+import { renderChangelogMarkdown } from "@/shared/utils/changelogMarkdown.js";
 
 export default function ChangelogModal({ isOpen, onClose }) {
-  const [html, setHtml] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+  const { html, error } = result || {};
+  const loading = result === null;
   const modalRef = useRef(null);
 
   useEffect(() => {
-    if (!isOpen || html) return;
-    setLoading(true);
-    setError("");
-    Promise.all([
-      fetch(GITHUB_CONFIG.changelogUrl).then((res) => {
+    if (!isOpen || html !== undefined) return;
+    const controller = new AbortController();
+    fetch(GITHUB_CONFIG.changelogUrl, { signal: controller.signal })
+      .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.text();
-      }),
-      import("marked"),
-    ])
-      .then(([md, { marked }]) => {
-        marked.setOptions({ gfm: true, breaks: true });
-        setHtml(marked.parse(md));
       })
-      .catch((err) => setError(err.message || "Failed to load"))
-      .finally(() => setLoading(false));
+      .then((md) => renderChangelogMarkdown(md, window))
+      .then((html) => {
+        if (!controller.signal.aborted) setResult({ html });
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setResult({ error: err.message || "Failed to load" });
+      });
+    return () => controller.abort();
   }, [isOpen, html]);
 
   useEffect(() => {

@@ -7,7 +7,7 @@
  *  - multi-account selection (preferred connection id, rotation on 401)
  *  - NO rotation on 5xx creation errors (a job may already exist upstream)
  *  - connection id surfaced via x-9router-connection-id
- *  - GET polling pinned to x-connection-id, no rotation
+ *  - GET polling pinned to the stored account, no rotation
  *  - refresh failure recorded via markAccountUnavailable (dashboard re-auth signal)
  */
 
@@ -17,9 +17,12 @@ const authMocks = vi.hoisted(() => ({
   getProviderCredentials: vi.fn(),
   markAccountUnavailable: vi.fn(async () => ({ shouldFallback: true, cooldownMs: 0 })),
   clearAccountError: vi.fn(async () => {}),
-  extractApiKey: vi.fn(() => null),
-  isValidApiKey: vi.fn(async () => true),
 }));
+const jobs = vi.hoisted(() => ({ recordVideoJob: vi.fn(), getOwnedVideoJob: vi.fn() }));
+const readRequestKey = vi.hoisted(() => vi.fn());
+vi.mock("@/sse/services/requestKey.js", () => ({ readRequestKey }));
+vi.mock("@/lib/db/repos/videoJobsRepo.js", () => jobs);
+vi.mock("@/lib/db/repos/combosRepo.js", () => ({ getCombos: async () => [] }));
 const tokenMocks = vi.hoisted(() => ({
   checkAndRefreshToken: vi.fn(async (_p, creds) => creds),
   updateProviderCredentials: vi.fn(async () => {}),
@@ -29,7 +32,6 @@ vi.mock("@/sse/services/auth.js", () => authMocks);
 vi.mock("@/sse/services/tokenRefresh.js", () => tokenMocks);
 vi.mock("@/lib/localDb", () => ({
   getSettings: vi.fn(async () => ({ requireApiKey: false })),
-  getProviderConnectionById: vi.fn(async () => ({ id: "conn-5", provider: "xai" })),
   getComboByName: vi.fn(async () => null),
   getModelAliases: vi.fn(async () => ({})),
   getProviderNodes: vi.fn(async () => []),
@@ -39,6 +41,10 @@ vi.mock("@/sse/utils/logger.js", () => ({ info: vi.fn(), warn: vi.fn(), error: v
 import { handleVideoCreate, handleVideoGet } from "@/sse/handlers/videoGeneration.js";
 
 const originalFetch = global.fetch;
+const keyHeaders = { "x-api-key": "fixture-key" };
+const owner = { id: "owner", isActive: true };
+const job = { provider: "xai", model: "grok-imagine-video", connectionId: "conn-5" };
+const pollRequest = (headers = keyHeaders) => new Request("https://router.example.test/v1/videos/req-1?provider=vertex", { headers });
 
 const jsonResponse = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -46,7 +52,7 @@ const jsonResponse = (body, status = 200) =>
 const makeRequest = (body, { headers = {}, contentType = "application/json" } = {}) =>
   new Request("http://localhost/v1/videos/generations", {
     method: "POST",
-    headers: { "Content-Type": contentType, ...headers },
+  headers: { "Content-Type": contentType, ...keyHeaders, ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 
@@ -64,6 +70,9 @@ beforeEach(() => {
   authMocks.markAccountUnavailable.mockClear();
   authMocks.clearAccountError.mockClear();
   tokenMocks.checkAndRefreshToken.mockClear();
+  readRequestKey.mockReset().mockResolvedValue(owner);
+  jobs.recordVideoJob.mockReset().mockResolvedValue(true);
+  jobs.getOwnedVideoJob.mockReset().mockImplementation(async (_id, keyId) => keyId === owner.id ? job : null);
 });
 
 afterEach(() => {
@@ -84,6 +93,9 @@ describe("handleVideoCreate", () => {
     const forwarded = JSON.parse(global.fetch.mock.calls[0][1].body);
     expect(forwarded.model).toBe("grok-imagine-video");
     expect(forwarded.prompt).toBe("a cat");
+    expect(jobs.recordVideoJob).toHaveBeenCalledExactlyOnceWith({
+      requestId: "r1", apiKeyId: owner.id, provider: "xai", model: "grok-imagine-video", connectionId: "conn-1",
+    });
   });
 
   it("forwards the original raw JSON bytes when no rewrite is needed", async () => {
@@ -97,12 +109,28 @@ describe("handleVideoCreate", () => {
     expect(global.fetch.mock.calls[0][1].body).toBe(raw);
   });
 
+  it("scopes upstream idempotency to the submitting key on shared connections", async () => {
+    authMocks.getProviderCredentials.mockResolvedValue(account());
+    const submit = (id) => {
+      readRequestKey.mockResolvedValueOnce({ ...owner, id });
+      global.fetch.mockResolvedValueOnce(jsonResponse({ request_id: "fixture" }));
+      return handleVideoCreate(makeRequest({ prompt: "sample" }, {
+        headers: { "idempotency-key": "client-retry" },
+      }), "generations");
+    };
+    for (const id of ["owner", "owner", "other"]) expect((await submit(id)).status).toBe(200);
+    const [first, retry, other] = global.fetch.mock.calls.map(([, init]) => init.headers["Idempotency-Key"]);
+    expect(first).toBeTruthy();
+    expect(retry).toBe(first);
+    expect(other).not.toBe(first);
+  });
+
   it("strips a client access program from JSON and multipart bodies", async () => {
     const flag = { cyber: "daybreak_blue" };
     const form = new FormData();
     form.set("prompt", "hello");
     form.set("access_programs", JSON.stringify(flag));
-    const multipart = new Request("data:/v1/videos/generations", { method: "POST", body: form });
+    const multipart = new Request("data:/v1/videos/generations", { method: "POST", body: form, headers: keyHeaders });
     for (const request of [makeRequest({ prompt: "hello", access_programs: flag }), multipart]) {
       authMocks.getProviderCredentials.mockResolvedValueOnce(account());
       global.fetch.mockResolvedValueOnce(jsonResponse({ request_id: "fixture" }));
@@ -188,7 +216,7 @@ describe("handleVideoCreate", () => {
     const raw = `--${boundary}\r\nContent-Disposition: form-data; name="prompt"\r\n\r\nedit\r\n--${boundary}--\r\n`;
     const req = new Request("http://localhost/v1/videos/edits", {
       method: "POST",
-      headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+      headers: { "Content-Type": `multipart/form-data; boundary=${boundary}`, ...keyHeaders },
       body: raw,
     });
 
@@ -215,30 +243,52 @@ describe("handleVideoCreate", () => {
 });
 
 describe("handleVideoGet", () => {
-  it("polls upstream pinned to the x-connection-id account and passes status through", async () => {
+  it("polls the stored provider and account regardless of client routing hints", async () => {
     authMocks.getProviderCredentials.mockResolvedValueOnce(account({ connectionId: "conn-5" }));
     global.fetch.mockResolvedValueOnce(jsonResponse({ status: "pending", progress: 42 }));
 
-    const req = new Request("http://localhost/v1/videos/req-1", {
-      headers: { "x-connection-id": "conn-5" },
-    });
+    const req = pollRequest({ ...keyHeaders, "x-connection-id": "different-account" });
     const res = await handleVideoGet(req, "req-1");
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "pending", progress: 42 });
     expect(authMocks.getProviderCredentials).toHaveBeenCalledWith(
-      "xai", null, null, expect.objectContaining({ preferredConnectionId: "conn-5" })
+      "xai", null, job.model, { preferredConnectionId: job.connectionId, requirePreferredConnection: true }
     );
     expect(global.fetch.mock.calls[0][0]).toBe("https://api.x.ai/v1/videos/req-1");
   });
 
   it("records the failure when polling hits a terminal auth error", async () => {
-    authMocks.getProviderCredentials.mockResolvedValueOnce(account({ refreshToken: null }));
+    authMocks.getProviderCredentials.mockResolvedValueOnce(account({ connectionId: job.connectionId, refreshToken: null }));
     global.fetch.mockResolvedValueOnce(jsonResponse({ error: "unauthorized" }, 401));
 
-    const res = await handleVideoGet(new Request("http://localhost/v1/videos/req-1"), "req-1");
+    const res = await handleVideoGet(pollRequest(), "req-1");
 
     expect(res.status).toBe(401);
     expect(authMocks.markAccountUnavailable).toHaveBeenCalled();
+  });
+
+  it("returns the same 404 for another key's job and an unknown job", async () => {
+    readRequestKey.mockResolvedValueOnce({ ...owner, id: "other" });
+    const foreign = await handleVideoGet(pollRequest(), "req-1");
+    jobs.getOwnedVideoJob.mockResolvedValueOnce(null);
+    const unknown = await handleVideoGet(pollRequest(), "missing");
+    expect(foreign.status).toBe(404);
+    expect(unknown.status).toBe(404);
+    expect(await foreign.text()).toBe(await unknown.text());
+    expect(authMocks.getProviderCredentials).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the current owner's model permissions before using credentials", async () => {
+    readRequestKey.mockResolvedValueOnce({ ...owner, access: { restricted: true, allow: [] } });
+    expect((await handleVideoGet(pollRequest(), "req-1")).status).toBe(403);
+    expect(authMocks.getProviderCredentials).not.toHaveBeenCalled();
+  });
+
+  it("requires a key and never polls a substitute connection", async () => {
+    expect((await handleVideoGet(pollRequest({}), "req-1")).status).toBe(401);
+    authMocks.getProviderCredentials.mockResolvedValueOnce(account());
+    expect((await handleVideoGet(pollRequest(), "req-1")).ok).toBe(false);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

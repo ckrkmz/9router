@@ -81,6 +81,17 @@ it("enforces API-created policy before forwarding on different public routes, wi
   expect((await update(body({ expiresAt: null, rpmLimit: null }), { params: { id } })).status).toBe(200);
   expect((await guard(request(key))).status).toBe(200);
 });
+it("keeps video job ownership on duplicate upstream IDs", async () => {
+  const job = { requestId: "job", apiKeyId: "owner", provider: "xai", model: "sample", connectionId: "account" };
+  expect(await repo.recordVideoJob(job)).toBe(true);
+  expect(await repo.recordVideoJob(job)).toBe(true);
+  expect(await repo.recordVideoJob({ ...job, apiKeyId: "other" })).toBe(false);
+  expect(await repo.getOwnedVideoJob(job.requestId, "other")).toBeNull();
+  expect(await repo.getOwnedVideoJob(job.requestId, job.apiKeyId)).toMatchObject({
+    provider: job.provider, model: job.model, connectionId: job.connectionId,
+  });
+});
+
 it.each([
   ["minute","rpmLimit"], ["hour","hourlyRequestLimit"], ["day","dailyRequestLimit"], ["month","monthlyRequestLimit"],
 ])("admits seven of forty parallel calls with the %s window binding", async (window, field) => {

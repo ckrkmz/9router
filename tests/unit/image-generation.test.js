@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import dns from "node:dns";
 import { handleImageGenerationCore } from "../../open-sse/handlers/imageGenerationCore.js";
 import { CODEX_CLI_VERSION } from "../../open-sse/config/appConstants.js";
 
@@ -22,6 +23,7 @@ describe("handleImageGenerationCore", () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -554,6 +556,7 @@ describe("handleImageGenerationCore", () => {
   });
 
   it("resolves Cloudflare img2img and inpainting URL inputs before sending", async () => {
+    vi.spyOn(dns.promises, "lookup").mockResolvedValue([{ address: [203, 0, 113, 3].join("."), family: 4 }]);
     global.fetch
       .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "Content-Type": "image/png" } }))
       .mockResolvedValueOnce(new Response(new Uint8Array([4, 5, 6]), { status: 200, headers: { "Content-Type": "image/png" } }))
@@ -580,8 +583,9 @@ describe("handleImageGenerationCore", () => {
     });
 
     expect(result.success).toBe(true);
-    expect(global.fetch).toHaveBeenNthCalledWith(1, "https://example.com/source.png");
-    expect(global.fetch).toHaveBeenNthCalledWith(2, "https://example.com/mask.png");
+    const guarded = expect.objectContaining({ credentials: "omit", redirect: "manual" });
+    expect(global.fetch).toHaveBeenNthCalledWith(1, "https://example.com/source.png", guarded);
+    expect(global.fetch).toHaveBeenNthCalledWith(2, "https://example.com/mask.png", guarded);
 
     const providerCall = global.fetch.mock.calls[2];
     expect(providerCall[0]).toBe("https://api.cloudflare.com/client/v4/accounts/cf-account/ai/run/@cf/runwayml/stable-diffusion-v1-5-inpainting");

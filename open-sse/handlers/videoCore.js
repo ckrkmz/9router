@@ -277,18 +277,32 @@ export async function handleVideoProxyCore({
   // Success: pass the upstream JSON through untouched (request_id / status / video.url),
   // unless the adapter maps a provider-native shape onto it (Vertex operations).
   let outBody = bodyText;
+  let jobId = null;
   let outType = upstream.headers.get("content-type") || "application/json";
+  let payload;
+  if (adapter?.transformResponse || !requestId) {
+    try { payload = JSON.parse(bodyText); } catch { /* Pass non-JSON through. */ }
+  }
   if (adapter?.transformResponse) {
     try {
-      outBody = JSON.stringify(adapter.transformResponse(JSON.parse(bodyText)));
-      outType = "application/json";
+      if (payload !== undefined) {
+        const transformed = adapter.transformResponse(payload);
+        outBody = JSON.stringify(transformed);
+        outType = "application/json";
+        payload = transformed;
+      }
     } catch {
       // Non-JSON or unexpected shape — fall back to the raw upstream body.
     }
   }
+  if (!requestId) {
+    const id = payload?.request_id ?? payload?.id;
+    if (typeof id === "string" && id) jobId = id;
+  }
 
   return {
     success: true,
+    jobId,
     response: new Response(outBody, {
       status: upstream.status,
       headers: {

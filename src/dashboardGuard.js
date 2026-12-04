@@ -231,8 +231,9 @@ export async function proxy(request) {
       const post = request.method === "POST";
       // Voice lookup and video polling can contact a provider on GET (or HEAD).
       const mediaRead = ["GET", "HEAD"].includes(request.method) && /^\/(?:api\/)?v1\/(?:audio|videos)(?:\/|$)/.test(pathname);
+      const videoPoll = mediaRead && /^\/(?:api\/)?v1\/videos\/[^/]+\/?$/.test(pathname);
       if (post || mediaRead) {
-        const { status, retryAfter, windows } = await admitApiKey(key, pathname, post);
+        const { status, retryAfter, windows } = await admitApiKey(key, pathname, post || videoPoll);
         if (status === 403) return admissionError({ error: "Budgeted keys support chat completions, messages and responses endpoints" }, status);
         if (status === 200) return NextResponse.next();
         if (status === 429) return admissionError({ error: "API key request limit exceeded", windows },

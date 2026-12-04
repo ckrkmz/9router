@@ -13,6 +13,9 @@
 
 import { createHash } from "node:crypto";
 import { normalizeCookieHeaderInput } from "../utils/webCookieAuth.js";
+import { downloadImage } from "../utils/remoteImage.js";
+import { requestError } from "../utils/error.js";
+import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { BaseExecutor } from "./base.js";
 import { SSE_DONE, SSE_HEADERS_NO_BUFFER } from "../utils/sseConstants.js";
 import { isMissingBrowserExecutable, resolveSystemChromeExecutable } from "./browserExecutableCheck.js";
@@ -179,33 +182,33 @@ async function sendPrompt(page, prompt) {
   }
 }
 
-async function resolveImageRef(ref) {
+async function resolveImageRef(ref, signal) {
   const dataUri = String(ref).match(/^data:(image\/[^;]+);base64,(.+)$/);
   if (dataUri) return { b64: dataUri[2], mime: dataUri[1] };
   if (/^https?:/i.test(ref)) {
     // Some hosts (CDNs, wikimedia) reject the default undici UA with 4xx.
-    const r = await fetch(ref, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
-        Accept: "image/*",
-      },
+    const { bytes, mime: contentType } = await downloadImage(ref, {
+      signal,
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
     });
-    if (!r.ok) return null;
-    const buf = Buffer.from(await r.arrayBuffer());
-    const mime = (r.headers.get("content-type") || "").split(";")[0].trim() || "image/png";
+    const mime = contentType || "image/png";
     if (!mime.startsWith("image/")) return null;
-    return { b64: buf.toString("base64"), mime };
+    return { b64: bytes.toString("base64"), mime };
   }
   return null;
 }
 
-async function attachImages(page, images) {
+async function attachImages(page, images, signal) {
   if (!images?.length) return 0;
   let attached = 0;
   let failed = 0;
+  let downloadError;
   for (const [idx, ref] of images.slice(0, MAX_CHAT_IMAGES).entries()) {
-    const img = await resolveImageRef(ref).catch(() => null);
+    signal?.throwIfAborted();
+    const img = await resolveImageRef(ref, signal).catch((error) => {
+      downloadError ??= error;
+      return null;
+    });
     if (!img) {
       failed++;
       continue;
@@ -219,7 +222,7 @@ async function attachImages(page, images) {
   // arrived. Fail fast instead of sending a text-only prompt the agent
   // answers with "which image?" (which burns a multi-minute video turn).
   if (!attached && failed > 0) {
-    throw new MuseWebUpstreamError(
+    throw downloadError ?? requestError(HTTP_STATUS.BAD_REQUEST,
       `could not download any input image (${failed} failed — check the URLs)`
     );
   }
@@ -530,7 +533,7 @@ export class MuseWebExecutor extends BaseExecutor {
       page = opened.page;
 
       const base = await readChatState(page);
-      await attachImages(page, images);
+      await attachImages(page, images, signal);
       await sendPrompt(page, flatPrompt);
 
       const closePage = async () => {
@@ -655,7 +658,7 @@ export class MuseWebExecutor extends BaseExecutor {
       const { page } = await this._openThreadPage(credentials, { signal, log });
       try {
         const base = await readChatState(page);
-        if (images?.length) await attachImages(page, images);
+        if (images?.length) await attachImages(page, images, signal);
         await sendPrompt(page, mediaPrompt);
         const att = await waitForMedia({ page, base, kind, timeoutMs, signal, log });
         const media = await downloadMedia(page, att, kind);

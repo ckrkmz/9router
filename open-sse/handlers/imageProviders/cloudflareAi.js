@@ -1,5 +1,8 @@
 import { nowSec, urlToBase64 } from "./_base.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
+import { MAX_IMAGE_BYTES } from "../../config/mediaConfig.js";
+import { HTTP_STATUS } from "../../config/runtimeConfig.js";
+import { requestError } from "../../utils/error.js";
 
 const BASE_URL = PROVIDER_MEDIA["cloudflare-ai"]?.imageConfig?.baseUrl;
 
@@ -37,6 +40,7 @@ function getDimensions(body) {
 
 async function resolveImageInput(value) {
   if (Array.isArray(value)) {
+    checkImageSize(value.length);
     return { bytes: value, b64: Buffer.from(value).toString("base64") };
   }
   if (typeof value !== "string") return null;
@@ -52,10 +56,14 @@ async function resolveImageInput(value) {
 }
 
 function base64ToBytes(value) {
-  try {
-    return Array.from(Buffer.from(value, "base64"));
-  } catch {
-    return value;
+  checkImageSize(Buffer.byteLength(value, "base64"));
+  // The JSON endpoints expect arrays of byte values.
+  return Array.from(Buffer.from(value, "base64"));
+}
+
+function checkImageSize(size) {
+  if (size > MAX_IMAGE_BYTES) {
+    throw requestError(HTTP_STATUS.PAYLOAD_TOO_LARGE, "Image exceeds size limit");
   }
 }
 

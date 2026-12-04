@@ -82,6 +82,7 @@ export { insertAuditEntry, listAuditEntries } from "./repos/auditRepo.js";
 export { getProviderSummary, getProviderHealthRows, writeConnectionObservation } from "./repos/providerHealthRepo.js";
 export { BUDGET_REQUEST_TIMEOUT_MS, getBudgetLedger, validBudgetUsage } from "./repos/budgetLedger.js";
 export { getNotificationsRepo } from "./repos/notificationsRepo.js";
+export { getOwnedVideoJob, recordVideoJob } from "./repos/videoJobsRepo.js";
 export { getUsageReports } from "./repos/usageAnalyticsRepo.js";
 
 // Export/import full DB

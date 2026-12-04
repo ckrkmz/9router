@@ -91,6 +91,10 @@ it("scopes transcription and account-bound video polling", async () => {
   form.set("model", "openai/whisper-1");
   form.set("file", new Blob(["hello"], { type: "audio/wav" }), "audio.wav");
   await dispatch("v1/audio/transcriptions", form);
+  await repo.recordVideoJob({
+    requestId: "job", apiKeyId: key.id, provider: "xai", model: "grok-imagine-video",
+    connectionId: accounts.get("xai").second.id,
+  });
   await dispatch("v1/videos/job", null, {
     route: "v1/videos/[id]", params: { id: "job" },
     headers: { "x-connection-id": accounts.get("xai").first.id },

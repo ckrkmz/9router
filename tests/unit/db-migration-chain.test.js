@@ -70,7 +70,7 @@ describe("Schema migrations", () => {
     const tables = db.all(`SELECT name FROM sqlite_master WHERE type='table'`).map(t => t.name);
     expect(tables).toEqual(expect.arrayContaining([
       "_meta", "settings", "providerConnections", "providerNodes",
-      "proxyPools", "apiKeys", "combos", "kv", "usageHistory", "usageDaily", "requestDetails", "auditLog", "notifications", "notificationChannels", "notificationMutes",
+      "proxyPools", "apiKeys", "combos", "kv", "usageHistory", "usageDaily", "requestDetails", "auditLog", "notifications", "notificationChannels", "notificationMutes", "videoJobs",
     ]));
   });
 
@@ -209,7 +209,7 @@ it("upgrades v13 keys with nullable access programs and can replay migration 014
 
   const upgraded = await (await import("@/lib/db/driver.js")).getAdapter();
   const migration = (await import("@/lib/db/migrations/014-key-access-program.js")).default;
-  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("14");
+  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe(String(SCHEMA_VERSION));
   expect(upgraded.get("SELECT accessProgram FROM apiKeys WHERE id=?", [key.id]).accessProgram).toBeNull();
   upgraded.run("UPDATE apiKeys SET accessProgram=? WHERE id=?", ["daybreak_blue", key.id]);
   migration.up(upgraded);

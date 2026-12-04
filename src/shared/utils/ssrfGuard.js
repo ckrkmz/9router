@@ -253,10 +253,29 @@ export function getReservedOnlyDispatcher() {
 // maxRedirects hops (fetch's own default following behavior has no bound
 // relevant here since we never let it auto-follow).
 export async function fetchPublic(url, init = {}, { maxRedirects = 5 } = {}) {
-  // A failed lookup must not pass: fetch resolves again and may get a private answer.
-  await assertPublicUrlResolved(url, { requireResolution: true });
+  const signal = init.signal;
   let currentUrl = url;
   for (let hop = 0; ; hop++) {
+    const parsed = new URL(currentUrl);
+    if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) {
+      throw new Error("Blocked URL: expected an HTTP(S) URL without credentials");
+    }
+    signal?.throwIfAborted();
+    const resolved = assertPublicUrlResolved(parsed, { requireResolution: true });
+    // DNS lookups cannot be cancelled, but they must not hold up a timed out fetch.
+    if (signal) {
+      let abort;
+      try {
+        await Promise.race([resolved, new Promise((_, reject) => {
+          abort = () => reject(signal.reason);
+          signal.addEventListener("abort", abort, { once: true });
+        })]);
+      } finally {
+        signal.removeEventListener("abort", abort);
+      }
+    } else {
+      await resolved;
+    }
     const res = await fetch(currentUrl, { ...init, redirect: "manual", dispatcher: getPublicDispatcher() });
     const isRedirect = res.status >= 300 && res.status < 400;
     const location = isRedirect ? res.headers.get("location") : null;
@@ -265,8 +284,6 @@ export async function fetchPublic(url, init = {}, { maxRedirects = 5 } = {}) {
     await res.body?.cancel().catch(() => {});
     if (init.redirect === "error") throw new Error("Blocked URL: redirects are disabled");
     if (hop >= maxRedirects) throw new Error("Blocked URL: too many redirects");
-    const nextUrl = new URL(location, currentUrl).toString();
-    await assertPublicUrlResolved(nextUrl, { requireResolution: true });
-    currentUrl = nextUrl;
+    currentUrl = new URL(location, currentUrl).toString();
   }
 }

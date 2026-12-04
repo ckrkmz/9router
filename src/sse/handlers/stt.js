@@ -9,6 +9,8 @@ import { getKeyAccessContext, enforceKeyAccessResolved } from "../services/keyAc
 import { handleSttCore } from "open-sse/handlers/sttCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
+import { MAX_AUDIO_BYTES } from "open-sse/config/mediaConfig.js";
+import { readBoundedBody } from "open-sse/utils/boundedBody.js";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
 import * as log from "../utils/logger.js";
 import { checkAndRefreshToken } from "../services/tokenRefresh.js";
@@ -41,8 +43,10 @@ async function resolveCustomModelTransport(provider, model) {
 export async function handleStt(request) {
   let formData;
   try {
-    formData = await request.formData();
-  } catch {
+    const body = await readBoundedBody(request, MAX_AUDIO_BYTES);
+    formData = await new Response(body, { headers: request.headers }).formData();
+  } catch (error) {
+    if (error.status === HTTP_STATUS.PAYLOAD_TOO_LARGE) return errorResponse(error.status, error.message);
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid multipart form data");
   }
 

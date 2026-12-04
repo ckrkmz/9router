@@ -2,35 +2,11 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
-export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
+export { MAX_AUDIO_BYTES } from "../config/mediaConfig.js";
+export { readBounded } from "../utils/boundedBody.js";
 export const MAX_AUDIO_SECONDS = 120;
 const MAX_PCM_BYTES = MAX_AUDIO_SECONDS * 24000 * 2;
 function failure(status, message) { return Object.assign(new Error(message), {status}); }
-export async function readBounded(stream, limit, signal, oversizedStatus = 413) {
-  if (!stream) throw failure(400, "Missing request body");
-  const reader = stream.getReader();
-  const chunks = [];
-  let size = 0;
-  const onAbort = () => { void reader.cancel().catch(() => {}); };
-  signal.addEventListener("abort", onAbort, { once: true });
-  try {
-    signal.throwIfAborted();
-    while (true) {
-      const { done, value } = await reader.read();
-      signal.throwIfAborted();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) throw failure(oversizedStatus, "Body exceeds size limit");
-      chunks.push(Buffer.from(value));
-    }
-    return Buffer.concat(chunks, size);
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
-}
-
 export async function convertAudio(file, signal) {
   const directory = await mkdtemp(join(tmpdir(), "9router-codex-stt-"));
   try {
