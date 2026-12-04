@@ -640,19 +640,6 @@ function AdminSidebar({ onClose }) {
             </div>
           )}
 
-          <NavItem
-            href="https://9remote.cc"
-            icon="computer"
-            label="9Remote"
-            external
-            onClick={onClose}
-            trailing={
-              <span className="rounded-[4px] bg-brand-500/15 px-1.5 py-px text-[10px] font-medium text-brand-300">
-                HOT
-              </span>
-            }
-          />
-          <NavItem href="https://9english.net/" icon="school" label="9English" external onClick={onClose} />
         </div>
       </SidebarFrame>
 

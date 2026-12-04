@@ -9,7 +9,6 @@ import ProviderIcon from "@/shared/components/ProviderIcon";
 import NotificationBell from "./NotificationBell";
 import HeaderMenu from "@/shared/components/HeaderMenu";
 import HeaderLanguage from "@/shared/components/HeaderLanguage";
-import DonateModal from "@/shared/components/DonateModal";
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
 import { useUiStore } from "@/store/uiStore";
 import { useModKey } from "@/shared/hooks/useModKey";
@@ -195,7 +194,6 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   const pathname = usePathname();
   const router = useRouter();
   const { role, displayName, loginMethod } = useDashboardRole();
-  const [donateOpen, setDonateOpen] = useState(false);
 
   // Memoize page info to prevent unnecessary recalculations
   const pageInfo = useMemo(() => getPageInfo(pathname), [pathname]);
@@ -297,14 +295,6 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             </button>
           )}
           {role && <NotificationBell admin={role === "admin"} />}
-          <button
-            onClick={() => setDonateOpen(true)}
-            className="hidden sm:flex h-8 items-center gap-1.5 rounded-[8px] border border-border bg-surface px-2.5 text-[13px] text-text-main hover:bg-surface-2 transition-colors"
-            aria-label="Donate"
-          >
-            <span className="material-symbols-outlined text-[16px] text-text-muted">volunteer_activism</span>
-            <span>Donate</span>
-          </button>
           <HeaderLanguage />
           <HeaderMenu admin={role === "admin"} onLogout={handleLogout} />
         </div>
@@ -326,7 +316,6 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
           )}
         </div>
       )}
-      <DonateModal isOpen={donateOpen} onClose={() => setDonateOpen(false)} />
       <CommandPalette admin={role === "admin"} onLogout={handleLogout} />
     </header>
   );
