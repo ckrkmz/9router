@@ -47,8 +47,18 @@ const CODEX_PASSTHROUGH_TOOL_TYPES = new Set(["custom"]);
 const RESPONSES_API_ALLOWLIST = new Set([
   "model", "input", "instructions", "tools", "tool_choice", "stream", "store",
   "reasoning", "service_tier", "include", "prompt_cache_key", "client_metadata",
-  "text", "parallel_tool_calls"
+  "text", "parallel_tool_calls", "access_programs"
 ]);
+
+// Access programs a client may request; everything else is stripped.
+const ALLOWED_CYBER_ACCESS_PROGRAMS = new Set(["daybreak_blue"]);
+
+function sanitizeAccessPrograms(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const cyber = value.cyber;
+  if (typeof cyber !== "string" || !ALLOWED_CYBER_ACCESS_PROGRAMS.has(cyber)) return null;
+  return { cyber };
+}
 
 // Convert role=system → role=developer in body.input (keeps content in cacheable prefix)
 function convertSystemToDeveloperRole(body) {
@@ -551,6 +561,12 @@ export class CodexExecutor extends BaseExecutor {
 
     if (body.service_tier === "fast") body.service_tier = "priority";
     if (body.service_tier && body.service_tier !== "priority") delete body.service_tier;
+
+    // Daybreak (OpenAI Trusted Access for Cyber): forward only the Blue program.
+    // Red and any other shape are dropped so a client cannot opt into it via the proxy.
+    const accessPrograms = sanitizeAccessPrograms(body.access_programs);
+    if (accessPrograms) body.access_programs = accessPrograms;
+    else delete body.access_programs;
 
     // Final allowlist filter — strip any unknown field that could trigger upstream "routing_unsupported"
     for (const k of Object.keys(body)) {
