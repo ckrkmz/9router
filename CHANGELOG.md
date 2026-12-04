@@ -1,3 +1,13 @@
+# v0.5.123-enterprise.38 (2026-12-04)
+
+## Security
+- **SSO session revocation**: changing SSO admin emails or groups, auth mode, SSO type or IdP settings revokes existing dashboard sessions. Saving unchanged values does not.
+- **SAML request binding**: each SAML login uses a single-use request ID; the signed response's `InResponseTo` must match it. IdP-initiated responses are rejected, and SAML requires HTTPS outside local development.
+- **Provider response masking**: `storageState`, cookie fields and credentials in proxy URLs are no longer returned by the provider APIs. Saving the edit form keeps the stored values.
+- **MiMo login cookie**: issued and cleared with `Secure` under the same HTTPS policy as the dashboard session cookie.
+- **CSRF**: state-changing dashboard API requests must carry a matching `Origin` or `Referer`. With dashboard login disabled, a mismatched header is rejected; header-less local scripts still work. LLM gateway paths, CLI-token calls and SSO callbacks are exempt.
+- **Provider URL probes**: model suggestions, provider node validation, custom node URLs, model listing and relay tests use the SSRF-guarded fetch. Private or loopback targets (for example a local Ollama) require `ALLOW_PRIVATE_PROVIDER_URLS=true`.
+
 # v0.5.123-enterprise.37 (2026-12-04)
 
 ## Security
