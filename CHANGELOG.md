@@ -1,3 +1,11 @@
+# v0.5.123-enterprise.36 (2026-12-04)
+
+## Security
+- **Media URLs**: image URLs in media requests (image providers, uc-web, muse-web) are fetched only from public HTTP(S) hosts, re-checked on every redirect, without URL credentials, capped at 10 MiB and 10 s. Private targets, oversize images and URLs with credentials return 400; a timeout returns 504.
+- **Upload limits**: STT (25 MiB), video (64 MiB) and inline image bodies are read with a byte limit and return 413 when exceeded, without locking the account.
+- **Video jobs**: a video job is recorded against the API key that created it. Polling `/v1/videos/{id}` always requires that key, rechecks its model access, uses only the stored account and counts toward the key's RPM. `x-connection-id` and `?provider=` no longer steer polling. Jobs created before this version return 404.
+- **Changelog**: release notes are sanitized with DOMPurify before rendering in the dashboard; images and unsafe links are dropped.
+
 # v0.5.123-enterprise.35 (2026-12-04)
 
 ## Security
