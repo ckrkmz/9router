@@ -24,6 +24,22 @@ function getLocaleFromCookie() {
   return normalizeLocale(value);
 }
 
+const SETTINGS_SECTIONS = [
+  { id: "general", label: "General", icon: "tune", hint: "Theme, language and backups" },
+  { id: "security", label: "Security", icon: "shield", hint: "Password, panel access and sessions" },
+  { id: "sso", label: "Single Sign-On", icon: "badge", hint: "OIDC and SAML identity providers" },
+  { id: "routing", label: "Routing", icon: "alt_route", hint: "Account rotation and fallback" },
+  { id: "network", label: "Network", icon: "lan", hint: "Outbound proxy" },
+  { id: "observability", label: "Observability", icon: "monitoring", hint: "Logging, retention and alerts" },
+];
+const SECTION_IDS = new Set(SETTINGS_SECTIONS.map((s) => s.id));
+
+function readSectionFromUrl() {
+  if (typeof window === "undefined") return "general";
+  const value = new URLSearchParams(window.location.search).get("section");
+  return SECTION_IDS.has(value) ? value : "general";
+}
+
 const subscribeToHost = () => () => {};
 const remoteHost = () => !["localhost", "127.0.0.1", "::1", "[::1]"].includes(window.location.hostname);
 export default function ProfilePage() {
@@ -32,6 +48,17 @@ export default function ProfilePage() {
   const { theme, setTheme, isDark } = useTheme();
   const [locale, setLocale] = useState(() => getLocaleFromCookie());
   const [langOpen, setLangOpen] = useState(false);
+  // Initial section comes from ?section= (deep links); clicks override it locally.
+  const urlSection = useSyncExternalStore(subscribeToHost, readSectionFromUrl, () => "general");
+  const [pickedSection, setPickedSection] = useState(null);
+  const section = pickedSection || urlSection;
+  const selectSection = (id) => {
+    setPickedSection(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("section", id);
+    window.history.replaceState(null, "", url);
+  };
+  const activeSection = SETTINGS_SECTIONS.find((s) => s.id === section) || SETTINGS_SECTIONS[0];
   const [shutdownOpen, setShutdownOpen] = useState(false);
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const [adminSettingsLoaded, setAdminSettingsLoaded] = useState(false);
@@ -774,8 +801,45 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-0">
-      <div className="flex flex-col gap-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-0">
+      <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
+        {/* Section navigation: sticky rail on desktop, scrollable tabs on mobile */}
+        <nav aria-label="Settings sections" className="lg:w-56 shrink-0">
+          <div className="lg:sticky lg:top-4 flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0 -mx-4 px-4 lg:mx-0 lg:px-0">
+            {SETTINGS_SECTIONS.map((item) => {
+              const active = item.id === section;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => selectSection(item.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-[8px] px-3 py-2 text-[14px] whitespace-nowrap transition-colors text-left border",
+                    active
+                      ? "bg-primary/10 text-primary border-primary/30 font-medium"
+                      : "text-text-muted border-transparent hover:bg-surface-2 hover:text-text-main",
+                  )}
+                >
+                  <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                  {item.label}
+                </button>
+              );
+            })}
+            <div className="hidden lg:block mt-4 pt-4 border-t border-border text-[12px] text-text-muted px-3">
+              <p>{APP_CONFIG.name} v{APP_CONFIG.version}</p>
+              <p className="mt-1">{isRemoteHost ? "Remote Mode" : "Local Mode"}</p>
+            </div>
+          </div>
+        </nav>
+
+        <div className="flex-1 min-w-0 flex flex-col gap-6">
+        <header>
+          <h1 className="text-xl font-semibold">{activeSection.label}</h1>
+          <p className="text-[13px] text-text-muted mt-0.5">{activeSection.hint}</p>
+        </header>
+
+        {section === "general" && (<>
         {/* Local Mode Info */}
         <Card>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
@@ -869,6 +933,9 @@ export default function ProfilePage() {
           </button>
         </Card>
 
+        </>)}
+
+        {section === "security" && (<>
         {/* Security */}
         <Card>
           <div className="flex items-center gap-3 mb-4">
@@ -955,6 +1022,9 @@ export default function ProfilePage() {
           <SessionSettings settings={settings} />
         )}
 
+        </>)}
+
+        {section === "sso" && (<>
         {/* Single Sign-On (SSO) */}
         <Card>
           <button
@@ -1449,6 +1519,9 @@ export default function ProfilePage() {
           )}
         </Card>
 
+        </>)}
+
+        {section === "routing" && (<>
         {/* Routing Preferences */}
         <Card>
           <div className="flex items-center gap-3 mb-4">
@@ -1542,6 +1615,9 @@ export default function ProfilePage() {
           </div>
         </Card>
 
+        </>)}
+
+        {section === "network" && (<>
         {/* Network */}
         <Card>
           <div className="flex items-center gap-3 mb-4">
@@ -1614,6 +1690,9 @@ export default function ProfilePage() {
           </div>
         </Card>
 
+        </>)}
+
+        {section === "observability" && (<>
         {/* Observability Settings */}
         <Card>
           <div className="flex items-center gap-3 mb-4">
@@ -1640,6 +1719,9 @@ export default function ProfilePage() {
         {adminSettingsLoaded && <NotificationSettings />}
         {settings.canManageLogs === true && <LogSettings settings={settings} />}
 
+        </>)}
+
+        {section === "general" && (<>
         {/* Account actions */}
         <div className="flex flex-col sm:flex-row gap-2">
           <Button
@@ -1661,10 +1743,12 @@ export default function ProfilePage() {
           </Button>
         </div>
 
-        {/* App Info */}
-        <div className="text-center text-[13px] text-text-muted py-4">
+        {/* App Info (mobile; desktop shows it under the section rail) */}
+        <div className="lg:hidden text-center text-[13px] text-text-muted py-4">
           <p>{APP_CONFIG.name} v{APP_CONFIG.version}</p>
           <p className="mt-1">{isRemoteHost ? "Remote Mode" : "Local Mode - All data stored on your machine"}</p>
+        </div>
+        </>)}
         </div>
       </div>
 

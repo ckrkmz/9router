@@ -2330,5 +2330,13 @@
   "Scheduled ({summary})": "Zamanlanmış ({summary})",
   "Auto-ping active: {modes}. Click to configure.": "Otomatik ping etkin: {modes}. Ayarlamak için tıklayın.",
   "Auto-starts the next 5h Codex window after reset or on schedule. Click to configure.": "Sıfırlandıktan sonra veya zamanlanmış olarak bir sonraki 5 saatlik Codex penceresini otomatik başlatır. Ayarlamak için tıklayın.",
-  "Auto-starts a new window on quota reset or fixed schedule. Click to configure.": "Kota sıfırlandığında veya sabit zamanlamada yeni bir pencereyi otomatik başlatır. Ayarlamak için tıklayın."
+  "Auto-starts a new window on quota reset or fixed schedule. Click to configure.": "Kota sıfırlandığında veya sabit zamanlamada yeni bir pencereyi otomatik başlatır. Ayarlamak için tıklayın.",
+  "General": "Genel",
+  "Single Sign-On": "Çoklu Oturum Açma (SSO)",
+  "Theme, language and backups": "Tema, dil ve yedekler",
+  "Password, panel access and sessions": "Parola, panel erişimi ve oturumlar",
+  "OIDC and SAML identity providers": "OIDC ve SAML kimlik sağlayıcıları",
+  "Account rotation and fallback": "Hesap rotasyonu ve yedekleme",
+  "Outbound proxy": "Giden proxy",
+  "Logging, retention and alerts": "Günlükleme, saklama ve uyarılar"
 }
