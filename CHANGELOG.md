@@ -1,3 +1,13 @@
+# v0.5.123-enterprise.35 (2026-12-04)
+
+## Security
+- **Search**: a client-supplied `provider_options.baseUrl` is honoured only for token-less providers; credentialed search requests no longer follow redirects, so a stored key cannot be sent to another host.
+- **Updater / backup / hardening**: root-run scripts open DATA_DIR files through no-follow directory descriptors; a symlink in the data directory can no longer redirect a root write or chown.
+- **TLS**: the insecure certificate retry is off by default. Set `ALLOW_INSECURE_TLS_FALLBACK=1` behind a TLS-intercepting proxy. The MITM proxy now verifies upstream certificates unless that variable is set.
+- **h2c**: request bodies are bounded (`NINEROUTER_PROXY_CLIENT_MAX_BODY_SIZE`, default 128mb), time out after 30 s, and chunked h2c bodies are refused.
+- **SSO**: one resolver decides the active SSO type for login, status, SAML and OIDC routes; `authMode: "sso"` with OIDC now enables OIDC consistently.
+- **Media endpoints**: invalid client requests (image, TTS, STT, embeddings, video, System One, search) return 4xx without locking the account that served them; Codex chat models are refused for image generation up front.
+
 # v0.5.123-enterprise.34 (2026-12-04)
 
 ## Fixes
