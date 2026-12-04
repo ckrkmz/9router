@@ -1,3 +1,14 @@
+# v0.5.123-enterprise.33 (2026-12-04)
+
+## Features
+- **API keys**: new admin-only "Daybreak Blue" option. Such a key may call only the Blue-capable Codex models (`cx/gpt-6-sol`, `cx/gpt-6-luna`), the gateway adds the access program to its requests automatically, and `/v1/models` lists only those models.
+
+## Security
+- **Codex**: `access_programs` sent by clients is now always stripped; the flag is set only from the key's policy, so other keys can no longer enable it.
+
+## Fixes
+- **Codex**: an upstream "Daybreak isn't available for this model" rejection returns 400 instead of locking the model on every account for ~2 minutes.
+
 # v0.5.123-enterprise.32 (2026-12-04)
 
 ## Features
