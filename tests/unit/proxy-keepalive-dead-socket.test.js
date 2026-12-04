@@ -14,11 +14,14 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     delete process.env.http_proxy;
     delete process.env.ALL_PROXY;
     delete process.env.all_proxy;
+    delete process.env.ALLOW_INSECURE_TLS_FALLBACK;
+    delete process.env.STRICT_SSL;
   });
 
   afterEach(() => {
     process.env = { ...savedEnv };
     vi.doUnmock("undici");
+    vi.restoreAllMocks();
   });
 
   it("keeps the existing 4s default, clamps keepAliveMaxTimeout, and honors FETCH_KEEPALIVE_TIMEOUT_MS", async () => {
@@ -54,6 +57,36 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(fresh1).not.toBeNull();
     expect(fresh1).toBe(fresh2);
     expect(fresh1).not.toBe(direct1);
+  });
+
+  it.each([
+    [undefined, undefined, false, false],
+    ["false", undefined, false, false],
+    ["1", "true", false, false],
+    ["true", undefined, true, false],
+    ["1", undefined, false, true],
+    ["true", undefined, false, true],
+  ])("gates insecure retries (opt-in %s, STRICT_SSL %s, strictTls %s)", async (optIn, strictSsl, strictTls, retries) => {
+    if (optIn) process.env.ALLOW_INSECURE_TLS_FALLBACK = optIn;
+    if (strictSsl) process.env.STRICT_SSL = strictSsl;
+    const error = Object.assign(new Error("fetch failed"), { cause: { code: "SELF_SIGNED_CERT_IN_CHAIN" } });
+    const fetchMock = vi.fn().mockRejectedValueOnce(error).mockResolvedValueOnce({ status: 200 });
+    vi.doMock("undici", async () => ({ ...await vi.importActual("undici"), fetch: fetchMock }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { proxyAwareFetch, getDirectDispatcher } = await import("../../open-sse/utils/proxyFetch.js");
+    const pending = proxyAwareFetch("https://name:password@example.com/v1?key=demo-key", { strictTls });
+
+    if (retries) {
+      await expect(pending).resolves.toMatchObject({ status: 200 });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[1][1].dispatcher).toBe(await getDirectDispatcher(true));
+      expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/https:\/\/example\.com\/v1$/));
+      expect(warn.mock.calls[0][0]).not.toMatch(/password|demo-key/);
+    } else {
+      await expect(pending).rejects.toBe(error);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalled();
+    }
   });
 
   it("classifies only provable dead-socket errors and excludes aborts/DNS/TLS/bare fetch failed", async () => {

@@ -125,6 +125,7 @@ export async function handleStt(request) {
     }
 
     if (request.signal.aborted) return errorResponse(504, "Transcription cancelled");
+    if (result.requestScoped) return result.response;
     // Bad audio / unsupported parameters are client errors, not broken accounts.
     if (provider === "codex" && [400, 413, 504].includes(result.status)) {
       return result.response || errorResponse(result.status, result.error);

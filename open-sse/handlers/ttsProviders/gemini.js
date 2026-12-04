@@ -1,6 +1,8 @@
 // Gemini TTS — generateContent with AUDIO modality returns PCM L16, wrap as WAV
 import { Buffer } from "node:buffer";
 import { PROVIDER_MEDIA, PROVIDER_MODELS } from "../../providers/index.js";
+import { HTTP_STATUS } from "../../config/runtimeConfig.js";
+import { requestError } from "../../utils/error.js";
 
 const TTS_CFG = PROVIDER_MEDIA["gemini"]?.ttsConfig || {};
 const TTS_BASE = TTS_CFG.baseUrl;
@@ -82,7 +84,8 @@ export default {
     const b64 = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
     if (!b64) {
       const reason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "unknown";
-      throw new Error(`Gemini TTS returned no audio (finishReason: ${reason}, voice: ${voiceId}, model: ${modelId})`);
+      const message = `Gemini TTS returned no audio (finishReason: ${reason}, voice: ${voiceId}, model: ${modelId})`;
+      throw data?.error ? new Error(message) : requestError(HTTP_STATUS.BAD_REQUEST, message);
     }
     const wav = pcmToWav(Buffer.from(b64, "base64"));
     return { base64: wav.toString("base64"), format: "wav" };

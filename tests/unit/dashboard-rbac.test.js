@@ -87,6 +87,7 @@ describe("dashboard identities", () => {
     [{ groups: "Operators" }, "admin"], [{ nameID: "admin@example.org" }, "viewer"],
     [{ attributes: { email: " ADMIN@example.org " } }, "admin"],
   ])("maps signed SAML profile %j to %s", async (profile, role) => {
+    await repo.updateSettings({ authMode: "both", ssoType: "saml" });
     mocks.samlProfile.mockResolvedValue(profile);
     const body = new FormData(); body.set("SAMLResponse", "fixture");
     const { POST } = await import("@/app/api/auth/saml/acs/route");

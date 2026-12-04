@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getSettings } from "@/lib/localDb";
 import { isOidcConfigured } from "@/lib/auth/oidc";
 import { isSamlConfigured } from "@/lib/auth/saml.js";
+import { activeSsoType } from "@/lib/auth/activeSsoType.js";
 import { getDashboardAuthSession } from "@/lib/auth/dashboardSession";
 
 import { hasValidCliToken } from "@/dashboardGuard";
@@ -16,7 +17,7 @@ export async function GET(request) {
     const cli = !!request && await hasValidCliToken(request);
     const requireLogin = settings.requireLogin !== false;
     const authMode = settings.authMode || "password";
-    const ssoType = settings.ssoType || "oidc";
+    const activeType = activeSsoType(settings);
     const oidcName = String(session?.oidcName || "").trim();
     const oidcEmail = String(session?.oidcEmail || "").trim();
     const samlName = String(session?.samlName || "").trim();
@@ -34,10 +35,10 @@ export async function GET(request) {
     return NextResponse.json({
       requireLogin,
       authMode,
-      ssoType,
-      oidcConfigured: isOidcConfigured(settings),
+      ssoType: activeType || settings.ssoType || "oidc",
+      oidcConfigured: activeType === "oidc" && isOidcConfigured(settings),
       oidcLoginLabel: (settings.oidcLoginLabel || "Sign in with OIDC").trim() || "Sign in with OIDC",
-      samlConfigured: isSamlConfigured(settings),
+      samlConfigured: activeType === "saml" && isSamlConfigured(settings),
       samlLoginLabel: (settings.samlLoginLabel || "Sign in with SAML SSO").trim() || "Sign in with SAML SSO",
       hasPassword: !!settings.password,
       displayName,

@@ -19,6 +19,7 @@ const CONTROL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/;
 
 /** Normalize and validate query string. */
 function sanitizeQuery(query) {
+  if (typeof query !== "string") return { error: "Query must be a string" };
   if (CONTROL_CHAR_RE.test(query)) return { error: "Query contains invalid control characters" };
   const clean = query.normalize("NFKC").trim().replace(/\s+/g, " ");
   if (!clean) return { error: "Query is empty after normalization" };
@@ -44,11 +45,12 @@ function jsonResponse(payload, status = 200) {
 }
 
 /** Wrap an error result with a Response object so the auth wrapper can return it directly. */
-function errorResult(status, error) {
+function errorResult(status, error, requestScoped = false) {
   return {
     success: false,
     status,
     error,
+    ...(requestScoped && { requestScoped }),
     response: jsonResponse({ error: { message: error, code: status } }, status)
   };
 }
@@ -89,7 +91,7 @@ async function tryDedicatedProvider({ provider, providerConfig, body, credential
   try {
     ({ url, init } = buildSearchRequest({ id: provider.id, ...providerConfig }, params));
   } catch (err) {
-    return { success: false, status: 400, error: err?.message || `Invalid request for ${provider.id}` };
+    return { success: false, status: 400, error: err?.message || `Invalid request for ${provider.id}`, requestScoped: true };
   }
 
   // Timeout = min(provider timeout, remaining global)
@@ -101,12 +103,15 @@ async function tryDedicatedProvider({ provider, providerConfig, body, credential
   log?.info?.("SEARCH", `${provider.id} | "${params.query.slice(0, 80)}" | type=${params.searchType}`);
 
   try {
-    const resp = await fetchPublic(url, { ...init, headers: sanitizeHeaders(init.headers), signal: controller.signal });
+    const resp = await fetchPublic(url, {
+      ...init, headers: sanitizeHeaders(init.headers), signal: controller.signal,
+      ...(token && { redirect: "error" }),
+    });
     clearTimeout(timer);
     if (!resp.ok) {
       const errText = await resp.text().catch(() => "");
       log?.error?.("SEARCH", `${provider.id} ${resp.status}: ${errText.slice(0, 200)}`);
-      return { success: false, status: resp.status, error: `${provider.id} returned ${resp.status}: ${errText.slice(0, 200)}` };
+      return { success: false, status: resp.status >= 400 ? resp.status : 502, error: `${provider.id} returned ${resp.status}: ${errText.slice(0, 200)}` };
     }
     const data = await resp.json();
     const normalized = normalizeSearchResponse(provider.id, data, params.query, params.searchType);
@@ -161,7 +166,7 @@ export async function handleSearchCore({ body, provider, providerConfig, credent
 
   // 1. Sanitize query
   const { clean, error: sanitizeError } = sanitizeQuery(body.query || "");
-  if (sanitizeError) return errorResult(400, sanitizeError);
+  if (sanitizeError) return errorResult(400, sanitizeError, true);
   const normalizedBody = { ...body, query: clean };
 
   // 2. Route: dedicated search API takes priority over chat-based
@@ -185,10 +190,11 @@ export async function handleSearchCore({ body, provider, providerConfig, credent
       log
     });
   } else {
-    return errorResult(400, `Provider ${provider.id} does not support web search`);
+    return errorResult(400, `Provider ${provider.id} does not support web search`, true);
   }
 
   if (result.success) return successResult(result.data);
+  if (result.requestScoped) return errorResult(result.status, result.error, true);
 
   // 3. Failover within global timeout for retriable errors
   if (

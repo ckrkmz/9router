@@ -1,4 +1,4 @@
-import { createErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
+import { createErrorResult, createRequestErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
 import { HTTP_STATUS, FETCH_CONNECT_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { PROVIDER_MEDIA } from "../providers/index.js";
 import { getModelMeta, getModelUpstreamId } from "../config/providerModels.js";
@@ -75,7 +75,7 @@ export async function handleSystemoneCore({
   const cfg = PROVIDER_MEDIA[provider]?.systemoneConfig;
   let targetUrl = buildSystemoneUrl(credentials?.providerSpecificData?.baseUrl, cfg);
   if (!targetUrl) {
-    return createErrorResult(
+    return createRequestErrorResult(
       HTTP_STATUS.BAD_REQUEST,
       `Provider '${provider}' does not support System One.`
     );
@@ -98,7 +98,7 @@ export async function handleSystemoneCore({
   // Validate input at the trust boundary; field/question schema details are upstream's job.
   const payloadError = validateSystemonePayload(body, provider, model, customPayloadShape);
   if (payloadError) {
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, payloadError);
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, payloadError);
   }
 
   // noAuth free lanes carry accessToken "public" from the credential stub.

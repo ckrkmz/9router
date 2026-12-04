@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { requestError } from "../utils/error.js";
 
 // Gemini Live API realtime STT transport.
 //
@@ -96,12 +97,14 @@ export async function transcribeGeminiLive({ cfg, file, model, token, formData, 
   if (!WS) throw new GeminiLiveError("Gemini Live transport needs global WebSocket (Node >= 22)", 502);
 
   const buf = Buffer.from(await file.arrayBuffer());
-  if (!buf.length) throw new GeminiLiveError("Empty audio file", 400);
+  if (!buf.length) throw requestError(400, "Empty audio file");
 
   const instruction = firstStringField(formData, "prompt") || "Transcribe the spoken audio verbatim.";
   const language = firstStringField(formData, "language");
-  const setupTimeoutMs = firstNumberField(formData, "setup_timeout_ms", SETUP_TIMEOUT_MS);
-  const turnTimeoutMs = firstNumberField(formData, "turn_timeout_ms", TURN_TIMEOUT_MS);
+  const requestedSetupTimeout = firstNumberField(formData, "setup_timeout_ms", null);
+  const requestedTurnTimeout = firstNumberField(formData, "turn_timeout_ms", null);
+  const setupTimeoutMs = requestedSetupTimeout ?? SETUP_TIMEOUT_MS;
+  const turnTimeoutMs = requestedTurnTimeout ?? TURN_TIMEOUT_MS;
   // system_instruction (registry param) overrides the built-in transcription
   // directive wholesale; prompt/language only shape the default.
   const instructionOverride = firstStringField(formData, "system_instruction");
@@ -120,9 +123,11 @@ export async function transcribeGeminiLive({ cfg, file, model, token, formData, 
     let sentBytes = 0;        // audio prefix already handed to the live socket
     let goAwayReconnects = GOAWAY_RECONNECTS;
 
-    const arm = (ms, message) => {
+    const arm = (ms, message, requestScoped) => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => fail(new GeminiLiveError(message, 504)), ms);
+      timer = setTimeout(() => fail(
+        requestScoped ? requestError(504, message) : new GeminiLiveError(message, 504)
+      ), ms);
     };
     const shutdown = () => {
       if (timer) { clearTimeout(timer); timer = null; }
@@ -203,7 +208,7 @@ export async function transcribeGeminiLive({ cfg, file, model, token, formData, 
       bindSocket(ws, {
         onOpen: () => {
           if (settled || gen !== generation) return;
-          arm(setupTimeoutMs, "Gemini Live timed out waiting for setupComplete");
+          arm(setupTimeoutMs, "Gemini Live timed out waiting for setupComplete", requestedSetupTimeout !== null);
           send({
             setup: {
               model: `models/${model}`,
@@ -242,7 +247,7 @@ export async function transcribeGeminiLive({ cfg, file, model, token, formData, 
           }
 
           if (sc.setupComplete) {
-            arm(turnTimeoutMs, "Gemini Live transcription timed out");
+            arm(turnTimeoutMs, "Gemini Live transcription timed out", requestedTurnTimeout !== null);
             streamAudioAndPrompt();
             return;
           }

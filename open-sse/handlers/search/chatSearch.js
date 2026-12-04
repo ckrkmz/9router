@@ -442,12 +442,13 @@ export async function handleChatSearch({
     return {
       success: false,
       status: 400,
-      error: `Unsupported chat-search provider: ${provider}`
+      error: `Unsupported chat-search provider: ${provider}`,
+      requestScoped: true
     };
   }
 
   if (!query || typeof query !== "string") {
-    return { success: false, status: 400, error: "Missing query" };
+    return { success: false, status: 400, error: "Missing query", requestScoped: true };
   }
 
   const token = credentials?.apiKey || credentials?.accessToken;
@@ -481,6 +482,7 @@ export async function handleChatSearch({
   try {
     resp = await fetch(url, {
       method: "POST",
+      redirect: "error",
       headers,
       body: JSON.stringify(body),
       signal: controller.signal

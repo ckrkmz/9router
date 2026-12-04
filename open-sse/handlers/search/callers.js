@@ -45,22 +45,14 @@ export function parseDomainFilter(domainFilter) {
   return { includes, excludes };
 }
 
-/**
- * Read string setting from providerOptions first, then providerSpecificData.
- * @param {SearchRequestParams} params
- * @param {string} key
- * @returns {string|undefined}
- */
+function readSetting(settings, key) {
+  const value = settings?.[key];
+  return typeof value === "string" ? value.trim() || undefined : undefined;
+}
+
+/** Read a request option that does not control the upstream destination. */
 export function getProviderSetting(params, key) {
-  const fromOptions = params.providerOptions?.[key];
-  if (typeof fromOptions === "string" && fromOptions.trim().length > 0) {
-    return fromOptions.trim();
-  }
-  const fromProviderData = params.providerSpecificData?.[key];
-  if (typeof fromProviderData === "string" && fromProviderData.trim().length > 0) {
-    return fromProviderData.trim();
-  }
-  return undefined;
+  return readSetting(params.providerOptions, key) || readSetting(params.providerSpecificData, key);
 }
 
 /**
@@ -76,7 +68,10 @@ export function getProviderSetting(params, key) {
  * @returns {string}
  */
 export function resolveBaseUrl(config, params) {
-  const override = getProviderSetting(params, "baseUrl");
+  // A client must never select the destination of a stored credential.
+  const override = !params.token && (!config.authType || config.authType === "none")
+    ? readSetting(params.providerOptions, "baseUrl")
+    : undefined;
   if (override) {
     // SSRF guard: client-supplied base URLs must be public http(s) only.
     let parsed;
@@ -90,7 +85,7 @@ export function resolveBaseUrl(config, params) {
     }
     assertPublicUrl(override);
   }
-  return (override || config.baseUrl).replace(/\/+$/, "");
+  return (override || readSetting(params.providerSpecificData, "baseUrl") || config.baseUrl).replace(/\/+$/, "");
 }
 
 /**

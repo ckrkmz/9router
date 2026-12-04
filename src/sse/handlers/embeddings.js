@@ -157,6 +157,7 @@ export async function handleEmbeddings(request) {
       return result.response;
     }
 
+    if (result.requestScoped) return result.response;
     const { shouldFallback } = await markAccountUnavailable(credentials.connectionId, result.status, result.error, provider, model);
 
     if (shouldFallback) {

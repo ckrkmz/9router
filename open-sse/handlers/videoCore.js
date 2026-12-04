@@ -1,4 +1,4 @@
-import { createErrorResult } from "../utils/error.js";
+import { createErrorResult, createRequestErrorResult } from "../utils/error.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { refreshTokenByProvider } from "../services/tokenRefresh.js";
 import { PROVIDER_MEDIA } from "../providers/index.js";
@@ -28,10 +28,10 @@ async function executeExecutorDrivenVideo({ provider, rawBody, credentials, sign
   try {
     parsed = JSON.parse(typeof rawBody === "string" ? rawBody : String(rawBody || "{}"));
   } catch {
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, `[${provider}] invalid video request body`);
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, `[${provider}] invalid video request body`);
   }
-  if (!parsed.prompt) {
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, `[${provider}] video request requires a prompt`);
+  if (typeof parsed?.prompt !== "string" || !parsed.prompt) {
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, `[${provider}] video request requires a prompt`);
   }
 
   // Image-to-video: accept `image`/`image_url` (string) or `images`/`image_urls` (array)
@@ -44,7 +44,7 @@ async function executeExecutorDrivenVideo({ provider, rawBody, credentials, sign
   const { getExecutor } = await import("../executors/index.js");
   const executor = getExecutor(provider);
   if (!executor?.generateMedia) {
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, `[${provider}] has no executor video support`);
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, `[${provider}] has no executor video support`);
   }
 
   try {
@@ -87,6 +87,7 @@ async function executeExecutorDrivenVideo({ provider, rawBody, credentials, sign
     };
   } catch (error) {
     const message = sanitizeSecrets(error?.message || "video generation failed", credentials);
+    if (error?.requestScoped) return createRequestErrorResult(error.status, `[${provider}] ${message}`);
     const status = error?.status && Number.isInteger(error.status) ? error.status : 502;
     return createErrorResult(status, `[${provider}] ${message}`);
   }
@@ -176,10 +177,10 @@ export async function handleVideoProxyCore({
 
   const config = getVideoConfig(provider);
   if (!config) {
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support video generation`);
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support video generation`);
   }
   if (!requestId && !VIDEO_ACTIONS.has(action)) {
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Unknown video action: ${action}`);
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, `Unknown video action: ${action}`);
   }
 
   const adapter = getVideoAdapter(provider);
@@ -208,7 +209,10 @@ export async function handleVideoProxyCore({
           token: credentials?.accessToken || credentials?.apiKey,
         })
       : defaultPlan();
-    if (plan.error) return { planError: plan.error };
+    if (plan.error) {
+      const buildError = plan.requestScoped === false ? createErrorResult : createRequestErrorResult;
+      return { planError: buildError(HTTP_STATUS.BAD_REQUEST, `[${provider}] ${plan.error}`) };
+    }
     return {
       response: await fetch(plan.url, {
         method: plan.method,
@@ -223,7 +227,7 @@ export async function handleVideoProxyCore({
   let upstream;
   try {
     const first = await doFetch();
-    if (first.planError) return createErrorResult(HTTP_STATUS.BAD_REQUEST, `[${provider}] ${first.planError}`);
+    if (first.planError) return first.planError;
     upstream = first.response;
   } catch (error) {
     if (error?.name === "AbortError" || error?.name === "TimeoutError") {
@@ -253,7 +257,7 @@ export async function handleVideoProxyCore({
       } catch { /* noop */ }
       try {
         const retry = await doFetch();
-        if (retry.planError) return createErrorResult(HTTP_STATUS.BAD_REQUEST, `[${provider}] ${retry.planError}`);
+        if (retry.planError) return retry.planError;
         upstream = retry.response;
       } catch (error) {
         return createErrorResult(HTTP_STATUS.BAD_GATEWAY, sanitizeSecrets(`[${provider}] video retry after refresh failed: ${error.message}`, credentials));

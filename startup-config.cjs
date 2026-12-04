@@ -1,5 +1,12 @@
 const { isLoopbackIp } = require("./trusted-proxies.cjs");
 
+function resolveProxyBodyLimit(value = process.env.NINEROUTER_PROXY_CLIENT_MAX_BODY_SIZE) {
+  const match = /^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)?$/i.exec(value?.trim() || "");
+  const units = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3 };
+  const bytes = match && Math.floor(Number(match[1]) * units[match[2]?.toLowerCase() || "b"]);
+  return Number.isSafeInteger(bytes) && bytes > 0 ? bytes : 128 * units.mb;
+}
+
 function hasConfiguredJwtSecret(secret) {
   const value = secret?.trim().toLowerCase();
   return Boolean(value) && value !== "change-me-to-a-long-random-secret";
@@ -13,4 +20,4 @@ function validateDashboardStartup(host, secret) {
   }
 }
 
-module.exports = { hasConfiguredJwtSecret, validateDashboardStartup };
+module.exports = { hasConfiguredJwtSecret, validateDashboardStartup, resolveProxyBodyLimit };

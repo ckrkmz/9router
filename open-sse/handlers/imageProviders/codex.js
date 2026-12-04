@@ -4,6 +4,9 @@ import { nowSec } from "./_base.js";
 import { PROVIDERS } from "../../config/providers.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 import { CODEX_CLI_VERSION } from "../../config/appConstants.js";
+import { getModelsByProviderId } from "../../config/providerModels.js";
+import { HTTP_STATUS } from "../../config/runtimeConfig.js";
+import { requestError } from "../../utils/error.js";
 
 const CODEX_RESPONSES_URL = PROVIDERS["codex"].baseUrl;
 // Codex OAuth image generation uses the native Images endpoint. The Responses
@@ -286,10 +289,11 @@ async function parseStream(response, log, callbacks = {}) {
   } finally {
     reader.releaseLock();
   }
-  if (!imageB64 && !upstreamError && assistantText) {
+  const requestScoped = !imageB64 && !upstreamError;
+  if (requestScoped && assistantText) {
     upstreamError = `Codex returned text instead of an image: "${assistantText.trim().slice(0, 300)}"`;
   }
-  return { imageB64, usage, error: upstreamError };
+  return { imageB64, usage, error: upstreamError, requestScoped };
 }
 
 // SSE Response that pipes codex progress + partial + done events to client
@@ -337,6 +341,14 @@ function buildSseResponse(providerResponse, log, onSuccess, onUsage) {
 
 export default {
   stream: true,
+  validateModel(model) {
+    const entry = getModelsByProviderId("codex").find(({ id }) => id === model);
+    // Keep custom models usable while rejecting published non-image models.
+    if (entry && (entry.kind || entry.type) !== "image") {
+      return `Codex model '${model}' does not support image generation`;
+    }
+    return null;
+  },
   // ChatGPT Free accounts have the image_generation tool stripped server-side
   // (upstream returns 400 "Tool choice 'image_generation' must be specified with 'tools' parameter").
   // Unknown plan is allowed so accounts without plan claims keep working.
@@ -409,7 +421,8 @@ export default {
       }
       const data = Array.isArray(payload?.data) ? payload.data : [];
       if (!data.some((item) => item?.b64_json || item?.url)) {
-        const error = payload?.error || {};
+        const error = payload?.error;
+        if (!error) throw requestError(HTTP_STATUS.BAD_REQUEST, "Codex Images API returned no image.");
         const err = new Error(error.message || "Codex Images API returned no image.");
         for (const key of ["code", "type", "param"]) {
           if (typeof error[key] === "string") err[key] = error[key];
@@ -430,9 +443,10 @@ export default {
     if (streamToClient) {
       return { sseResponse: buildSseResponse(response, log, onRequestSuccess, onUsage) };
     }
-    const { imageB64: b64, usage, error: upstreamError } = await parseStream(response, log);
+    const { imageB64: b64, usage, error: upstreamError, requestScoped } = await parseStream(response, log);
     if (!b64) {
-      throw new Error(upstreamError || "Codex completed without an image. No upstream image result was provided.");
+      const message = upstreamError || "Codex completed without an image. No upstream image result was provided.";
+      throw requestScoped ? requestError(HTTP_STATUS.BAD_REQUEST, message) : new Error(message);
     }
     if (usage && onUsage) await onUsage(usage);
     return { created: nowSec(), data: [{ b64_json: b64 }] };

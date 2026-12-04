@@ -95,8 +95,8 @@ describe("native Codex OAuth image generation", () => {
     const onUsage = vi.fn();
     const onRequestSuccess = vi.fn();
     const result = await handleImageGenerationCore(request({ onUsage, onRequestSuccess }));
-    expect(result.success).toBe(false);
-    expect(result.response.status).toBe(502);
+    expect(result).toMatchObject({ success: false, requestScoped: true, status: 400 });
+    expect(result.response.status).toBe(400);
     expect(await result.response.text()).toContain("Codex Images API returned no image.");
     expect(onUsage).not.toHaveBeenCalled();
     expect(onRequestSuccess).not.toHaveBeenCalled();

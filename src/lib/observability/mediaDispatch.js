@@ -12,7 +12,9 @@ export async function dispatchMedia(core, args) {
   const id = args.credentials?.connectionId ?? null;
   noteAttempt(provider, model, id);
   const result = await core(args.onUsage ? { ...args, onUsage: bindInference(args.onUsage) } : args);
-  trace.failure = result.success ? null : classifyInferenceError({ status: result.status, body: result.error, headers: result.response?.headers });
-  await observeConnection(id, trace.failure);
+  trace.failure = result.success ? null : classifyInferenceError({
+    status: result.status, body: result.requestScoped ? undefined : result.error, headers: result.response?.headers,
+  });
+  if (!result.requestScoped) await observeConnection(id, trace.failure);
   return result;
 }

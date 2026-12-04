@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { createErrorResult } from "../utils/error.js";
+import { createErrorResult, createRequestErrorResult } from "../utils/error.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { getTtsAdapter, synthesizeViaConfig } from "./ttsProviders/index.js";
 
@@ -50,8 +50,11 @@ function createTtsResponse(base64Audio, format, responseFormat) {
  * @returns {Promise<{success, response, status?, error?}>}
  */
 export async function handleTtsCore({ provider, model, input, credentials, responseFormat = "mp3", language, style, options }) {
-  if (!input?.trim()) {
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: input");
+  if (typeof input !== "string" || !input.trim()) {
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: input");
+  }
+  if ((language != null && typeof language !== "string") || (style != null && typeof style !== "string")) {
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, "language and style must be strings");
   }
 
   try {
@@ -68,8 +71,9 @@ export async function handleTtsCore({ provider, model, input, credentials, respo
     const result = await synthesizeViaConfig(provider, input.trim(), model, credentials);
     if (result) return createTtsResponse(result.base64, result.format, responseFormat);
 
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support TTS via this route.`);
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support TTS via this route.`);
   } catch (err) {
+    if (err.requestScoped) return createRequestErrorResult(err.status, err.message);
     return createErrorResult(err.status || HTTP_STATUS.BAD_GATEWAY, err.message || "TTS synthesis failed");
   }
 }

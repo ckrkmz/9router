@@ -3,12 +3,13 @@ import { cookies } from "next/headers";
 import { getSettings } from "@/lib/localDb";
 import { buildSamlAuthorizeUrl, getSamlBaseUrl, isSamlConfigured } from "@/lib/auth/saml.js";
 import { shouldUseSecureCookie } from "@/lib/auth/dashboardSession";
+import { activeSsoType } from "@/lib/auth/activeSsoType.js";
 
 export async function GET(request) {
   const settings = await getSettings();
   const origin = getSamlBaseUrl(request, settings);
   try {
-    if (!isSamlConfigured(settings)) {
+    if (activeSsoType(settings) !== "saml" || !isSamlConfigured(settings)) {
       return NextResponse.redirect(new URL("/login?error=saml_not_configured", origin));
     }
 

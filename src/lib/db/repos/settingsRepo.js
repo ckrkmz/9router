@@ -89,6 +89,7 @@ async function readRaw() {
 // Merge raw settings with defaults; backward-compat for missing keys
 export function mergeWithDefaults(raw) {
   const merged = { ...DEFAULT_SETTINGS, ...(raw || {}) };
+  if (!raw?.ssoType && merged.authMode === "saml") merged.ssoType = "saml";
   merged.auditRetentionDays = logRetentionDays(merged.auditRetentionDays);
   for (const [key, defVal] of Object.entries(DEFAULT_SETTINGS)) {
     if (merged[key] === undefined) {

@@ -3,6 +3,7 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
+here="$(cd "$(dirname "$0")" && pwd)"
 
 die() { printf 'harden-service: %s\n' "$*" >&2; exit 1; }
 usage() {
@@ -88,8 +89,10 @@ for entry in "${env_files[@]}"; do
   env_file=${entry#-}
   [[ "$env_file" =~ $env_path_re ]] || die 'EnvironmentFile must be a literal absolute path'
   host_file=$prefix$env_file
-  if [[ "$entry" == -* && ! -e "$host_file" && ! -L "$host_file" ]]; then continue; fi
-  [[ -f "$host_file" && "$(realpath -e -- "$host_file")" == "$host_file" ]] || die "EnvironmentFile is missing or uses a symlink: $env_file"
+  env_required=required
+  if [[ "$entry" == -* ]]; then env_required=optional; fi
+  env_text=$(python3 -I "$here/harden-data.py" read-env "$host_file" "$env_required") ||
+    die "EnvironmentFile is missing or unsafe: $env_file"
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" =~ ^[[:space:]]*(DATA_DIR|PORT)[[:space:]]*=(.*)$ ]] || continue
     key=${BASH_REMATCH[1]}
@@ -101,7 +104,7 @@ for entry in "${env_files[@]}"; do
       DATA_DIR) configured_data=$REPLY ;;
       PORT) port=$REPLY ;;
     esac
-  done < "$host_file"
+  done <<< "$env_text"
 done
 
 data_dir=${override:-${configured_data:-/opt/9router_data}}
@@ -216,27 +219,13 @@ reload_restart() {
 }
 
 restore_permissions() {
-  local record path saved uid gid perms type
-  local -A originals=()
+  local ownership=
   if [[ -n "$snapshot" ]]; then
-    while IFS= read -r -d '' record; do
-      originals["${record#* }"]=${record%% *}
-    done < "$snapshot/ownership"
+    ownership="$snapshot/ownership"
   else
     printf '%s\n' 'No ownership backup; restoring root:root and keeping current modes.' >&2
   fi
-  # Walk current entries so that a directory replaced by a symlink is not traversed.
-  find -P "$data" -depth -printf '%y %p\0' | while IFS= read -r -d '' record; do
-    type=${record%% *} path=${record#* }
-    saved=${originals["$path"]:-}
-    if [[ -n "$saved" && "$type" == "${saved##*:}" ]]; then
-      IFS=: read -r uid gid perms _ <<< "$saved"
-      chown -h -- "+$uid:+$gid" "$path" || return 1
-      if [[ "$type" != l ]]; then chmod -- "00$perms" "$path" || return 1; fi
-    else
-      chown -h -- 0:0 "$path" || return 1
-    fi
-  done
+  python3 -I "$here/harden-data.py" restore "$data" "$ownership"
 }
 
 revert() {
@@ -290,27 +279,21 @@ trap 'exit 143' TERM
 if [[ ! -f "$drop_in" ]]; then
   # A file with multiple links may have a name outside DATA_DIR. Refuse set-ID
   # files so revert cannot restore their privileges after the service edits them.
-  unsafe=$(find -P "$data" -type f \( -links +1 -o -perm /6000 \) -print -quit)
-  [[ -z "$unsafe" ]] || die 'DATA_DIR contains hard-linked or set-ID files; resolve these before applying'
+  python3 -I "$here/harden-data.py" check "$data" ||
+    die 'Check DATA_DIR for inaccessible, hard-linked or set-ID files before applying'
 fi
 
 if [[ -z "$snapshot" ]]; then
   install -d -m 0700 -- "$backup_dir"
   snapshot=$(mktemp -d "$backup_dir/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")
   printf '%s\n' "$data_dir" > "$snapshot/data-dir"
-  find -P "$data" -printf '%U:%G:%m:%y %p\0' > "$snapshot/ownership"
+  python3 -I "$here/harden-data.py" snapshot "$data" > "$snapshot/ownership"
   printf '%s\n' "${snapshot##*/}" > "$active"
 fi
 
 if [[ ! -f "$drop_in" ]]; then
   changed=true
-  find -P "$data" -depth ! -path "$data/.env" -exec chown -h -- "+$uid:+$gid" {} +
-  find -P "$data" -type d -exec chmod -- 00700 {} +
-  find -P "$data" -type f ! -path "$data/.env" -exec chmod -- 0600 {} +
-  if [[ -f "$data/.env" ]]; then
-    chown -h -- 0:0 "$data/.env"
-    chmod -- 0600 "$data/.env"
-  fi
+  python3 -I "$here/harden-data.py" apply "$data" "$uid" "$gid"
   if [[ ! -d "$drop_dir" ]]; then install -d -m 0755 -- "$drop_dir"; fi
   drop_tmp=$(mktemp "$drop_dir/.10-hardening.XXXXXXXX")
   drop_in_text > "$drop_tmp"

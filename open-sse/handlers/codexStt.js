@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import codex from "../providers/registry/codex.js";
 import { convertAudio, readBounded, MAX_AUDIO_BYTES } from "./codexSttAudio.js";
-import { createErrorResult } from "../utils/error.js";
+import { createErrorResult, createRequestErrorResult, requestError } from "../utils/error.js";
 
 let active = 0;
 const failure = (status, message) => Object.assign(new Error(message), { status });
@@ -49,21 +49,27 @@ export async function transcribeCodex({ formData, credentials, signal: clientSig
       throw failure(401, "A valid Codex OAuth account is required");
     }
     for (const [key] of formData) {
-      if (!["model", "file", "response_format", "language", "prompt", "temperature"].includes(key) || formData.getAll(key).length !== 1) throw failure(400, "Unsupported or duplicate form field");
+      if (!["model", "file", "response_format", "language", "prompt", "temperature"].includes(key) || formData.getAll(key).length !== 1) throw requestError(400, "Unsupported or duplicate form field");
     }
     const format = formData.get("response_format") || "json";
-    if (!["json", "text"].includes(format)) throw failure(400, "Only json and text response formats are supported");
+    if (!["json", "text"].includes(format)) throw requestError(400, "Only json and text response formats are supported");
     for (const key of ["language", "prompt", "temperature"]) {
-      if (formData.has(key) && formData.get(key) !== "") throw failure(400, `${key} is not supported by Codex transcription`);
+      if (formData.has(key) && formData.get(key) !== "") throw requestError(400, `${key} is not supported by Codex transcription`);
     }
     const file = formData.get("file");
-    if (!(file instanceof Blob) || !file.size) throw failure(400, "A non-empty audio file is required");
-    if (file.size > MAX_AUDIO_BYTES) throw failure(413, "Audio exceeds 25 MiB");
+    if (!(file instanceof Blob) || !file.size) throw requestError(400, "A non-empty audio file is required");
+    if (file.size > MAX_AUDIO_BYTES) throw requestError(413, "Audio exceeds 25 MiB");
     if (proxyOptions?.source === "error") throw failure(503, "Account proxy is unavailable");
-    if (active >= 2) throw failure(503, "Transcription capacity reached");
+    if (active >= 2) throw requestError(503, "Transcription capacity reached");
     active++; slot = true;
     signal.throwIfAborted();
-    const audio = await convertAudio(file, signal);
+    let audio;
+    try {
+      audio = await convertAudio(file, signal);
+    } catch (error) {
+      if (error.status === 400) return createRequestErrorResult(error.status, error.message);
+      throw error;
+    }
     const boundary = `----9router-codex-${randomUUID()}`;
     const body = Buffer.concat([
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio.wav"\r\nContent-Type: audio/wav\r\n\r\n`),
@@ -90,6 +96,7 @@ export async function transcribeCodex({ formData, credentials, signal: clientSig
       ? new Response(data.text, { headers: { ...cors, "Content-Type": "text/plain; charset=utf-8" } })
       : Response.json({ text: data.text }, { headers: cors }) };
   } catch (error) {
+    if (error.requestScoped) return createRequestErrorResult(error.status, error.message);
     return createErrorResult(error.status || (signal.aborted ? 504 : 502), error.status ? error.message : "Codex transcription failed");
   } finally {
     if (slot) active--;

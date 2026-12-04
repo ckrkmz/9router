@@ -130,6 +130,15 @@ export function createErrorResult(statusCode, message, resetsAtMs, extraHeaders 
   };
 }
 
+// Local request failures must not affect shared account state or rotation.
+export function createRequestErrorResult(status, message) {
+  return { ...createErrorResult(status, message), requestScoped: true };
+}
+
+export function requestError(status, message) {
+  return Object.assign(new Error(message), { status, requestScoped: true });
+}
+
 /**
  * Create unavailable response when all accounts are rate limited
  * @param {number} statusCode - Original error status code

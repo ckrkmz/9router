@@ -35,8 +35,6 @@ SIGNERS="${NINEROUTER_UPDATE_SIGNERS:-/etc/9router-update/allowed_signers}"
 SIG_IDENTITY=9router-release
 SIG_NAMESPACE=9router-release
 VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'
-STATUS_FILE="$DATA/update-status.json"
-REQUEST_FILE="$DATA/update-request"
 
 mode=interactive
 target=""
@@ -53,20 +51,62 @@ done
 
 log() { printf '[update] %s\n' "$*" >&2; }
 
-# Status for the dashboard. DATA is writable by the app user, so never write through
-# an existing path: create a fresh file and rename it over the old one.
+# DATA is writable by the app account. Use a pinned directory and keep the
+# temporary file open until it is ready to replace the old status.
+data_action() {
+  python3 -I - "$DATA" "$@" <<'PY'
+import datetime
+import json
+import os
+import sys
+import uuid
+
+data, action, *args = sys.argv[1:]
+flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+directory = os.open("/", flags)
+try:
+    try:
+        for part in os.path.abspath(data).split("/")[1:]:
+            if not part:
+                continue
+            child = os.open(part, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+    except FileNotFoundError:
+        sys.exit(0)
+    if action == "unlink-request":
+        try:
+            os.unlink("update-request", dir_fd=directory)
+        except FileNotFoundError:
+            pass
+    else:
+        state, message, version = args
+        at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        owner = os.fstat(directory)
+        tmp = ".update-status." + uuid.uuid4().hex
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(dict(state=state, version=version, message=message, at=at), stream, separators=(",", ":"))
+                stream.write("\n")
+                stream.flush()
+                os.fchown(stream.fileno(), owner.st_uid, owner.st_gid)
+                os.fchmod(stream.fileno(), 0o644)
+                os.fsync(stream.fileno())
+                os.rename(tmp, "update-status.json", src_dir_fd=directory, dst_dir_fd=directory)
+        finally:
+            try:
+                os.unlink(tmp, dir_fd=directory)
+            except FileNotFoundError:
+                pass
+finally:
+    os.close(directory)
+PY
+}
+
 status() {
-  local state="$1" message="$2" version="${3:-}"
-  [[ -d "$DATA" ]] || return 0
-  local owner tmp
-  owner="$(stat -c %u:%g -- "$DATA")" || return 0
-  tmp="$(mktemp "$DATA/.update-status.XXXXXX")" || return 0
-  if ! { printf '{"state":"%s","version":"%s","message":"%s","at":"%s"}\n' \
-    "$state" "$version" "$message" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$tmp" &&
-    chmod 644 "$tmp" && chown -h -- "$owner" "$tmp" && mv -fT -- "$tmp" "$STATUS_FILE"; }; then
-    rm -f -- "$tmp"
-    log "Could not publish update status"
-  fi
+  data_action publish "$1" "$2" "${3:-}" || log "Could not publish update status"
+  return 0
 }
 
 fail() { status failed "$1" "${2:-}"; log "$1"; exit 1; }
@@ -78,7 +118,9 @@ exec 9>/run/9router-update.lock
 flock -n 9 || { log "Another update is running"; exit 1; }
 
 # The request file only means "update now"; its content is never read.
-[[ "$mode" == request ]] && rm -f -- "$REQUEST_FILE"
+if [[ "$mode" == request ]]; then
+  data_action unlink-request || fail "Could not remove update request"
+fi
 
 GLOBAL_ROOT="$(npm root -g)" || fail "npm not found"
 current="$(node -p 'require(process.argv[1]).version' "$GLOBAL_ROOT/9router/package.json" 2>/dev/null || true)"

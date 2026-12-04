@@ -66,6 +66,13 @@ expect "signature replayed on new tag"  1 "Malformed checksum file"         1.0.
 expect "latest older is refused"        1 "refusing to downgrade"           1.0.0-enterprise.30 1.0.0-enterprise.22 --from-request
 expect "explicit downgrade allowed"     0 "Updated to v1.0.0-enterprise.22" 1.0.0-enterprise.30 unused --yes 1.0.0-enterprise.22
 expect "enterprise.9 < enterprise.22"   0 "Updated to v1.0.0-enterprise.22" 1.0.0-enterprise.9  1.0.0-enterprise.22 --from-request
+printf 'untouched\n' > "$T/other-file"
+rm -f "$T/data/update-status.json"
+ln -s "$T/other-file" "$T/data/update-status.json"
+ln -s "$T/other-file" "$T/data/update-request"
+expect "status and request symlinks are replaced or removed" 0 "Already up to date" 1.0.0-enterprise.22 1.0.0-enterprise.22 --from-request
+[[ ! -L "$T/data/update-status.json" && ! -L "$T/data/update-request" ]]
+[[ "$(cat "$T/other-file")" == untouched && "$(stat -c %a -- "$T/data/update-status.json")" == 644 ]]
 mv "$T/signers" "$T/signers.off"
 expect "missing signers file refused"   1 "No release signing key"          1.0.0-enterprise.21 1.0.0-enterprise.22 --yes
 (( fails == 0 )) || { echo "$fails update.sh check(s) failed" >&2; exit 1; }

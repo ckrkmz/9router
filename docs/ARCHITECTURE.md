@@ -518,6 +518,7 @@ Environment variables actively used by code:
 - Trusted reverse proxies: `TRUSTED_PROXIES`
 - Sync/cloud URLing: `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_CLOUD_URL`
 - Outbound proxy: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and lowercase variants
+- Outbound TLS: `ALLOW_INSECURE_TLS_FALLBACK=1` (or `true`) allows retry without certificate verification and disables upstream verification in the optional MITM proxy. This can expose credentials to interception. `STRICT_SSL=1` (or `true`) takes precedence.
 - Platform/runtime helpers (not app-specific config): `APPDATA`, `NODE_ENV`, `PORT`, `HOSTNAME`
 
 ## Known Architectural Notes

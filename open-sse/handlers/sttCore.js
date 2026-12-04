@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { createErrorResult } from "../utils/error.js";
+import { createErrorResult, createRequestErrorResult } from "../utils/error.js";
 import { transcribeGeminiLive } from "./geminiLiveStt.js";
 import { transcribeCodex } from "./codexStt.js";
 import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.js";
@@ -226,7 +226,7 @@ function textResponse(body) {
 
 // HuggingFace: POST raw binary to {baseUrl}/{model_id}
 async function transcribeHuggingFace(cfg, file, model, token) {
-  if (model.includes("..") || model.includes("//")) return createErrorResult(400, "Invalid model ID");
+  if (model.includes("..") || model.includes("//")) return createRequestErrorResult(400, "Invalid model ID");
   const url = `${cfg.baseUrl.replace(/\/+$/, "")}/${model}`;
   const buf = await file.arrayBuffer();
   const res = await fetch(url, {
@@ -286,10 +286,11 @@ function resolveModelTransport(provider, model) {
  */
 export async function handleSttCore({ provider, model, formData, credentials, sttConfig, transport, signal, proxyOptions }) {
   const file = formData.get("file");
-  if (!file) return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: file");
+  if (!file) return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: file");
+  if (!(file instanceof Blob)) return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, "file must be an audio upload");
 
   let cfg = sttConfig;
-  if (!cfg) return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support STT`);
+  if (!cfg) return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support STT`);
 
   // OAuth transcription uses a fixed ChatGPT endpoint; never honor connection URL overrides.
   if (provider === "codex" && cfg.format === "codex-transcribe") {
@@ -341,6 +342,7 @@ export async function handleSttCore({ provider, model, formData, credentials, st
       default:                return await transcribeOpenAICompatible(cfg, file, model, token, formData);
     }
   } catch (err) {
+    if (err.requestScoped) return createRequestErrorResult(err.status, err.message);
     return createErrorResult(err.status || HTTP_STATUS.BAD_GATEWAY, err.message || "STT request failed");
   }
 }

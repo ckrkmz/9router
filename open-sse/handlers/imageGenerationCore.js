@@ -1,4 +1,4 @@
-import { createErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
+import { createErrorResult, createRequestErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { refreshWithRetry } from "../services/tokenRefresh.js";
 import { getExecutor } from "../executors/index.js";
@@ -40,17 +40,22 @@ export async function handleImageGenerationCore({
 }) {
   const { provider, model } = modelInfo;
 
-  if (!body.prompt) {
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: prompt");
+  if (typeof body?.prompt !== "string" || !body.prompt) {
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: prompt");
+  }
+  if (body.output_format && typeof body.output_format !== "string") {
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, "output_format must be a string");
   }
 
   const adapter = getImageAdapter(provider);
   if (!adapter) {
-    return createErrorResult(
+    return createRequestErrorResult(
       HTTP_STATUS.BAD_REQUEST,
       `Provider '${provider}' does not support image generation`
     );
   }
+  const modelError = adapter.validateModel?.(model);
+  if (modelError) return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, modelError);
 
   // Executor-delegating adapters: skip manual URL/headers/body, use the proven executor flow
   if (adapter.useExecutor && adapter.executeViaExecutor) {
@@ -87,6 +92,7 @@ export async function handleImageGenerationCore({
         }),
       };
     } catch (error) {
+      if (error.requestScoped) return createRequestErrorResult(error.status, error.message);
       const status = error.status || HTTP_STATUS.BAD_GATEWAY;
       const errMsg = formatProviderError(error, provider, model, status);
       log?.debug?.("IMAGE", `Executor error: ${errMsg}`);
@@ -103,7 +109,7 @@ export async function handleImageGenerationCore({
     requestBody = await adapter.buildBody(model, body);
     headers = adapter.buildHeaders(credentials, requestBody, model, body);
   } catch (error) {
-    return createErrorResult(HTTP_STATUS.BAD_REQUEST, error.message || `Invalid ${provider} image request`);
+    return createRequestErrorResult(HTTP_STATUS.BAD_REQUEST, error.message || `Invalid ${provider} image request`);
   }
 
   log?.debug?.("IMAGE", `${provider.toUpperCase()} | ${model} | prompt="${body.prompt.slice(0, 50)}..."`);
@@ -208,6 +214,7 @@ export async function handleImageGenerationCore({
       parsed = await providerResponse.json();
     }
   } catch (parseError) {
+    if (parseError.requestScoped) return createRequestErrorResult(parseError.status, parseError.message);
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, parseError.message || `Invalid response from ${provider}`);
   }
 

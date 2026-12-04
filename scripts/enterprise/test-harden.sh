@@ -66,3 +66,11 @@ if plan=$(bash "$here/harden-service.sh" --service test.service --apply 2>&1); t
 fi
 grep -qF 'HARDEN_ROOT is for dry runs only' <<< "$plan"
 echo 'ok   fixture cannot enable apply'
+
+mv -- "$env_file" "$fixture/target"
+ln -s -- "$fixture/target" "$env_file"
+if plan=$(bash "$here/harden-service.sh" --service test.service 2>&1); then
+  echo 'FAIL symlink EnvironmentFile accepted' >&2; exit 1
+fi
+grep -qF 'EnvironmentFile is missing or unsafe' <<< "$plan"
+echo 'ok   symlink EnvironmentFile refused'

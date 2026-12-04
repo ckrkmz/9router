@@ -261,6 +261,9 @@ export async function fetchPublic(url, init = {}, { maxRedirects = 5 } = {}) {
     const isRedirect = res.status >= 300 && res.status < 400;
     const location = isRedirect ? res.headers.get("location") : null;
     if (!location) return res;
+    if (init.redirect === "manual") return res;
+    await res.body?.cancel().catch(() => {});
+    if (init.redirect === "error") throw new Error("Blocked URL: redirects are disabled");
     if (hop >= maxRedirects) throw new Error("Blocked URL: too many redirects");
     const nextUrl = new URL(location, currentUrl).toString();
     await assertPublicUrlResolved(nextUrl, { requireResolution: true });

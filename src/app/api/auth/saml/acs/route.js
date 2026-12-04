@@ -11,6 +11,7 @@ import {
   validateSamlResponse,
 } from "@/lib/auth/saml.js";
 import { ssoRole } from "@/lib/auth/dashboardRoles";
+import { activeSsoType } from "@/lib/auth/activeSsoType.js";
 import { setDashboardAuthCookie } from "@/lib/auth/dashboardSession";
 import { checkLock, recordFail, recordSuccess, getClientIp } from "@/lib/auth/loginLimiter";
 
@@ -36,17 +37,17 @@ async function callback(request, outcome) {
   cookieStore.delete("saml_state");
 
   try {
+    if (activeSsoType(settings) !== "saml" || !isSamlConfigured(settings)) {
+      recordFail(ip);
+      return NextResponse.redirect(new URL("/login?error=saml_not_configured", origin));
+    }
+
     const formData = await request.formData();
     const SAMLResponse = formData.get("SAMLResponse");
 
     if (!SAMLResponse) {
       recordFail(ip);
       return NextResponse.redirect(new URL("/login?error=saml_missing_response", origin));
-    }
-
-    if (!isSamlConfigured(settings)) {
-      recordFail(ip);
-      return NextResponse.redirect(new URL("/login?error=saml_not_configured", origin));
     }
 
     const profile = await validateSamlResponse(request, { SAMLResponse }, storedRequestId, settings);
