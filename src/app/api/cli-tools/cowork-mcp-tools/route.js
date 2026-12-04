@@ -1,14 +1,14 @@
 "use server";
 
 import { NextResponse } from "next/server";
-import { assertPublicUrlResolved } from "@/shared/utils/ssrfGuard.js";
+import { assertPublicUrlResolved, getPublicDispatcher } from "@/shared/utils/ssrfGuard.js";
 import { isLocalRequest } from "@/dashboardGuard";
 
 const TIMEOUT_MS = 8000;
 
 // Probe MCP server: initialize + tools/list. No auth header — works for authless servers.
 // OAuth servers return 401, signal client to skip tool listing.
-async function probeMcp(url) {
+async function probeMcp(url, dispatcher) {
   const headers = {
     "Content-Type": "application/json",
     "Accept": "application/json, text/event-stream",
@@ -27,6 +27,7 @@ async function probeMcp(url) {
       }),
       signal: ac.signal,
       redirect: "manual",
+      ...(dispatcher && { dispatcher }),
     });
     // Redirects are never followed: the target was checked, the Location was not.
     if (initRes.status >= 300 && initRes.status < 400) {
@@ -51,6 +52,7 @@ async function probeMcp(url) {
       body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
       signal: ac.signal,
       redirect: "manual",
+      ...(dispatcher && { dispatcher }),
     }).catch(() => {});
 
     // Step 3: tools/list
@@ -60,6 +62,7 @@ async function probeMcp(url) {
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
       signal: ac.signal,
       redirect: "manual",
+      ...(dispatcher && { dispatcher }),
     });
     if (listRes.status >= 300 && listRes.status < 400) {
       return { error: `tools/list redirect ${listRes.status} not followed`, tools: [] };
@@ -100,14 +103,16 @@ export async function POST(request) {
       return NextResponse.json({ error: "url required" }, { status: 400 });
     }
     // SSRF guard for remote callers; local host keeps self-hosted MCP servers.
-    if (!isLocalRequest(request)) {
+    const remote = !isLocalRequest(request);
+    if (remote) {
       try {
         await assertPublicUrlResolved(url, { requireResolution: true });
       } catch {
         return NextResponse.json({ error: "URL not allowed" }, { status: 400 });
       }
     }
-    const result = await probeMcp(url);
+    // Remote callers connect only to the address the guard approved (no DNS rebinding).
+    const result = await probeMcp(url, remote ? getPublicDispatcher() : undefined);
     return NextResponse.json(result);
   } catch (e) {
     return NextResponse.json({ error: e.message, tools: [] }, { status: 500 });

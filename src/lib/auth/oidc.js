@@ -1,7 +1,12 @@
 import crypto from "node:crypto";
 import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
 import { getSettings } from "@/lib/localDb";
-import { assertNoAlwaysBlockedAddressResolved, assertPublicUrlResolved } from "@/shared/utils/ssrfGuard.js";
+import {
+  assertNoAlwaysBlockedAddressResolved,
+  assertPublicUrlResolved,
+  getPublicDispatcher,
+  getReservedOnlyDispatcher,
+} from "@/shared/utils/ssrfGuard.js";
 
 export const OIDC_COOKIE_NAMES = {
   state: "oidc_state",
@@ -70,6 +75,13 @@ function normalizeOidcHost(host) {
   return host.toLowerCase().replace(/\.+$/, "");
 }
 
+function isOidcHostAllowlisted(host) {
+  return (process.env.OIDC_ALLOWED_HOSTS || "").split(",").some((entry) => {
+    const name = entry.trim().replace(/^(\[[^\]]+\]|[^:]+):\d+$/, "$1");
+    return normalizeOidcHost(name) === host;
+  });
+}
+
 export async function assertOidcUrlAllowed(rawUrl) {
   let url;
   try {
@@ -82,10 +94,7 @@ export async function assertOidcUrlAllowed(rawUrl) {
   }
 
   const host = normalizeOidcHost(url.hostname);
-  const allowlisted = (process.env.OIDC_ALLOWED_HOSTS || "").split(",").some((entry) => {
-    const name = entry.trim().replace(/^(\[[^\]]+\]|[^:]+):\d+$/, "$1");
-    return normalizeOidcHost(name) === host;
-  });
+  const allowlisted = isOidcHostAllowlisted(host);
 
   try {
     if (url.username || url.password || !host) throw new Error();
@@ -104,8 +113,12 @@ export async function assertOidcUrlAllowed(rawUrl) {
 async function fetchOidc(url, init) {
   let res;
   try {
-    // The app's fetch wrapper can retry with TLS verification disabled.
-    res = await fetch(url.href, { ...init, redirect: "manual", strictTls: true });
+    // The guarded dispatcher re-checks the DNS answer used for the socket (no
+    // rebinding) and skips the app's fetch wrapper, so TLS is always verified.
+    const dispatcher = isOidcHostAllowlisted(normalizeOidcHost(url.hostname))
+      ? getReservedOnlyDispatcher()
+      : getPublicDispatcher();
+    res = await fetch(url.href, { ...init, redirect: "manual", strictTls: true, dispatcher });
   } catch {
     throw new Error("Failed to reach OIDC endpoint");
   }

@@ -1,3 +1,8 @@
+# v0.5.123-enterprise.30 (unreleased)
+
+## Security
+- **SSRF guard (DNS rebinding)**: web search (`fetchPublic`), OIDC, and remote Cowork MCP probes now connect through an undici dispatcher that re-checks the DNS answer used for the socket, so a name cannot pass the pre-check with a public address and then connect to an internal one. These requests no longer go through the global proxy wrapper.
+
 # v0.5.123-enterprise.29 (2026-12-03)
 
 ## Security

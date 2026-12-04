@@ -77,7 +77,7 @@ describe("OIDC outbound URL policy", () => {
     expect(await response.text()).not.toContain(clientSecret);
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
       `${issuer}/.well-known/openid-configuration`,
-      { cache: "no-store", redirect: "manual", strictTls: true },
+      expect.objectContaining({ cache: "no-store", redirect: "manual", strictTls: true, dispatcher: expect.anything() }),
     );
   });
 

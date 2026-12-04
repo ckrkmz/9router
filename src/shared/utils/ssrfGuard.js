@@ -19,6 +19,7 @@
 // same address to hex form ("::ffff:7f00:1") — a mismatch, not an oversight.
 
 import dns from "node:dns";
+import { Agent } from "undici";
 
 const BLOCKED_HOSTNAMES = new Set(["localhost", "ip6-localhost", "ip6-loopback"]);
 const BLOCKED_SUFFIXES = [".internal", ".local", ".localhost"];
@@ -210,6 +211,42 @@ async function assertResolvedAddresses(host, isBlocked, requireResolution) {
   }
 }
 
+// Connect-time check that closes the DNS-rebinding gap: the checks above resolve
+// the name once, then fetch resolves it again and may get a different (private)
+// answer. This lookup validates the exact answers handed to the socket, so the
+// address that is checked is the address that is connected to.
+export function createGuardedLookup(isBlocked = (address) => isBlockedAddress(address), resolve = dns.lookup) {
+  return function guardedLookup(host, options, callback) {
+    if (typeof options === "function") { callback = options; options = {}; }
+    resolve(host, { ...options, all: true, verbatim: true }, (err, answers) => {
+      if (err) return callback(err);
+      if (!answers?.length) return callback(new Error("Blocked URL: hostname could not be resolved"));
+      if (answers.some(({ address }) => isBlocked(address))) {
+        return callback(new Error("Blocked URL: hostname resolves to an internal host"));
+      }
+      if (options.all) return callback(null, answers);
+      callback(null, answers[0].address, answers[0].family);
+    });
+  };
+}
+
+// Shared dispatchers. Passing a dispatcher also bypasses the global proxy
+// wrapper (open-sse/utils/proxyFetch.js), which would otherwise resolve the
+// name itself and could hand the request to a proxy that reaches internal hosts.
+let publicDispatcher;
+let reservedOnlyDispatcher;
+export function getPublicDispatcher() {
+  publicDispatcher ??= new Agent({ connect: { lookup: createGuardedLookup() } });
+  return publicDispatcher;
+}
+// For operator-trusted hosts: private ranges allowed, loopback/link-local/unspecified not.
+export function getReservedOnlyDispatcher() {
+  reservedOnlyDispatcher ??= new Agent({
+    connect: { lookup: createGuardedLookup((address) => isBlockedAddress(address, true)) },
+  });
+  return reservedOnlyDispatcher;
+}
+
 // fetch() with SSRF-safe manual redirect handling: each hop's target is
 // re-validated through assertPublicUrlResolved before being followed, so a
 // validated public URL can't 30x its way to an internal target. Bounded to
@@ -220,7 +257,7 @@ export async function fetchPublic(url, init = {}, { maxRedirects = 5 } = {}) {
   await assertPublicUrlResolved(url, { requireResolution: true });
   let currentUrl = url;
   for (let hop = 0; ; hop++) {
-    const res = await fetch(currentUrl, { ...init, redirect: "manual" });
+    const res = await fetch(currentUrl, { ...init, redirect: "manual", dispatcher: getPublicDispatcher() });
     const isRedirect = res.status >= 300 && res.status < 400;
     const location = isRedirect ? res.headers.get("location") : null;
     if (!location) return res;
