@@ -25,7 +25,7 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    if (body?.allowedConnections !== undefined || body?.blockedProviders !== undefined) {
+    if (body?.allowedConnections !== undefined || body?.blockedProviders !== undefined || body?.accessProgram !== undefined) {
       const denied = await requireDashboardAdmin(request, { requireCredential: true });
       if (denied) return denied;
     }
@@ -66,6 +66,7 @@ export async function POST(request) {
       allowedConnections: apiKey.allowedConnections,
       blockedProviders: apiKey.blockedProviders,
       access: apiKey.access,
+      accessProgram: apiKey.accessProgram,
       machineId: apiKey.machineId,
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {

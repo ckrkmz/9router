@@ -2,6 +2,9 @@
 // (src/sse/services/keyAccess.js), the DB repo, the /api/keys routes and the
 // Endpoint page.
 
+export { DAYBREAK_BLUE } from "../../../open-sse/config/accessPrograms.js";
+export const DAYBREAK_BLUE_MODELS = Object.freeze(["cx/gpt-6-sol", "cx/gpt-6-luna"]);
+
 // Upper bounds for one key's allow list. The API rejects input beyond these
 // (400) rather than truncating it, so a declared list is never silently cut.
 export const KEY_ACCESS_MAX_ENTRIES = 200;

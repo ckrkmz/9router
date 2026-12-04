@@ -2,6 +2,7 @@ import { validateKeyConnections, validateBlockedProviders } from "./keyConnectio
 import { KEY_NAME_MAX, keyFieldLimits } from "./keyOwnership.js";
 import { REQUEST_WINDOWS } from "./requestWindows.js";
 import { isKeyBudget } from "./keyBudget.js";
+import { DAYBREAK_BLUE } from "../constants/keyAccess.js";
 
 // Missing fields preserve the current policy on update; null clears it.
 export function validateKeyPolicy(body) {
@@ -9,6 +10,12 @@ export function validateKeyPolicy(body) {
     return { error: "Expected a JSON object" };
   }
   const value = {};
+  if (body.accessProgram !== undefined) {
+    if (body.accessProgram !== null && body.accessProgram !== DAYBREAK_BLUE) {
+      return { error: `accessProgram must be null or "${DAYBREAK_BLUE}"` };
+    }
+    value.accessProgram = body.accessProgram;
+  }
   if (body.name !== undefined) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (!name || name.length > KEY_NAME_MAX) return { error: `name must be text of 1 to ${KEY_NAME_MAX} characters` };

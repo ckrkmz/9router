@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { validateKeyPolicy } from "@/shared/utils/keyPolicy.js";
 
 const dir = mkdtempSync(join(tmpdir(), "key-connections-"));
-let db, repo, update, list, admin, viewer, select, withKey;
+let db, repo, create, update, list, admin, viewer, select, withKey;
 
 beforeAll(async () => {
   vi.stubEnv("DATA_DIR", dir);
@@ -15,7 +15,7 @@ beforeAll(async () => {
   db = await (await import("@/lib/db/driver.js")).getAdapter();
   repo = await import("@/lib/db/index.js");
   ({ PUT: update } = await import("@/app/api/keys/[id]/route.js"));
-  ({ GET: list } = await import("@/app/api/keys/route.js"));
+  ({ GET: list, POST: create } = await import("@/app/api/keys/route.js"));
   const { createDashboardAuthToken } = await import("@/lib/auth/dashboardSession");
   admin = await createDashboardAuthToken({ role: "admin" });
   viewer = await createDashboardAuthToken({ role: "viewer" });
@@ -39,6 +39,36 @@ afterAll(() => {
 });
 
 const add = (provider, name) => repo.createProviderConnection({ provider, authType: "apikey", name });
+
+it("validates accessProgram on create and update and requires administrator credentials", async () => {
+  const policyRequest = (method, body, cookie) => new NextRequest("data:/api/keys", {
+    method,
+    headers: cookie ? { cookie: "auth_token=" + cookie } : {},
+    body: JSON.stringify(body),
+  });
+  const blue = { accessProgram: "daybreak_blue" };
+  const existing = await repo.createApiKey("program policy", "fixture");
+  const write = (value, token) => update(policyRequest("PUT", value, token), { params: { id: existing.id } });
+
+  for (const token of [undefined, viewer]) {
+    const denied = token ? 403 : 401;
+    expect((await create(policyRequest("POST", { name: "program", ...blue }, token))).status).toBe(denied);
+    expect((await write(blue, token)).status).toBe(denied);
+  }
+  for (const invalid of ["daybreak_red", "", " daybreak_blue", true, { cyber: "daybreak_blue" }]) {
+    const payload = { accessProgram: invalid };
+    expect((await create(policyRequest("POST", { name: "program", ...payload }, admin))).status).toBe(400);
+    expect((await write(payload, admin)).status).toBe(400);
+  }
+  expect((await repo.getApiKeyById(existing.id)).accessProgram).toBeNull();
+  const created = await create(policyRequest("POST", { name: "program", ...blue }, admin));
+  expect(created.status).toBe(201);
+  expect(await created.json()).toMatchObject(blue);
+  expect((await (await write(blue, admin)).json()).key).toMatchObject(blue);
+  expect((await (await write({ name: "renamed program" }, admin)).json()).key).toMatchObject(blue);
+  expect((await (await write({ accessProgram: null }, admin)).json()).key.accessProgram).toBeNull();
+});
+
 function change(id, allowedConnections, cookie, blockedProviders) {
   const request = new NextRequest("http://localhost/api/keys/" + id, {
     method: "PUT",

@@ -59,9 +59,8 @@ export function buildSystemoneUrl(override, cfg) {
 
 /**
  * Core System One (Jev) handler — native decision payload pass-through.
- * URL/headers come from the registry's systemoneConfig; body and JSON response
- * are forwarded untouched (decision models have no chat translation layer), except that
- * Cloudflare's { result } envelope is unwrapped.
+ * URL/headers come from the registry's systemoneConfig. Decision models have
+ * no chat translation layer; Cloudflare's { result } envelope is unwrapped.
  *
  * @returns {Promise<{ success: boolean, response: Response, usage?: object, status?: number, error?: string }>}
  */
@@ -116,6 +115,7 @@ export async function handleSystemoneCore({
     ? customUpstreamModelId.trim()
     : null;
   const requestBody = { ...body, model: customSelector || getModelUpstreamId(provider, model) || model };
+  delete requestBody.access_programs;
 
   log?.debug?.("SYSTEMONE", `${provider.toUpperCase()} | ${model}`);
 

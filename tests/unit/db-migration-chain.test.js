@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { SCHEMA_VERSION } from "@/lib/db/schema.js";
 
 let tempDir;
 const originalDataDir = process.env.DATA_DIR;
@@ -85,7 +86,7 @@ describe("Schema migrations", () => {
     (await import("@/lib/db/migrations/007-request-id.js")).default.up(upgraded);
     expect(upgraded.get("SELECT requestId,cost FROM usageHistory")).toMatchObject({ requestId: null, cost: 1.5 });
     expect(upgraded.all("PRAGMA index_info(idx_uh_request)").map(c => c.name)).toEqual(["requestId"]);
-    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("13");
+    expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe(String(SCHEMA_VERSION));
   });
 
   it("existing DB at older schemaVersion → re-applies pending migrations on restart", async () => {
@@ -167,7 +168,7 @@ it.each([8, 9])("upgrades v%i keys without changing credentials; ownership migra
   upgraded.run("UPDATE apiKeys SET project='Blue' WHERE id=?", [key.id]);
   migration.up(upgraded);
   expect((await (await import("@/lib/db/index.js")).getApiKeyByKey(key.key)).project).toBe("Blue");
-  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("13");
+  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe(String(SCHEMA_VERSION));
 });
 
 it("upgrades v10 keys in place and makes a pre-upgrade backup", async () => {
@@ -183,7 +184,7 @@ it("upgrades v10 keys in place and makes a pre-upgrade backup", async () => {
   expect(upgraded.get("SELECT * FROM apiKeys WHERE id=?", [key.id])).toEqual({
     ...before, allowedConnections: null, connectionProviders: null,
   });
-  expect(fs.readdirSync(path.join(tempDir, "db/backups")).some(name => name.startsWith("schema-10-to-13"))).toBe(true);
+  expect(fs.readdirSync(path.join(tempDir, "db/backups")).some(name => name.startsWith(`schema-10-to-${SCHEMA_VERSION}`))).toBe(true);
 });
 
 it("upgrades v12 request details with an index for body expiry", async () => {
@@ -193,6 +194,24 @@ it("upgrades v12 request details with an index for body expiry", async () => {
   delete global._dbAdapter;
   vi.resetModules();
   const upgraded = await (await import("@/lib/db/driver.js")).getAdapter();
-  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("13");
+  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe(String(SCHEMA_VERSION));
   expect(upgraded.get("PRAGMA index_info(idx_rd_body_expiry)")?.name).toBe("bodyExpiresAt");
+});
+
+it("upgrades v13 keys with nullable access programs and can replay migration 014", async () => {
+  const db = await (await import("@/lib/db/driver.js")).getAdapter();
+  const { createApiKey } = await import("@/lib/db/index.js");
+  const key = await createApiKey("legacy", "fixture");
+  db.exec("ALTER TABLE apiKeys DROP COLUMN accessProgram; UPDATE _meta SET value='13' WHERE key IN ('schemaVersion','backupSchemaVersion')");
+  db.close();
+  delete global._dbAdapter;
+  vi.resetModules();
+
+  const upgraded = await (await import("@/lib/db/driver.js")).getAdapter();
+  const migration = (await import("@/lib/db/migrations/014-key-access-program.js")).default;
+  expect(upgraded.get("SELECT value FROM _meta WHERE key='schemaVersion'").value).toBe("14");
+  expect(upgraded.get("SELECT accessProgram FROM apiKeys WHERE id=?", [key.id]).accessProgram).toBeNull();
+  upgraded.run("UPDATE apiKeys SET accessProgram=? WHERE id=?", ["daybreak_blue", key.id]);
+  migration.up(upgraded);
+  expect(upgraded.get("SELECT accessProgram FROM apiKeys WHERE id=?", [key.id]).accessProgram).toBe("daybreak_blue");
 });

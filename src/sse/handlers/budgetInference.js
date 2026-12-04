@@ -47,6 +47,7 @@ async function dispatchBudget(request, endpoint) {
   if (!policy) return null;
   let body;
   try { body = await request.json(); } catch { return fail(400, "Invalid JSON"); }
+  if (body) delete body.access_programs;
   const outbound = budgetRequest(endpoint, body);
   if (!outbound) {
     const cap = endpoint === BUDGET_ENDPOINT.RESPONSES ? "max_output_tokens" : "max_tokens";

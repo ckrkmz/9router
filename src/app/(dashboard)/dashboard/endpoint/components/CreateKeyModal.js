@@ -2,6 +2,7 @@
 
 import KeyAccountPicker from "./KeyAccountPicker";
 import { createKeyRequest } from "./createKeyRequest";
+import { DaybreakBlueField, DaybreakBlueModelList } from "./DaybreakBlueField";
 import { OwnershipFields, ownershipValues } from "./KeyOwnership";
 import { useId, useRef, useState } from "react";
 import { useTf } from "@/i18n/runtime";
@@ -9,6 +10,7 @@ import { Button, Input, Modal, ModelSelectModal } from "@/shared/components";
 import { normalizeAllowList, validateKeyAccessInput } from "@/shared/utils/keyAccess";
 import { expiryInstant } from "@/shared/utils/keyExpiryTime";
 import { REQUEST_WINDOWS } from "@/shared/utils/requestWindows";
+import { DAYBREAK_BLUE } from "@/shared/constants/keyAccess.js";
 
 export default function CreateKeyModal({ connections, onClose, onCreated }) {
   const tf = useTf();
@@ -17,6 +19,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [restricted, setRestricted] = useState(false);
+  const [daybreakBlue, setDaybreakBlue] = useState(false);
   const [allowedConnections, setAllowedConnections] = useState([]);
   const [blockedProviders, setBlockedProviders] = useState([]);
   const [allow, setAllow] = useState([]);
@@ -47,7 +50,9 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
     const form = event.currentTarget;
     const fields = new FormData(form);
     const payload = { name: fields.get("name").trim(), ...ownershipValues(fields) };
-    if (restricted) {
+    if (daybreakBlue) {
+      payload.accessProgram = DAYBREAK_BLUE;
+    } else if (restricted) {
       const checked = validateKeyAccessInput({ restricted: true, allow });
       if (!checked.ok) {
         setError(checked.error);
@@ -73,6 +78,10 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
         }
       }
       const res = await createKeyRequest(payload, allowedConnections, blockedProviders);
+      if (daybreakBlue && (res.status === 401 || res.status === 403)) {
+        setError("Sign in as administrator to change Daybreak Blue");
+        return;
+      }
       if ((allowedConnections.length || blockedProviders.length) && (res.status === 401 || res.status === 403)) {
         setError("Sign in as administrator to change allowed accounts");
         return;
@@ -107,7 +116,11 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
             placeholder="Production Key"
           />
           <OwnershipFields />
-          <fieldset disabled={busy} className="space-y-1">
+          <div>
+            <DaybreakBlueField checked={daybreakBlue} disabled={busy} onChange={setDaybreakBlue} />
+            {daybreakBlue && <DaybreakBlueModelList />}
+          </div>
+          {!daybreakBlue && <fieldset disabled={busy} className="space-y-1">
             <label className="inline-flex min-h-11 items-center gap-2 text-[13px] font-medium">
               <input
                 type="checkbox"
@@ -147,7 +160,7 @@ export default function CreateKeyModal({ connections, onClose, onCreated }) {
                 </button>
               </>
             )}
-          </fieldset>
+          </fieldset>}
           <fieldset disabled={busy} className="space-y-2">
             <legend className="text-[13px] font-medium text-text-main">Allowed accounts</legend>
             <p className="text-xs text-text-muted">

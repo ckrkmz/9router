@@ -161,6 +161,7 @@ export default function KeyDetail({
       />
       <KeyAccessControls
         apiKey={apiKey}
+        onSaved={onSaved}
         onChange={(access) => onAccess(apiKey.id, access)}
         onRequestRestrict={() => onRestrict(apiKey)}
       />

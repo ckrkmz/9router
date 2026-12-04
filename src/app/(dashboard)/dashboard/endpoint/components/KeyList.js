@@ -3,12 +3,14 @@ import { ProjectBadge, ProjectFilter } from "@/shared/components/KeyProject";
 import { keyStatus, maskKey } from "@/shared/utils/apiKeyList";
 import { translate } from "@/i18n/runtime";
 import { QuotaBar } from "./KeyRequestQuotas";
+import { DAYBREAK_BLUE } from "@/shared/constants/keyAccess.js";
 
 const variants = { Active: "success", Paused: "warning", Expired: "error" };
 const statuses = ["All", ...Object.keys(variants), "Restricted"];
 
 function ListItem({ apiKey, selected, onSelect, windows, now }) {
   const status = keyStatus(apiKey, now);
+  const daybreakBlue = apiKey.accessProgram === DAYBREAK_BLUE;
   const count = apiKey.allowedConnections?.length || 0;
   const disabled = apiKey.blockedProviders?.length || 0;
   const fullest = Object.values(windows || {})
@@ -52,8 +54,9 @@ function ListItem({ apiKey, selected, onSelect, windows, now }) {
           {disabled > 0 && <span> · {disabled} {translate(disabled === 1 ? "disabled provider" : "disabled providers")}</span>}
         </span>
         <span>
-          <span>Model access</span>: <span>{apiKey.access?.restricted ? "Restricted" : "Open"}</span>
+          <span>Model access</span>: <span>{daybreakBlue || apiKey.access?.restricted ? "Restricted" : "Open"}</span>
         </span>
+        {daybreakBlue && <Badge size="sm" variant="info">Daybreak Blue</Badge>}
       </span>
       {fullest && (
         <span className="mt-2 block">

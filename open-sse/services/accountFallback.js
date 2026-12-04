@@ -1,5 +1,7 @@
 import { codexCatalogRejection } from "./inferenceError.js";
 import { ERROR_RULES, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS, MODEL_UNAVAILABLE_COOLDOWN_MS } from "../config/errorConfig.js";
+import { DAYBREAK_BLUE_UNAVAILABLE } from "../config/accessPrograms.js";
+import { HTTP_STATUS } from "../config/runtimeConfig.js";
 
 /**
  * Calculate exponential backoff cooldown for rate limits (429)
@@ -28,6 +30,9 @@ export function getQuotaCooldown(backoffLevel = 0) {
  * this request, so combo rotation must still try the next member.
  */
 export function checkFallbackError(status, errorText, backoffLevel = 0, provider = null) {
+  if (status === HTTP_STATUS.BAD_REQUEST && typeof errorText === "string" && errorText.includes(DAYBREAK_BLUE_UNAVAILABLE)) {
+    return { shouldFallback: false, cooldownMs: 0 };
+  }
   // Codex returns structured fields for account-specific model catalog access.
   // Keep this ahead of text rules so routing does not depend on wording.
   if (codexCatalogRejection(status, errorText, provider)) {

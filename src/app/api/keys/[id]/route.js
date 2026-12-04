@@ -25,7 +25,7 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    if (body?.allowedConnections !== undefined || body?.blockedProviders !== undefined) {
+    if (body?.allowedConnections !== undefined || body?.blockedProviders !== undefined || body?.accessProgram !== undefined) {
       const denied = await requireDashboardAdmin(request, { requireCredential: true });
       if (denied) return denied;
     }

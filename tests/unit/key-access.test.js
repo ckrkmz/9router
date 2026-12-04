@@ -28,6 +28,43 @@ const engine = await import("../../src/sse/services/keyAccess.js");
 const helpers = await import("../../src/shared/utils/keyAccess.js");
 const { keyAccessDeniedMessage, KEY_ACCESS_MAX_ENTRIES } = await import("../../src/shared/constants/keyAccess.js");
 
+describe("Daybreak Blue policy", () => {
+  const record = { id: "blue", accessProgram: "daybreak_blue", access: {
+    restricted: true, allow: ["Main", "cx/gpt-6.2-astra", "openai/model-a", "tavily"],
+  } };
+  const catalog = [
+    { id: "cx/gpt-6-sol" },
+    { id: "cx/gpt-6-luna" },
+    { id: "cx/gpt-6.2-astra" },
+    { id: "openai/model-a" },
+    { id: "Main", owned_by: "combo" },
+    { id: "cx/gpt-6-sol", kind: "image" },
+  ];
+
+  it("overrides the stored allow list across model resolution, other inference gates and discovery", async () => {
+    const ctx = engine.keyAccessForRecord(record);
+    expect(ctx.restricted).toBe(true);
+    for (const model of ["cx/gpt-6-sol", "codex/gpt-6-luna"]) {
+      expect(await engine.enforceKeyAccess(ctx, model)).toBeNull();
+    }
+    for (const model of record.access.allow) {
+      expect((await engine.enforceKeyAccess(ctx, model)).status).toBe(403);
+    }
+    expect((await engine.enforceKeyAccess(ctx, "cx/gpt-6-sol", { chat: false })).status).toBe(403);
+    expect((await engine.enforceKeyAccessResolved(ctx, "cx/gpt-6-sol", "codex", "gpt-6-sol")).status).toBe(403);
+    expect((await engine.enforceKeyAccessProvider(ctx, "tavily", null)).status).toBe(403);
+    expect(await engine.filterModelsListForKey(ctx, catalog)).toEqual(catalog.slice(0, 2));
+  });
+
+  it("keeps provider blocks and inactive keys denied", async () => {
+    for (const override of [{ blockedProviders: ["cx"] }, { isActive: false }]) {
+      const ctx = engine.keyAccessForRecord({ ...record, ...override });
+      expect((await engine.enforceKeyAccess(ctx, "cx/gpt-6-sol")).status).toBe(403);
+      expect(await engine.filterModelsListForKey(ctx, catalog)).toEqual([]);
+    }
+  });
+});
+
 function key(id, access) {
   fx.keys[`sk-${id}`] = { id, name: `key-${id}`, isActive: true, access };
 }

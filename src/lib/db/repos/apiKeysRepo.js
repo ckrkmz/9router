@@ -17,6 +17,7 @@ export function keyMetadata(row) {
     id: row.id, name: row.name, description: row.description, owner: row.owner, project: row.project, keyVersion: row.keyVersion, machineId: row.machineId,
     isActive: row.isActive, createdAt: row.createdAt, budget: row.budget,
     ...requestLimits(row), expiresAt: row.expiresAt, access: row.access,
+    accessProgram: row.accessProgram ?? null,
     blockedProviders: JSON.parse(row.blockedProviders ?? "[]"),
   };
 }
@@ -40,6 +41,7 @@ function rowToKey(db, row) {
     ...requestLimits(row),
     expiresAt: row.expiresAt ?? null,
     access: keyAccessFromColumns(row.accessRestricted, row.accessAllow),
+    accessProgram: row.accessProgram ?? null,
   };
 }
 
@@ -93,11 +95,12 @@ export async function createApiKey(name, machineId, policy = {}) {
     isActive: true,
     createdAt: new Date().toISOString(),
     access: keyAccessFromColumns(cols.accessRestricted, cols.accessAllow),
+    accessProgram: policy.accessProgram ?? null,
   };
   db.transaction(() => {
     db.run(
-      `INSERT INTO apiKeys(id, key_ciphertext, key_verifier, name, machineId, isActive, createdAt, accessRestricted, accessAllow, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, budget, description, owner, project) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [apiKey.id, encryptKey(db, apiKey.id, 1, apiKey.key), keyVerifier(apiKey.key), apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.rpmLimit, apiKey.hourlyRequestLimit, apiKey.dailyRequestLimit, apiKey.monthlyRequestLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null, apiKey.description, apiKey.owner, apiKey.project]
+      `INSERT INTO apiKeys(id, key_ciphertext, key_verifier, name, machineId, isActive, createdAt, accessRestricted, accessAllow, accessProgram, rpmLimit, hourlyRequestLimit, dailyRequestLimit, monthlyRequestLimit, expiresAt, budget, description, owner, project) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [apiKey.id, encryptKey(db, apiKey.id, 1, apiKey.key), keyVerifier(apiKey.key), apiKey.name, apiKey.machineId, 1, apiKey.createdAt, cols.accessRestricted, cols.accessAllow, apiKey.accessProgram, apiKey.rpmLimit, apiKey.hourlyRequestLimit, apiKey.dailyRequestLimit, apiKey.monthlyRequestLimit, apiKey.expiresAt, apiKey.budget ? JSON.stringify(apiKey.budget) : null, apiKey.description, apiKey.owner, apiKey.project]
     );
     const written = writeKeyConnections(db, apiKey.id, apiKey.allowedConnections, null, apiKey.blockedProviders);
     apiKey.allowedConnections = written.allowedConnections;
@@ -126,8 +129,8 @@ export async function updateApiKey(id, data) {
     const merged = { ...current, ...data };
     const cols = keyAccessToColumns(merged.access);
     db.run(
-      `UPDATE apiKeys SET name = ?, machineId = ?, isActive = ?, accessRestricted = ?, accessAllow = ?, rpmLimit = ?, hourlyRequestLimit = ?, dailyRequestLimit = ?, monthlyRequestLimit = ?, expiresAt = ?, budget = ?, description = ?, owner = ?, project = ? WHERE id = ?`,
-      [merged.name, merged.machineId, merged.isActive ? 1 : 0, cols.accessRestricted, cols.accessAllow, merged.rpmLimit, merged.hourlyRequestLimit, merged.dailyRequestLimit, merged.monthlyRequestLimit, merged.expiresAt, merged.budget ? JSON.stringify(merged.budget) : null, merged.description, merged.owner, merged.project, id]
+      `UPDATE apiKeys SET name = ?, machineId = ?, isActive = ?, accessRestricted = ?, accessAllow = ?, accessProgram = ?, rpmLimit = ?, hourlyRequestLimit = ?, dailyRequestLimit = ?, monthlyRequestLimit = ?, expiresAt = ?, budget = ?, description = ?, owner = ?, project = ? WHERE id = ?`,
+      [merged.name, merged.machineId, merged.isActive ? 1 : 0, cols.accessRestricted, cols.accessAllow, merged.accessProgram ?? null, merged.rpmLimit, merged.hourlyRequestLimit, merged.dailyRequestLimit, merged.monthlyRequestLimit, merged.expiresAt, merged.budget ? JSON.stringify(merged.budget) : null, merged.description, merged.owner, merged.project, id]
     );
     result = rowToKey(db, db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]));
   });

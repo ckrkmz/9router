@@ -30,6 +30,8 @@ import { getCombos } from "@/lib/db/repos/combosRepo.js";
 import { getModelInfo, getComboModels } from "./model.js";
 import { resolveProviderId } from "@/shared/constants/providers.js";
 import {
+  DAYBREAK_BLUE,
+  DAYBREAK_BLUE_MODELS,
   KEY_ACCESS_COMBO_OWNER,
   KEY_ACCESS_PROVIDER_AS_MODEL_KINDS,
   keyAccessDeniedMessage,
@@ -62,12 +64,15 @@ export async function getKeyAccessContext(request, settings) {
 
 export function keyAccessForRecord(record) {
   const blockedProviders = new Set((record.blockedProviders || []).map(resolveProviderId));
-  if (!record.access?.restricted && !blockedProviders.size) return null;
+  const isBlue = record.accessProgram === DAYBREAK_BLUE;
+  const active = record.isActive !== false && (!record.expiresAt || record.expiresAt > new Date().toISOString());
+  if (!isBlue && !record.access?.restricted && !blockedProviders.size) return null;
   return {
     keyId: record.id,
     keyName: record.name || record.id,
-    restricted: Boolean(record.access?.restricted),
-    allow: record.access.allow || [],
+    restricted: isBlue || Boolean(record.access?.restricted),
+    allow: isBlue ? (active ? DAYBREAK_BLUE_MODELS : []) : record.access?.allow || [],
+    accessProgram: isBlue ? DAYBREAK_BLUE : null,
     blockedProviders,
     _sets: null,
   };
@@ -84,7 +89,8 @@ function blockedProviderResponse(ctx, provider) {
 // and resolved provider ids (for provider-as-model kinds).
 async function getAllowSets(ctx) {
   if (ctx._sets) return ctx._sets;
-  const comboNames = new Set((await getCombos()).map((c) => lower(c.name)));
+  const isBlue = ctx.accessProgram === DAYBREAK_BLUE;
+  const comboNames = isBlue ? new Set() : new Set((await getCombos()).map((c) => lower(c.name)));
   const combos = new Set();
   const models = new Set();
   const providers = new Set();
@@ -117,14 +123,19 @@ export function keyAccessDeniedResponse(ctx, requested) {
   return errorResponse(HTTP_STATUS.FORBIDDEN, keyAccessDeniedMessage(requested));
 }
 
+export function enforceChatOnlyAccessProgram(ctx, requested) {
+  return ctx?.accessProgram === DAYBREAK_BLUE ? keyAccessDeniedResponse(ctx, requested) : null;
+}
+
 /**
  * Gate for endpoints whose `model` may be a combo or a model (chat, image, tts).
  * Call with the requested string BEFORE combo expansion.
  * @returns {Promise<Response|null>} a 403 Response, or null when allowed.
  */
-export async function enforceKeyAccess(ctx, requested) {
+export async function enforceKeyAccess(ctx, requested, { chat = true } = {}) {
   if (!ctx) return null;
   if (typeof requested !== "string" || !requested) return keyAccessDeniedResponse(ctx, String(requested ?? ""));
+  if (!chat && ctx.accessProgram === DAYBREAK_BLUE) return keyAccessDeniedResponse(ctx, requested);
   const info = await getModelInfo(requested);
   const blocked = blockedProviderResponse(ctx, info?.provider);
   if (blocked) return blocked;
@@ -143,15 +154,15 @@ export async function enforceKeyAccess(ctx, requested) {
  * (e.g. a multipart video body we do not parse) is denied for restricted keys:
  * an unverifiable target is not an allowed one.
  */
-export async function enforceKeyAccessResolved(ctx, requested, provider, model) {
+export async function enforceKeyAccessResolved(ctx, requested, provider, model, { chat = false } = {}) {
   if (!ctx) return null;
   const blocked = blockedProviderResponse(ctx, provider);
   if (blocked) return blocked;
   if (!ctx.restricted) return null;
   const label = requested || (provider ? `${provider}/${model ?? ""}` : "");
-  if (!provider || !model) return keyAccessDeniedResponse(ctx, label);
+  if ((!chat && ctx.accessProgram === DAYBREAK_BLUE) || !provider || !model) return keyAccessDeniedResponse(ctx, label);
   const sets = await getAllowSets(ctx);
-  return sets.models.has(canonicalModel(provider, model)) ? null : keyAccessDeniedResponse(ctx, label);
+  return sets.models.has(canonicalModel(resolveProviderId(provider), model)) ? null : keyAccessDeniedResponse(ctx, label);
 }
 
 /**
@@ -207,6 +218,7 @@ export async function filterModelsListForKey(ctx, list) {
   const out = [];
   for (const entry of list) {
     if (!entry?.id) continue;
+    if (ctx.accessProgram === DAYBREAK_BLUE && entry.kind && entry.kind !== "llm") continue;
     if (entry.owned_by === KEY_ACCESS_COMBO_OWNER) {
       if (sets.combos.has(lower(entry.id))) out.push(entry);
       continue;

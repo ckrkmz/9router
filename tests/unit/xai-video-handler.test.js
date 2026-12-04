@@ -97,6 +97,28 @@ describe("handleVideoCreate", () => {
     expect(global.fetch.mock.calls[0][1].body).toBe(raw);
   });
 
+  it("strips a client access program from JSON and multipart bodies", async () => {
+    const flag = { cyber: "daybreak_blue" };
+    const form = new FormData();
+    form.set("prompt", "hello");
+    form.set("access_programs", JSON.stringify(flag));
+    const multipart = new Request("data:/v1/videos/generations", { method: "POST", body: form });
+    for (const request of [makeRequest({ prompt: "hello", access_programs: flag }), multipart]) {
+      authMocks.getProviderCredentials.mockResolvedValueOnce(account());
+      global.fetch.mockResolvedValueOnce(jsonResponse({ request_id: "fixture" }));
+      expect((await handleVideoCreate(request, "generations")).status).toBe(200);
+      const { body, headers } = global.fetch.mock.calls.at(-1)[1];
+      const forwarded = new Response(body, { headers });
+      if (request === multipart) {
+        const values = await forwarded.formData();
+        expect(values.get("prompt")).toBe("hello");
+        expect(values.has("access_programs")).toBe(false);
+      } else {
+        expect(await forwarded.json()).toEqual({ prompt: "hello" });
+      }
+    }
+  });
+
   it("rejects providers without video support", async () => {
     const res = await handleVideoCreate(
       makeRequest({ model: "openai/sora-alike", prompt: "x" }),

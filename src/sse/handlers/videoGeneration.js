@@ -8,7 +8,7 @@ import {
 } from "../services/auth.js";
 import { getSettings, getProviderConnectionById } from "@/lib/localDb";
 import { getModelInfo } from "../services/model.js";
-import { getKeyAccessContext, enforceKeyAccessResolved } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccessResolved, enforceChatOnlyAccessProgram } from "../services/keyAccess.js";
 import { handleVideoProxyCore, getVideoConfig, sanitizeSecrets } from "open-sse/handlers/videoCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
@@ -17,8 +17,7 @@ import { updateProviderCredentials, checkAndRefreshToken } from "../services/tok
 const NO_AUTH_VIDEO_PROVIDERS = new Set(["veoaifree-web"]);
 import * as log from "../utils/logger.js";
 
-// Video generation is xAI-only today; requests without a provider prefix
-// (bare model id, or multipart bodies we deliberately don't parse) land here.
+// Requests without a provider prefix (bare model id or a form body) default to xAI.
 const DEFAULT_VIDEO_PROVIDER = "xai";
 
 /**
@@ -57,9 +56,8 @@ async function requireValidApiKey(request) {
 }
 
 /**
- * Read the request body once, byte-preserving.
- * JSON bodies are additionally parsed so the `model` provider prefix can be
- * resolved (and stripped) — everything else is forwarded exactly as received.
+ * Read the request body once. Parse JSON to resolve the model; keep form bytes
+ * and their boundary unless the client supplied a reserved field.
  */
 async function readForwardableBody(request) {
   const contentType = request.headers.get("content-type") || "";
@@ -73,9 +71,25 @@ async function readForwardableBody(request) {
     }
     return { raw, parsed, contentType };
   }
-  // Multipart (or any other content type): forward the exact bytes — parsing
-  // and re-encoding FormData would change the multipart boundary.
   const buf = Buffer.from(await request.arrayBuffer());
+  if (contentType.toLowerCase().startsWith("multipart/form-data") && buf.includes("access_programs")) {
+    try {
+      const form = await new Response(buf, { headers: { "Content-Type": contentType } }).formData();
+      if (form.has("access_programs")) {
+        form.delete("access_programs");
+        const sanitized = new Response(form);
+        return { raw: Buffer.from(await sanitized.arrayBuffer()), parsed: null, contentType: sanitized.headers.get("content-type") };
+      }
+    } catch {
+      return { error: errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid multipart body") };
+    }
+  } else if (contentType.toLowerCase().startsWith("application/x-www-form-urlencoded")) {
+    const params = new URLSearchParams(buf.toString());
+    if (params.has("access_programs")) {
+      params.delete("access_programs");
+      return { raw: params.toString(), parsed: null, contentType };
+    }
+  }
   return { raw: buf, parsed: null, contentType };
 }
 
@@ -128,11 +142,12 @@ export async function handleVideoCreate(request, action) {
   );
   if (keyAccessDenied) return keyAccessDenied;
 
-  // Strip the provider prefix (e.g. "xai/grok-imagine-video") before forwarding;
-  // otherwise forward the original bytes untouched.
+  // Strip routing fields only when necessary so other requests keep their bytes.
   let forwardBody = bodyInfo.raw;
-  if (bodyInfo.parsed && model && bodyInfo.parsed.model !== model) {
-    forwardBody = JSON.stringify({ ...bodyInfo.parsed, model });
+  if (bodyInfo.parsed && (Object.hasOwn(bodyInfo.parsed, "access_programs") || (model && bodyInfo.parsed.model !== model))) {
+    const payload = { ...bodyInfo.parsed, ...(model && { model }) };
+    delete payload.access_programs;
+    forwardBody = JSON.stringify(payload);
   }
 
   const preferredConnectionId = request.headers.get("x-connection-id") || null;
@@ -229,6 +244,8 @@ export async function handleVideoGet(request, requestId) {
   if (authError) return authError;
 
   if (!requestId) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing video request id");
+  const denied = enforceChatOnlyAccessProgram(await getKeyAccessContext(request), "videos");
+  if (denied) return denied;
 
   const preferredConnectionId = request.headers.get("x-connection-id") || null;
   const provider = await resolveGetProvider(request, preferredConnectionId);

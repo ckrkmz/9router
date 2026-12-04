@@ -85,16 +85,19 @@ describe("apiKeys access columns: upgrade from the previous schema", () => {
   it("export/import round-trips access; a backup without access restores unrestricted; malformed access is refused", async () => {
     writeLegacyDb(tempDir);
     const { db } = await boot();
-    await db.updateApiKey("k1", { access: { restricted: true, allow: ["Main"] } });
+    await db.updateApiKey("k1", { access: { restricted: true, allow: ["Main"] }, accessProgram: "daybreak_blue" });
     const dump = await db.exportDb();
     expect(dump.apiKeys.find((k) => k.id === "k1").access).toEqual({ restricted: true, allow: ["Main"] });
+    expect(dump.apiKeys.find((k) => k.id === "k1").accessProgram).toBe("daybreak_blue");
 
     await db.importDb(dump);
     expect((await db.getApiKeyById("k1")).access).toEqual({ restricted: true, allow: ["Main"] });
+    expect((await db.getApiKeyById("k1")).accessProgram).toBe("daybreak_blue");
 
-    const legacy = { ...dump, apiKeys: dump.apiKeys.map(({ access, ...rest }) => rest) };
+    const legacy = { ...dump, apiKeys: dump.apiKeys.map(({ access, accessProgram, ...rest }) => rest) };
     await db.importDb(legacy);
     expect((await db.getApiKeyById("k1")).access).toEqual({ restricted: false, allow: [] });
+    expect((await db.getApiKeyById("k1")).accessProgram).toBeNull();
 
     const bad = { ...dump, apiKeys: [{ ...dump.apiKeys[0], access: { restricted: "yes", allow: [] } }] };
     await expect(db.importDb(bad)).rejects.toThrow(/access/);

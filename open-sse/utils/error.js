@@ -85,12 +85,13 @@ export async function parseUpstreamError(response, executor = null, observe = nu
       if (parsed && typeof parsed === "object") {
         const msg = parsed.message || DEFAULT_ERROR_MESSAGES[response.status] || `Upstream error: ${response.status}`;
         const status = parsed.status || response.status;
-        const observedBody = status !== response.status ? msg : bodyText;
+        const observedBody = status !== response.status || parsed.skipAccountFallback ? msg : bodyText;
         const catalogRejection = codexCatalogRejection(response.status, bodyText, executor.provider);
         observe?.(classifyInferenceError({ status, provider: executor.provider, body: catalogRejection ?? observedBody,
           headers: response.headers, resetsAtMs: parsed.resetsAtMs }));
         return {
           statusCode: status, message: msg, ...(catalogRejection && { catalogRejection }),
+          ...(parsed.skipAccountFallback && { skipAccountFallback: true }),
           ...cooldown(status, parsed.resetsAtMs),
         };
       }

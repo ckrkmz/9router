@@ -31,7 +31,7 @@ import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { getProjectIdForConnection } from "open-sse/services/projectId.js";
 import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
-import { getKeyAccessContext, enforceKeyAccess, filterAdapterModels } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccess, enforceKeyAccessResolved, filterAdapterModels } from "../services/keyAccess.js";
 import { DEFAULT_SYSTEMONE_ROUTER_MODEL } from "open-sse/services/systemoneRouter.js";
 import { resolveSmartChoice } from "../services/systemoneRouter.js";
 
@@ -65,6 +65,7 @@ async function dispatchChat(request, clientRawRequest = null) {
     log.warn("CHAT", "Invalid JSON body");
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
   }
+  if (body) delete body.access_programs;
 
   // Build clientRawRequest for logging (if not provided)
   if (!clientRawRequest) {
@@ -210,6 +211,10 @@ async function dispatchChat(request, clientRawRequest = null) {
  */
 async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, keyAccess = null, requestedModel = null) {
   const modelInfo = await getModelInfo(modelStr);
+  if (keyAccess?.accessProgram) {
+    const denied = await enforceKeyAccessResolved(keyAccess, modelStr, modelInfo.provider, modelInfo.model, { chat: true });
+    if (denied) return denied;
+  }
   const trace = currentInference();
   if (trace) {
     trace.requestedModel = requestedModel || body?.model || modelStr;
@@ -340,6 +345,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       const chatSettings = await getSettings();
       const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
       result = await handleChatCore({
+        accessProgram: keyAccess?.accessProgram,
         onAttempt: () => {
           credentials.releaseSelection?.();
           noteAttempt(provider, model, credentials.connectionId);
@@ -425,6 +431,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       failure = classifyInferenceError({ status: result.status, quotaExhausted: true, resetsAtMs: Date.parse(reportedQuota.resetAt) });
     }
     currentInference().failure = failure;
+    if (result.skipAccountFallback) return result.response;
 
     // Exhausted Antigravity model is blocked only in RAM cache until upstream resetAt.
     // Do not persist a modelLock_* for this path.

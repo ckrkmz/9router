@@ -1,5 +1,6 @@
 import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { listTtsVoices } from "@/lib/ttsVoices.js";
+import { getKeyAccessContext, enforceChatOnlyAccessProgram } from "@/sse/services/keyAccess.js";
 
 // Provider → internal voices API. Edge/local-device share the generic endpoint.
 const PROVIDER_API = {
@@ -23,6 +24,8 @@ export async function GET(request) {
     const { searchParams, origin } = new URL(request.url);
     const provider = searchParams.get("provider");
     const lang = searchParams.get("lang");
+    const denied = enforceChatOnlyAccessProgram(await getKeyAccessContext(request), provider || "audio/voices");
+    if (denied) return denied;
 
     if (!provider || !PROVIDER_API[provider]) {
       return Response.json(

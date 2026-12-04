@@ -13,6 +13,7 @@ import { DEFAULT_RETRY_CONFIG, HTTP_STATUS, resolveRetryEntry } from "../config/
 import { dbg } from "../utils/debugLog.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { stripCodexUnsupportedPatterns } from "../utils/codexToolSchema.js";
+import { DAYBREAK_BLUE, DAYBREAK_BLUE_UNAVAILABLE } from "../config/accessPrograms.js";
 
 // SSE error patterns inside 200-OK bodies. Some retry same account first; capacity rotates accounts.
 const CODEX_SSE_RETRY_PATTERNS = ["server_is_overloaded", "service_unavailable_error"];
@@ -50,14 +51,25 @@ const RESPONSES_API_ALLOWLIST = new Set([
   "text", "parallel_tool_calls", "access_programs"
 ]);
 
-// Access programs a client may request; everything else is stripped.
-const ALLOWED_CYBER_ACCESS_PROGRAMS = new Set(["daybreak_blue"]);
-
 function sanitizeAccessPrograms(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const cyber = value.cyber;
-  if (typeof cyber !== "string" || !ALLOWED_CYBER_ACCESS_PROGRAMS.has(cyber)) return null;
+  if (cyber !== DAYBREAK_BLUE) return null;
   return { cyber };
+}
+
+const ACCESS_PROGRAM_REJECTIONS = new Set(["unsupported_access_program", "access_program_not_enabled"]);
+function isAccessProgramRejection(bodyText) {
+  const unavailable = value => typeof value === "string" &&
+    /\b(?:daybreak|access[_ ]program)\b[^.\n]*(?:isn['’]t available|is not available|unavailable|not enabled|not supported)/i.test(value);
+  try {
+    const envelope = JSON.parse(bodyText);
+    return [envelope, envelope?.detail, envelope?.error].some(part =>
+      ACCESS_PROGRAM_REJECTIONS.has(part?.code) || ACCESS_PROGRAM_REJECTIONS.has(part?.type) ||
+      ACCESS_PROGRAM_REJECTIONS.has(part) || unavailable(part?.message) || unavailable(part));
+  } catch {
+    return unavailable(bodyText) || ACCESS_PROGRAM_REJECTIONS.has(bodyText?.trim());
+  }
 }
 
 // Convert role=system → role=developer in body.input (keeps content in cacheable prefix)
@@ -394,6 +406,9 @@ export class CodexExecutor extends BaseExecutor {
 
   // Parse Codex usage_limit_reached to extract precise resetsAtMs; fallback to default otherwise
   parseError(response, bodyText) {
+    if (response.status >= HTTP_STATUS.BAD_REQUEST && response.status < HTTP_STATUS.SERVER_ERROR && isAccessProgramRejection(bodyText)) {
+      return { status: HTTP_STATUS.BAD_REQUEST, message: DAYBREAK_BLUE_UNAVAILABLE, skipAccountFallback: true };
+    }
     if (response.status === 429 && bodyText) {
       try {
         const json = JSON.parse(bodyText);
@@ -421,7 +436,7 @@ export class CodexExecutor extends BaseExecutor {
    * Transform request before sending - inject default instructions if missing.
    * Image fetching is handled separately in prefetchImages() so this stays sync.
    */
-  transformRequest(model, body, stream, credentials) {
+  transformRequest(model, body, stream, credentials, { accessProgram } = {}) {
     this._isCompact = !!body._compact;
     delete body._compact;
     // Resolve conversation-stable session_id (priority: body → assistant-text → workspace → machine)
@@ -562,9 +577,8 @@ export class CodexExecutor extends BaseExecutor {
     if (body.service_tier === "fast") body.service_tier = "priority";
     if (body.service_tier && body.service_tier !== "priority") delete body.service_tier;
 
-    // Daybreak (OpenAI Trusted Access for Cyber): forward only the Blue program.
-    // Red and any other shape are dropped so a client cannot opt into it via the proxy.
-    const accessPrograms = sanitizeAccessPrograms(body.access_programs);
+    // The gateway passes key policy separately from the translated client body.
+    const accessPrograms = sanitizeAccessPrograms({ cyber: accessProgram });
     if (accessPrograms) body.access_programs = accessPrograms;
     else delete body.access_programs;
 

@@ -1,3 +1,5 @@
+import { DAYBREAK_BLUE } from "../constants/keyAccess.js";
+
 export function keyStatus(key, now = Date.now()) {
   if (key.expiresAt && Date.parse(key.expiresAt) <= now) return "Expired";
   return key.isActive === false ? "Paused" : "Active";
@@ -8,7 +10,7 @@ export function filterKeys(keys, { search = "", status = "All", project = "" }, 
   return keys.filter(key => {
     if (project && key.project !== project) return false;
     if (status === "Restricted") {
-      if (!key.access?.restricted && !key.allowedConnections?.length && !key.blockedProviders?.length) return false;
+      if (key.accessProgram !== DAYBREAK_BLUE && !key.access?.restricted && !key.allowedConnections?.length && !key.blockedProviders?.length) return false;
     } else if (status !== "All" && status !== keyStatus(key, now)) return false;
     return [key.name, key.owner, key.project, key.description].some(value =>
       String(value ?? "").toLocaleLowerCase().includes(query)

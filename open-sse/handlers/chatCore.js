@@ -94,8 +94,9 @@ export async function handleChatCore(options) {
   }
 }
 
-async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCallback, onStreamError, body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, compressionProfile, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, reaAllowEnabled, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides }) {
+async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCallback, onStreamError, body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, accessProgram, ccFilterNaming, compressionProfile, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, customPromptEnabled, customPrompt, reaAllowEnabled, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides }) {
   const { provider, model } = modelInfo;
+  if (body) delete body.access_programs;
   const requestStartTime = Date.now();
   // Stable per-session color so all lines of one CLI conversation share a tag
   const sessionSeed = (() => {
@@ -382,6 +383,7 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
   if (passthrough && clientTool === "claude") anchorClaudeCache(translatedBody);
 
   const executor = getExecutor(provider);
+  delete translatedBody.access_programs;
   startPending();
   appendRequestLog({ model, provider, connectionId, status: "PENDING" }).catch(() => { });
 
@@ -447,6 +449,7 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
       onRetryAttempt: onAttempt,
       model,
       body: translatedBody,
+      accessProgram,
       stream,
       credentials,
       providerSessionId: sessionSeed,
@@ -492,9 +495,15 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
     return { ...createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg), failure: classifyInferenceError({ status: HTTP_STATUS.BAD_GATEWAY, error }) };
   }
 
-  let refreshFailure;
+  let refreshFailure, parsedError, failure;
+  const parseError = response => parseUpstreamError(response, executor, label => { failure = label; });
+  const canRefresh = !executor.noAuth && (providerResponse.status === HTTP_STATUS.UNAUTHORIZED || providerResponse.status === HTTP_STATUS.FORBIDDEN);
+  // Codex can reject a request even though the credential is valid.
+  if (provider === "codex" && canRefresh) {
+    parsedError = await parseError(providerResponse);
+  }
   // Handle 401/403 - try token refresh (skip for noAuth providers)
-  if (!executor.noAuth && (providerResponse.status === HTTP_STATUS.UNAUTHORIZED || providerResponse.status === HTTP_STATUS.FORBIDDEN)) {
+  if (canRefresh && !parsedError?.skipAccountFallback) {
     try {
       let attemptError;
       // Mutate credentials after each successful refresh: rotating refresh_token
@@ -521,6 +530,7 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
             onRetryAttempt: onAttempt,
             model,
             body: translatedBody,
+            accessProgram,
             stream,
             credentials,
             providerSessionId: sessionSeed,
@@ -534,6 +544,14 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
             providerResponse = retryResult.response;
             providerUrl = retryResult.url;
             providerResponseFormat = retryResult.responseFormat || targetFormat;
+          } else if (provider === "codex" && retryResult.response.status >= HTTP_STATUS.BAD_REQUEST && retryResult.response.status < HTTP_STATUS.SERVER_ERROR) {
+            let retryFailure;
+            const retryError = await parseUpstreamError(retryResult.response, executor, label => { retryFailure = label; });
+            if (retryError.skipAccountFallback) {
+              providerResponse = retryResult.response;
+              parsedError = retryError;
+              failure = retryFailure;
+            }
           }
         } catch { log?.warn?.("TOKEN", `${provider.toUpperCase()} | retry after refresh failed`); }
       } else {
@@ -551,8 +569,7 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
   // Provider returned error
   if (!providerResponse.ok) {
     finishPending(true);
-    let failure;
-    const { statusCode, message, resetsAtMs, accountWide, headerReset, catalogRejection } = await parseUpstreamError(providerResponse, executor, label => { failure = label; });
+    const { statusCode, message, resetsAtMs, accountWide, headerReset, catalogRejection, skipAccountFallback } = parsedError ?? await parseError(providerResponse);
     if (refreshFailure && failure?.category !== ERROR_CATEGORY.INVALID) failure = refreshFailure;
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
@@ -573,7 +590,7 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
       log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${model} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
     }
     reqLogger.logError(new Error(message), finalBody || translatedBody);
-    return { ...createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers)), catalogRejection, accountWide, headerReset, failure };
+    return { ...createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers)), catalogRejection, accountWide, headerReset, failure, skipAccountFallback };
   }
 
   const sharedCtx = { provider, model, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log };

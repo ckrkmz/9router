@@ -9,8 +9,23 @@ import KeySection from "./KeySection";
 import { translate, useTf } from "@/i18n/runtime";
 import PropTypes from "prop-types";
 import { Toggle, ModelSelectModal } from "@/shared/components";
+import KeyAccessProgram from "./KeyAccessProgram";
+import { DAYBREAK_BLUE } from "@/shared/constants/keyAccess.js";
 
-export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict }) {
+export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict, onSaved }) {
+  const [draft, setDraft] = useState(null);
+  const locked = apiKey.accessProgram === DAYBREAK_BLUE;
+  return (
+    <>
+      <KeyAccessProgram apiKey={apiKey} onSaved={onSaved} draft={draft} setDraft={setDraft} />
+      {!locked && !draft && (
+        <ModelAccessControls apiKey={apiKey} onChange={onChange} onRequestRestrict={onRequestRestrict} />
+      )}
+    </>
+  );
+}
+
+function ModelAccessControls({ apiKey, onChange, onRequestRestrict }) {
   const tf = useTf();
   const access = apiKey.access || { restricted: false, allow: [] };
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -115,8 +130,10 @@ KeyAccessControls.propTypes = {
   apiKey: PropTypes.shape({
     id: PropTypes.string.isRequired,
     name: PropTypes.string,
+    accessProgram: PropTypes.string,
     access: PropTypes.shape({ restricted: PropTypes.bool, allow: PropTypes.arrayOf(PropTypes.string) }),
   }).isRequired,
   onChange: PropTypes.func.isRequired,
   onRequestRestrict: PropTypes.func.isRequired,
+  onSaved: PropTypes.func.isRequired,
 };

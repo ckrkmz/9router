@@ -60,6 +60,17 @@ describe("handleSystemoneCore for cloudflare-ai decision, extraction, and custom
     };
   }
 
+  it("removes the client access program from native decision payloads", async () => {
+    const body = {
+      state: "Check this request.",
+      questions: { urgent: { type: "noul" } },
+      access_programs: { cyber: "daybreak_blue" },
+    };
+    const r = await callCf({ provider: "cloudflare-ai", model: "@cf/cloudflare/clef" }, body);
+    expect(r.result.success).toBe(true);
+    expect(r.sent).not.toHaveProperty("access_programs");
+  });
+
   it.each([
     ["@cf/cloudflare/clef", "clef"],
     ["@cf/cloudflare/clef-omni", "clef-omni"],

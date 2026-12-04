@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const mocks = vi.hoisted(() => ({ edge: vi.fn(), local: vi.fn(), eleven: vi.fn() }));
+const mocks = vi.hoisted(() => ({ edge: vi.fn(), local: vi.fn(), eleven: vi.fn(), getApiKeyByKey: vi.fn() }));
+vi.mock("@/lib/db/repos/apiKeysRepo.js", async (importOriginal) => ({
+  ...await importOriginal(),
+  getApiKeyByKey: mocks.getApiKeyByKey,
+}));
 vi.mock("open-sse/handlers/ttsCore.js", () => ({
   VOICE_FETCHERS: { "edge-tts": mocks.edge, "local-device": mocks.local, elevenlabs: mocks.eleven },
 }));
@@ -31,6 +35,7 @@ async function remoteVoices(query, key = "valid-router-key") {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.getApiKeyByKey.mockResolvedValue({ id: "fixture", isActive: true, accessProgram: null });
   mocks.edge.mockResolvedValue([
     { ShortName: "zh-CN-XiaoxiaoNeural", FriendlyName: "Xiaoxiao", Locale: "zh-CN", Gender: "Female" },
     { ShortName: "en-US-JennyNeural", FriendlyName: "Jenny", Locale: "en-US", Gender: "Female" },
@@ -50,6 +55,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("public no-auth voice listing (#1551)", () => {
+  it("rejects Daybreak Blue keys before requesting voices", async () => {
+    mocks.getApiKeyByKey.mockResolvedValueOnce({ id: "blue", isActive: true, accessProgram: "daybreak_blue" });
+    expect((await remoteVoices("provider=edge-tts")).status).toBe(403);
+    expect(mocks.edge).not.toHaveBeenCalled();
+  });
+
   it("lists Edge voices with a router API key while dashboard login is required", async () => {
     const res = await remoteVoices("provider=edge-tts&lang=zh");
     expect(res.status).toBe(200);

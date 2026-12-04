@@ -3,7 +3,7 @@
 // pre-change safety backup in migrate.js: when the stored version is lower,
 // one lightweight DB backup is taken before applying schema changes. Forgetting
 // to bump only skips that backup — it does NOT break the additive auto-sync.
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 export const PRAGMA_SQL = `
 PRAGMA journal_mode = WAL;
@@ -93,6 +93,7 @@ export const TABLES = {
       // syncSchemaFromTables() on boot; existing rows read as unrestricted (0).
       accessRestricted: "INTEGER DEFAULT 0",
       accessAllow: "TEXT",
+      accessProgram: "TEXT",
       budget: "TEXT",
       hourlyRequestLimit: "INTEGER", requestHour: "INTEGER NOT NULL DEFAULT -1", hourlyRequests: "INTEGER NOT NULL DEFAULT 0",
       dailyRequestLimit: "INTEGER", requestDay: "INTEGER NOT NULL DEFAULT -1", dailyRequests: "INTEGER NOT NULL DEFAULT 0",
