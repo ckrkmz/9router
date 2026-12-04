@@ -1,3 +1,12 @@
+# v0.5.123-enterprise.37 (2026-12-04)
+
+## Security
+- **Signed updates install offline**: CLI dependencies are pinned and bundled in the release archive. The updater first test-installs the archive with an empty npm cache and no registry access, and aborts before stopping the service if that fails. The enterprise runtime no longer downloads packages (tray, Playwright, wreq) at run time.
+- **OAuth callbacks**: popup messages are accepted only from the opened popup, the exact dashboard or loopback callback origin, and the current `state`. Automatic code exchange requires a short-lived server-issued proof bound to the authorization attempt and session.
+- **Update backups**: `backup.py --no-secrets` removes provider credentials, authenticated proxy URLs and provider header overrides from the database copy and vacuums it. Restoring such a backup requires reconnecting providers.
+- **LLM alias paths**: `/systemone`, `/responses`, `/codex`, `/v1beta` and similar aliases go through the same API key, RPM, budget and policy checks as `/v1/*`.
+- **Tunnel dashboard access**: with `tunnelDashboardAccess` disabled, dashboard pages, `/api/*` (except `/api/health`) and server actions arriving through the reverse proxy return 403.
+
 # v0.5.123-enterprise.36 (2026-12-04)
 
 ## Security
