@@ -5,11 +5,13 @@ import { finishKeyCleanup } from "./migrations/006-encrypted-gateway-keys.js";
 import { keyVerifier, syncVerifierSecret } from "./helpers/keyVerifier.js";
 import fs from "node:fs";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { LEGACY_FILES, DB_DIR } from "./paths.js";
 import { TABLES, buildCreateTableSql, SCHEMA_VERSION } from "./schema.js";
 import { MIGRATIONS, latestVersion } from "./migrations/index.js";
 import { getMetaSync, setMetaSync } from "./helpers/metaStore.js";
 import { makeBackupDir, backupFile, backupDbLite, pruneOldBackups } from "./backup.js";
+import { scrubKeyBackups } from "./scrubKeyBackups.js";
 import { getAppVersion } from "./version.js";
 import { stringifyJson } from "./helpers/jsonCol.js";
 import { FatalStartupError } from "./fatalStartupError.js";
@@ -46,8 +48,10 @@ function importWithAssertion(adapter, tableName, rows, insertFn, rowMeta) {
 }
 
 function readJsonSafe(file) {
-  if (!fs.existsSync(file)) return null;
-  try { return JSON.parse(fs.readFileSync(file, "utf-8")); } catch { return null; }
+  try {
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return null;
+    return JSON.parse(fs.readFileSync(file, "utf-8"));
+  } catch { return null; }
 }
 
 function isFreshDb(adapter) {
@@ -156,9 +160,11 @@ function importLegacyMain(adapter, data) {
 
   importWithAssertion(adapter, "apiKeys", data.apiKeys || [], (k) => {
     if (k.accessProgram != null && k.accessProgram !== DAYBREAK_BLUE) throw new Error("Invalid accessProgram");
+    const scrubbed = data.gatewayKeysScrubbed === true && !Object.hasOwn(k, "key");
+    const key = scrubbed ? randomBytes(32).toString("base64url") : k.key;
     adapter.run(
       `INSERT OR REPLACE INTO apiKeys(id, key_ciphertext, key_verifier, name, machineId, isActive, createdAt, accessProgram) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
-      [k.id, encryptKey(adapter, k.id, 1, k.key), keyVerifier(k.key), k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), k.accessProgram ?? null]
+      [k.id, encryptKey(adapter, k.id, 1, key), keyVerifier(key), k.name || null, k.machineId || null, scrubbed || k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), k.accessProgram ?? null]
     );
   }, (k) => ({ id: k.id ?? null, name: k.name ?? null }));
 
@@ -313,6 +319,7 @@ export async function runMigrationOnce(adapter) {
 
     try { fs.writeFileSync(MIGRATED_MARKER, new Date().toISOString()); } catch {}
     pruneOldBackups();
+    await scrubKeyBackups(adapter);
     _migratedAdapters.add(adapter);
     console.log(`[DB][migrate] JSON → SQLite in ${Date.now() - t0}ms | legacy JSON kept at DATA_DIR | backup: ${backupDir}`);
     return;
@@ -323,5 +330,6 @@ export async function runMigrationOnce(adapter) {
   const newVer = getAppVersion();
   const oldVer = getMetaSync(adapter, "appVersion", null);
   if (oldVer !== newVer) setMetaSync(adapter, "appVersion", newVer);
+  await scrubKeyBackups(adapter);
   _migratedAdapters.add(adapter);
 }

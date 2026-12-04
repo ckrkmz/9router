@@ -1,3 +1,4 @@
+import { logUrl } from "../utils/logUrl.js";
 import { BaseExecutor } from "./base.js";
 import { PROVIDERS } from "../config/providers.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
@@ -141,7 +142,7 @@ export class MimoFreeExecutor extends BaseExecutor {
     const transformedBody = this.transformRequest(model, body);
     const headers = { ...this.buildHeaders(credentials, stream), "Authorization": `Bearer ${jwt}` };
     const bodyStr = JSON.stringify(transformedBody);
-    log?.debug?.("FETCH", `MIMO-FREE → ${url} | body=${bodyStr.length}B`);
+    log?.debug?.("FETCH", `MIMO-FREE → ${logUrl(url)} | body=${bodyStr.length}B`);
 
     const response = await proxyAwareFetch(url, { method: "POST", headers, body: bodyStr, signal }, proxyOptions);
 

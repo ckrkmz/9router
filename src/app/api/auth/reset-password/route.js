@@ -1,15 +1,14 @@
 import { audit, auditActor } from "@/lib/observability/audit";
 import { NextResponse } from "next/server";
-import { updateSettings } from "@/lib/localDb";
+import { INITIAL_PASSWORD_FILE, resetDashboardPassword } from "@/lib/auth/dashboardPassword";
 
-// Reset dashboard password to default by clearing the stored hash.
-// Local-only (enforced by dashboardGuard). Never returns the default literal.
+// Local-only (enforced by dashboardGuard). The password stays on the host.
 export async function POST(request) {
   try {
     const identity = await auditActor(request);
-    await updateSettings({ password: null });
+    await resetDashboardPassword();
     await audit(request, "password.change", { identity });
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, file: INITIAL_PASSWORD_FILE }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

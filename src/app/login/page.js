@@ -194,7 +194,7 @@ export default function LoginPage() {
                   )}
                   {resetHint && (
                     <p className="text-[13px] text-text-muted">
-                      Forgot password? Open <code className="bg-bg-alt px-1 rounded-[5px]">9router</code> CLI on the host → <b>Settings</b> → <b>Reset Password to Default</b>.
+                      Forgot password? Open <code className="bg-bg-alt px-1 rounded-[5px]">9router</code> CLI on the host → <b>Settings</b> → <b>Reset Password</b>.
                     </p>
                   )}
                 </div>
@@ -210,14 +210,8 @@ export default function LoginPage() {
                 </Button>
 
                 <p className="mt-1 text-center text-[12px] text-text-subtle">
-                  Default password is <code className="rounded-[5px] border border-border bg-bg-alt px-1.5 py-px font-mono text-[11px] text-text-muted">123456</code>
+                  Setting up or resetting access? Read <code>initial-password</code> in the data directory on the host. For a new install, use <code>INITIAL_PASSWORD</code> if you configured it.
                 </p>
-                {hasPassword === false && (
-                  <div className="banner-amber flex items-start gap-2 rounded-[8px] px-3 py-2 text-[12px] text-brand-300">
-                    <span className="material-symbols-outlined text-[16px]">shield</span>
-                    <span>If you use the default password, sign in on the 9Router host to change it.</span>
-                  </div>
-                )}
               </form>
             ) : (
               error && <p className="text-[13px] text-danger">{error}</p>

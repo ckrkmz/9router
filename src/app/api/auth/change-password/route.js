@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { isLocalPasswordSetup } from "@/dashboardGuard";
 import { getDashboardAuthSession, setDashboardAuthCookie } from "@/lib/auth/dashboardSession";
-import { validateNewPassword } from "@/lib/auth/dashboardPassword";
+import { removeInitialPasswordFile, validateNewPassword } from "@/lib/auth/dashboardPassword";
 import { ADMIN } from "@/lib/auth/dashboardRoles";
 import { updateSettings } from "@/lib/localDb";
 import { audit, auditActor } from "@/lib/observability/audit";
@@ -13,11 +13,11 @@ const error = (message, status) => NextResponse.json({ error: message }, {
 });
 
 export async function POST(request) {
-  if (!isLocalPasswordSetup(request)) return error("Change the default password from a local connection.", 403);
+  if (!isLocalPasswordSetup(request)) return error("Change the initial password from a local connection.", 403);
   const cookieStore = await cookies();
   const session = await getDashboardAuthSession(cookieStore.get("auth_token")?.value);
   if (session?.role !== ADMIN || session.mustChangePassword !== true) {
-    return error("Sign in locally to change the default password.", 403);
+    return error("Sign in locally to change the initial password.", 403);
   }
   const body = await request.json().catch(() => null);
   if (!body || Object.keys(body).length !== 1 || !Object.hasOwn(body, "newPassword")) {
@@ -30,6 +30,7 @@ export async function POST(request) {
   const identity = await auditActor(request);
   const settings = await updateSettings({ password }, { expectedSessionEpoch: session.sessionEpoch });
   if (!settings) return error("The session has changed. Sign in again.", 409);
+  removeInitialPasswordFile();
   await audit(request, "password.change", { identity });
   await setDashboardAuthCookie(cookieStore, request, { role: ADMIN }, settings);
   return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });

@@ -570,7 +570,7 @@ export class GrokWebExecutor extends BaseExecutor {
       if (kind === "video") {
         const videoUrl = findGrokVideoUrl(text);
         if (!videoUrl) {
-          log?.warn?.("GROK-WEB", `no video URL in stream, tail: ${text.slice(-300)}`);
+          log?.warn?.("GROK-WEB", "no video URL in stream");
           throw new Error("grok returned no video asset — quota may be exhausted (1 video/day) or the prompt was moderated");
         }
         const dl = await grokTlsFetch(videoUrl.startsWith("http") ? videoUrl : `https://assets.grok.com/${videoUrl}`, {

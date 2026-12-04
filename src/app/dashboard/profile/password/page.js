@@ -30,7 +30,7 @@ export default function PasswordSetupPage() {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <Card padding="lg" className="w-full max-w-sm">
-        <h1 className="mb-2 text-xl font-medium">Change the default password</h1>
+        <h1 className="mb-2 text-xl font-medium">Change the initial password</h1>
         <p className="mb-4 text-text-muted">Set a new password to continue to the dashboard.</p>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <label htmlFor="new-password">New password</label>

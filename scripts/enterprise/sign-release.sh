@@ -5,9 +5,8 @@
 #   scripts/enterprise/sign-release.sh 0.5.123-enterprise.22
 #
 # The "Enterprise release" workflow creates the release as a draft, which hosts do not
-# see (releases/latest skips drafts). This script checks that the draft was built from
-# a commit already on the local branch, that the tarball matches its checksum and
-# version, signs the .sha256 with the release key and publishes the release.
+# see (releases/latest skips drafts). Use pack-release.sh and upload its assets to
+# the draft before signing. This verifies the draft against the local build.
 set -euo pipefail
 export LC_ALL=C
 
@@ -19,6 +18,13 @@ key="${RELEASE_SIGNING_KEY:-$HOME/.ssh/9router-release-signing}"
 here="$(cd "$(dirname "$0")" && pwd)"
 signers="$here/release-signers"
 name="9router-$ver.tgz"
+manifest="${XDG_STATE_HOME:-$HOME/.local/state}/9router-release/$ver"
+[[ -f "$manifest" && ! -L "$manifest" && -r "$manifest" ]] ||
+  { echo "Local manifest missing; run pack-release.sh $ver first." >&2; exit 1; }
+record="$(< "$manifest")"
+[[ "$record" =~ ^([0-9a-f]{40})[[:space:]]([0-9a-f]{64})$ ]] ||
+  { echo "Malformed local release manifest for $ver." >&2; exit 1; }
+packed_sha=${BASH_REMATCH[1]} packed_digest=${BASH_REMATCH[2]}
 
 [[ -r "$key" ]] || { echo "Signing key not found: $key" >&2; exit 1; }
 work="$(mktemp -d)"
@@ -27,8 +33,9 @@ trap 'rm -rf -- "$work"' EXIT
 draft="$(gh release view "v$ver" --repo "$repo" --json isDraft -q .isDraft)"
 [[ "$draft" == true ]] || { echo "v$ver is not a draft release; refusing to re-sign a published release" >&2; exit 1; }
 sha="$(gh api "repos/$repo/releases" --paginate \
-  -q ".[] | select(.tag_name == \"v$ver\") | .target_commitish" | head -n 1)"
+  -q ".[] | select(.tag_name == \"v$ver\") | .target_commitish")"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Release target is not a commit sha: $sha" >&2; exit 1; }
+[[ "$sha" == "$packed_sha" ]] || { echo 'Draft release target differs from the locally packed commit.' >&2; exit 1; }
 git -C "$here" cat-file -e "$sha^{commit}" 2>/dev/null \
   && git -C "$here" merge-base --is-ancestor "$sha" HEAD \
   || { echo "Release commit $sha is not on the local branch; review it before signing" >&2; exit 1; }
@@ -36,6 +43,9 @@ git -C "$here" cat-file -e "$sha^{commit}" 2>/dev/null \
 gh release download "v$ver" --repo "$repo" --dir "$work" --pattern "$name" --pattern "$name.sha256"
 grep -qxE "[0-9a-f]{64}  ${name//./\\.}" "$work/$name.sha256" || { echo "Malformed checksum file" >&2; exit 1; }
 (cd "$work" && sha256sum --quiet -c "$name.sha256")
+actual="$(sha256sum "$work/$name")"
+[[ "${actual%% *}" == "$packed_digest" ]] ||
+  { echo 'Draft tarball differs from the local build; upload the assets from pack-release.sh.' >&2; exit 1; }
 pkg_ver="$(tar -xzOf "$work/$name" package/package.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).version))')"
 [[ "$pkg_ver" == "$ver" ]] || { echo "Tarball version $pkg_ver differs from $ver" >&2; exit 1; }
 

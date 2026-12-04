@@ -38,6 +38,8 @@ import {
 } from "@/shared/constants/keyAccess.js";
 import { errorResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
+import { DAYBREAK_BLUE_UNAVAILABLE } from "open-sse/config/accessPrograms.js";
+import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 import * as log from "../utils/logger.js";
 
 const lower = (s) => String(s).toLowerCase();
@@ -118,9 +120,16 @@ async function isModelStringAllowed(ctx, requested) {
   return sets.models.has(canonicalModel(info.provider, info.model));
 }
 
-export function keyAccessDeniedResponse(ctx, requested) {
+export function keyAccessDeniedResponse(ctx, requested, message = keyAccessDeniedMessage(requested)) {
   log.warn("AUTH", `key-access: key "${ctx.keyName}" denied "${requested}"`);
-  return errorResponse(HTTP_STATUS.FORBIDDEN, keyAccessDeniedMessage(requested));
+  return errorResponse(HTTP_STATUS.FORBIDDEN, message);
+}
+
+export function enforceContextMarkerAccess(ctx, requested) {
+  if (ctx?.accessProgram === DAYBREAK_BLUE && stripModelContextMarker(requested).contextMarker) {
+    return keyAccessDeniedResponse(ctx, requested, DAYBREAK_BLUE_UNAVAILABLE);
+  }
+  return null;
 }
 
 export function enforceChatOnlyAccessProgram(ctx, requested) {
@@ -132,8 +141,10 @@ export function enforceChatOnlyAccessProgram(ctx, requested) {
  * Call with the requested string BEFORE combo expansion.
  * @returns {Promise<Response|null>} a 403 Response, or null when allowed.
  */
-export async function enforceKeyAccess(ctx, requested, { chat = true } = {}) {
+export async function enforceKeyAccess(ctx, requested, { chat = true, rawModel = requested } = {}) {
   if (!ctx) return null;
+  const denied = enforceContextMarkerAccess(ctx, rawModel);
+  if (denied) return denied;
   if (typeof requested !== "string" || !requested) return keyAccessDeniedResponse(ctx, String(requested ?? ""));
   if (!chat && ctx.accessProgram === DAYBREAK_BLUE) return keyAccessDeniedResponse(ctx, requested);
   const info = await getModelInfo(requested);
@@ -218,7 +229,8 @@ export async function filterModelsListForKey(ctx, list) {
   const out = [];
   for (const entry of list) {
     if (!entry?.id) continue;
-    if (ctx.accessProgram === DAYBREAK_BLUE && entry.kind && entry.kind !== "llm") continue;
+    if (ctx.accessProgram === DAYBREAK_BLUE &&
+        ((entry.kind && entry.kind !== "llm") || stripModelContextMarker(entry.id).contextMarker)) continue;
     if (entry.owned_by === KEY_ACCESS_COMBO_OWNER) {
       if (sets.combos.has(lower(entry.id))) out.push(entry);
       continue;

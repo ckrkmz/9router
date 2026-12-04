@@ -9,6 +9,7 @@ import {
   isFreshSocketReplayEnabled,
 } from "../config/runtimeConfig.js";
 import { dbg } from "./debugLog.js";
+import { logUrl } from "./logUrl.js";
 import { ensureClaudeCliVersion, applyClaudeCliVersion } from "./claudeCliVersion.js";
 
 const CLAUDE_UA_PROBE = /claude-cli\/\d/;
@@ -130,7 +131,7 @@ async function tryGotScrapingFetch(url, options) {
     }
     return res;
   } catch (e) {
-    console.warn(`[ProxyFetch] got-scraping request failed, fallback to native fetch: ${e.message}`);
+    console.warn(`[ProxyFetch] got-scraping request failed, fallback to native fetch: ${logUrl(url)}`);
     return null;
   }
 }
@@ -168,34 +169,6 @@ const HTTP_SUCCESS_MAX = 300;
 function normalizeString(value) {
   if (value === undefined || value === null) return "";
   return String(value).trim();
-}
-
-/** scheme://host:port only — never credentials. */
-function safeProxyHost(proxyUrl) {
-  try {
-    const parsed = new URL(String(proxyUrl));
-    return `${parsed.protocol}//${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}`;
-  } catch {
-    return "unparseable-proxy-url";
-  }
-}
-
-/** Destination host only, never the full URL (which may carry a query/path). */
-function safeTargetHost(url) {
-  try {
-    return new URL(typeof url === "string" ? url : url.toString()).host;
-  } catch {
-    return "unparseable-url";
-  }
-}
-
-function safeTargetPath(url) {
-  try {
-    const { origin, pathname } = new URL(url);
-    return origin + pathname;
-  } catch {
-    return "unparseable-url";
-  }
 }
 
 /**
@@ -398,7 +371,7 @@ async function fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket = f
     const allowInsecure = process.env.ALLOW_INSECURE_TLS_FALLBACK === "true" || process.env.ALLOW_INSECURE_TLS_FALLBACK === "1";
     if (isTlsCertError(err)) {
       if (isStrictSsl || !allowInsecure || !isBodyReplaySafe(options.body)) throw err;
-      console.warn(`[ProxyFetch] TLS cert verification failed, retrying with insecure TLS: ${safeTargetPath(url)}`);
+      console.warn(`[ProxyFetch] TLS cert verification failed, retrying with insecure TLS: ${logUrl(url)}`);
       const insecureDispatcher = await getDispatcher(proxyUrl, true, forceFreshSocket);
       return await rawFetch(url, { ...options, dispatcher: insecureDispatcher });
     }
@@ -414,7 +387,7 @@ async function fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket = f
       && isFreshSocketReplayEnabled()
       && isStaleSocketError(err)
     ) {
-      dbg("FETCH", `stale keep-alive socket, retrying on fresh socket: ${safeTargetPath(url)}`);
+      dbg("FETCH", `stale keep-alive socket, retrying on fresh socket: ${logUrl(url)}`);
       return await fetchWithTlsFallback(url, options, proxyUrl, true);
     }
     throw err;
@@ -530,7 +503,7 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
       const res = await options.directFetch(url, { ...options, proxyUrl }, proxyUrl);
       // Reported only after the adapter that holds the tunnel returned.
       const via = res?.headers?.get?.("x-9r-proxy-via");
-      dbg("PROXY", `PROXY ROUTING VERIFIED | ${safeTargetHost(targetUrl)} | transport=adapter | proxy=${via || safeProxyHost(proxyUrl)} | status=${res?.status}`);
+      dbg("PROXY", `PROXY ROUTING VERIFIED | ${logUrl(targetUrl)} | transport=adapter | proxy=${logUrl(via || proxyUrl)} | status=${res?.status}`);
       return res;
     } catch (err) {
       if (proxyOptions?.strictProxy === true) {
@@ -551,7 +524,7 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
         if (proxyOptions?.strictProxy === true) {
           throw new Error(`[ProxyFetch] Proxy required but failed (strictProxy=true): ${proxyError.message}`);
         }
-        console.warn(`[ProxyFetch] Proxy failed, falling back to direct bypass: ${safeTargetPath(targetUrl)}`);
+        console.warn(`[ProxyFetch] Proxy failed, falling back to direct bypass: ${logUrl(targetUrl)}`);
       }
     }
     // No proxy — manually resolve real IP to bypass DNS spoof
@@ -561,7 +534,7 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
       if (realIP) return await createBypassRequest(parsedUrl, realIP, options);
     } catch (error) {
       if (isTlsCertError(error)) throw error;
-      console.warn(`[ProxyFetch] MITM bypass failed: ${safeTargetPath(targetUrl)}`);
+      console.warn(`[ProxyFetch] MITM bypass failed: ${logUrl(targetUrl)}`);
     }
   }
 
@@ -574,7 +547,7 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
       if (proxyOptions?.strictProxy === true) {
         throw new Error(`[ProxyFetch] Proxy required but failed (strictProxy=true): ${proxyError.message}`);
       }
-      console.warn(`[ProxyFetch] Proxy failed, falling back to direct: ${safeTargetPath(targetUrl)}`);
+      console.warn(`[ProxyFetch] Proxy failed, falling back to direct: ${logUrl(targetUrl)}`);
       return fetchWithTlsFallback(url, options, null, forceFreshSocket);
     }
   }

@@ -74,8 +74,13 @@ describe.each([["native", createNodeSqliteAdapter], ["sql.js", createSqlJsAdapte
     const { GET } = await import("@/app/api/keys/route.js");
     expect(await (await GET(new Request("http://localhost/api/keys"))).json()).toMatchObject({ keys: [{ key, keyVersion: 3 }] });
     const backups = path.join(dir, "db", "backups");
-    const bak = new DatabaseSync(path.join(backups, fs.readdirSync(backups)[0], "data.sqlite"), { readOnly: true });
-    try { expect(bak.prepare("SELECT * FROM apiKeys").get()).toEqual(old); } finally { bak.close(); }
+    const backupFile = path.join(backups, fs.readdirSync(backups)[0], "data.sqlite");
+    const bak = new DatabaseSync(backupFile, { readOnly: true });
+    try {
+      expect(bak.prepare("SELECT * FROM apiKeys").get()).toEqual({ ...old, key: null });
+      expect(bak.prepare("SELECT apiKey FROM usageHistory").get().apiKey).toBe(ref);
+    } finally { bak.close(); }
+    expect(fs.readFileSync(backupFile).includes(key)).toBe(false);
     for (const f of [file, file + "-wal"]) if (fs.existsSync(f)) expect(fs.readFileSync(f).includes(key)).toBe(false);
     const snapshot = rows("apiKeys");
     await reopen(); await migrate(db);

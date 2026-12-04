@@ -229,10 +229,17 @@ restore_permissions() {
 }
 
 revert() {
+  local failed=0 status=0
   systemctl stop -- "$service" || return 1
-  rm -f -- "$drop_in" || return 1
-  restore_permissions || return 1
-  reload_restart || return 1
+  rm -f -- "$drop_in" || failed=1
+  restore_permissions || status=$?
+  if (( status == 2 )); then
+    printf '%s\n' 'Permission restore skipped unsafe DATA_DIR entries listed above.' >&2
+  elif (( status != 0 )); then
+    printf '%s\n' 'Permission restore failed; attempting to restart the service.' >&2
+  fi
+  reload_restart || failed=1
+  (( failed == 0 && status == 0 )) || return 1
   rm -f -- "$active"
 }
 

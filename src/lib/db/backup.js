@@ -16,9 +16,15 @@ const KEEP_BACKUPS = 3;
 // Tables excluded from safety backups (large, non-critical, reproducible).
 const BACKUP_EXCLUDE_TABLES = ["requestDetails"];
 
+export function isSafeBackupDirectory(dir) {
+  return fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() &&
+    fs.realpathSync(dir) === path.resolve(dir);
+}
+
 export function makeBackupDir(label) {
   // Create the backup root inside the migration's required-backup guard.
   fs.mkdirSync(BACKUPS_DIR, { recursive: true, mode: 0o700 });
+  if (!isSafeBackupDirectory(BACKUPS_DIR)) throw new Error("Unsafe backup directory");
   // A dotted version inside the slug looks like a JWT to the log redactor.
   const ver = getAppVersion().replaceAll(".", "-");
   const slug = `${label}-${ver}-${timestampSlug()}`;
@@ -26,10 +32,11 @@ export function makeBackupDir(label) {
 }
 
 export function backupFile(srcPath, destDir, destName = null) {
-  if (!fs.existsSync(srcPath)) return null;
+  if (!fs.lstatSync(srcPath, { throwIfNoEntry: false })?.isFile()) return null;
   const name = destName || path.basename(srcPath);
   const dest = path.join(destDir, name);
-  fs.copyFileSync(srcPath, dest);
+  fs.copyFileSync(srcPath, dest, fs.constants.COPYFILE_EXCL);
+  if (process.platform !== "win32") fs.chmodSync(dest, 0o600);
   return dest;
 }
 
@@ -69,13 +76,20 @@ export function backupDbLite(adapter, destDir, destName = "data.sqlite") {
 }
 
 export function pruneOldBackups() {
-  if (!fs.existsSync(BACKUPS_DIR)) return;
-  const entries = fs.readdirSync(BACKUPS_DIR, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
-    .map((e) => ({ name: e.name, full: path.join(BACKUPS_DIR, e.name), mtime: fs.statSync(path.join(BACKUPS_DIR, e.name)).mtimeMs }))
-    .sort((a, b) => b.mtime - a.mtime);
-
-  for (const old of entries.slice(KEEP_BACKUPS)) {
-    try { fs.rmSync(old.full, { recursive: true, force: true }); } catch {}
+  try {
+    if (!isSafeBackupDirectory(BACKUPS_DIR)) return;
+    const entries = fs.readdirSync(BACKUPS_DIR, { withFileTypes: true })
+      .filter(e => e.isDirectory())
+      .map(e => {
+        const full = path.join(BACKUPS_DIR, e.name);
+        return { full, info: fs.lstatSync(full, { throwIfNoEntry: false }) };
+      })
+      .filter(e => e.info?.isDirectory())
+      .sort((a, b) => b.info.mtimeMs - a.info.mtimeMs);
+    for (const old of entries.slice(KEEP_BACKUPS)) {
+      try { fs.rmSync(old.full, { recursive: true, force: true }); } catch {}
+    }
+  } catch (error) {
+    console.warn("[DB] Backup pruning failed:", error.code || error.name);
   }
 }

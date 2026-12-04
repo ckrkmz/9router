@@ -35,11 +35,13 @@ def read_env(path, optional):
             raise
 
 
-def entry_type(info):
+def entry_type(info, restoring):
     if stat.S_ISDIR(info.st_mode):
         return "d"
     if stat.S_ISREG(info.st_mode):
         if info.st_nlink != 1:
+            if restoring:
+                return None
             raise ValueError("DATA_DIR contains a hard-linked file")
         return "f"
     return None
@@ -69,9 +71,10 @@ def change_permissions(fd, path, kind, info, restoring, owner, originals, env_pa
 
 
 def entries(data, root):
-    for relative, _, files, parent in os.fwalk(".", dir_fd=root, follow_symlinks=False):
+    for relative, dirs, files, parent in os.fwalk(".", dir_fd=root, follow_symlinks=False):
         path = os.path.normpath(os.path.join(data, relative))
         yield path, parent
+        files.extend(name for name in dirs if stat.S_ISLNK(os.lstat(name, dir_fd=parent).st_mode))
         for name in files:
             fd = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=parent)
             try:
@@ -97,11 +100,16 @@ if __name__ == "__main__":
         elif action == "apply":
             owner = tuple(map(int, args))
         env_path = os.path.join(data, ".env")
+        skipped = False
+        failed = False
         with directory(data) as root:
             for path, fd in entries(data, root):
                 info = os.fstat(fd)
-                kind = entry_type(info)
+                kind = entry_type(info, restoring)
                 if kind is None:
+                    if restoring:
+                        print(f"Skipped unsafe DATA_DIR entry: {os.path.relpath(path, data)!r}", file=sys.stderr)
+                        skipped = True
                     continue  # Neither follow symlinks nor change special files.
                 if action in ("check", "snapshot"):
                     if kind == "f" and info.st_mode & 0o6000:
@@ -110,4 +118,15 @@ if __name__ == "__main__":
                         record = f"{info.st_uid}:{info.st_gid}:{stat.S_IMODE(info.st_mode):o}:{kind} {path}\0"
                         sys.stdout.buffer.write(os.fsencode(record))
                 else:
-                    change_permissions(fd, path, kind, info, restoring, owner, originals, env_path)
+                    try:
+                        change_permissions(fd, path, kind, info, restoring, owner, originals, env_path)
+                    except OSError as error:
+                        if not restoring:
+                            raise
+                        print(f"Cannot restore DATA_DIR entry {os.path.relpath(path, data)!r}: {error.strerror}",
+                              file=sys.stderr)
+                        failed = True
+        if failed:
+            sys.exit(1)
+        if skipped:
+            sys.exit(2)

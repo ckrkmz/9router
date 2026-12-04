@@ -1,3 +1,4 @@
+import { logUrl } from "../utils/logUrl.js";
 import {
   buildKiroCreateResponseUrl,
   buildKiroCreateResponseBody,
@@ -447,7 +448,7 @@ export class KiroExecutor extends BaseExecutor {
     const crBody = buildKiroCreateResponseBody({ body, credentials, model });
     const headers = buildKiroCreateResponseHeaders({ credentials, body });
 
-    log?.debug?.("KIRO", `CreateResponse -> ${url} | model=${crBody.model}`);
+    log?.debug?.("KIRO", `CreateResponse -> ${logUrl(url)} | model=${crBody.model}`);
 
     let response;
     try {

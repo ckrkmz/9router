@@ -13,6 +13,7 @@ const migration = {
       db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_key_verifier ON apiKeys(key_verifier)");
       db.exec(buildCreateTableSql("retiredKeyFingerprints", TABLES.retiredKeyFingerprints));
       for (const row of db.all("SELECT id, key FROM apiKeys WHERE key_verifier IS NULL")) {
+        if (row.key === null && db.get("SELECT 1 FROM _meta WHERE key='gatewayKeysScrubbed' AND value='1'")) continue;
         db.run("UPDATE apiKeys SET key_verifier=? WHERE id=? AND key_verifier IS NULL", [keyVerifier(row.key), row.id]);
       }
     });

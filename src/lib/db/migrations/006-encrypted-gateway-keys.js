@@ -3,6 +3,7 @@ import { TABLES, buildCreateTableSql } from "../schema.js";
 import { initializeEncryption, encryptKey } from "../helpers/keyEncryption.js";
 import { keyVerifier, stampVerifierSecret } from "../helpers/keyVerifier.js";
 import { FatalStartupError } from "../fatalStartupError.js";
+import { randomBytes } from "node:crypto";
 
 // Kept across crashes between the schema commit and physical page cleanup.
 export function finishKeyCleanup(db) {
@@ -14,7 +15,7 @@ export function finishKeyCleanup(db) {
   db.flush?.();
 }
 
-function redactLegacyUsage(db) {
+export function redactLegacyUsage(db) {
   const hasTable = name => db.get("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]);
   if (hasTable("usageHistory")) {
     let after = 0;
@@ -60,7 +61,12 @@ const migration = {
           AND type IN ('index','trigger') AND sql IS NOT NULL AND name NOT IN ('idx_ak_key','idx_key_verifier')`);
         db.exec(buildCreateTableSql("apiKeys_new", TABLES.apiKeys).replace(" IF NOT EXISTS", ""));
         const insert = `INSERT INTO apiKeys_new (${[...retained, "key_ciphertext"]}) VALUES (${Array(retained.length + 1).fill("?")})`;
+        const scrubbed = db.get("SELECT 1 FROM _meta WHERE key='gatewayKeysScrubbed' AND value='1'");
         for (const row of db.all("SELECT * FROM apiKeys")) {
+          if (scrubbed && row.key === null) {
+            row.key = randomBytes(32).toString("base64url");
+            row.isActive = 0;
+          }
           row.key_verifier = keyVerifier(row.key);
           db.run(insert, [...retained.map(c => row[c]), encryptKey(db, row.id, row.key_version, row.key)]);
         }

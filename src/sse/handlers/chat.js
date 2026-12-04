@@ -95,7 +95,8 @@ async function dispatchChat(request, clientRawRequest = null) {
   // Claude Code marks a 1M-context request as `<model>[1m]`; the marker matches
   // no combo, alias or provider/model pair, so it must not reach resolution.
   // The capability travels in the anthropic-beta header, forwarded as-is.
-  const { model: modelStr, contextMarker } = stripModelContextMarker(body.model);
+  const rawModel = body.model;
+  const { model: modelStr, contextMarker } = stripModelContextMarker(rawModel);
   if (contextMarker) body.model = modelStr;
 
   const session = resolveSessionIdentity({ headers: clientRawRequest?.headers, body });
@@ -136,7 +137,7 @@ async function dispatchChat(request, clientRawRequest = null) {
   // models. Checked once on the requested target, before bypass, combo expansion
   // and any credential lookup; an allowed combo grants the members it routes to.
   const keyAccess = await getKeyAccessContext(request);
-  const keyAccessDenied = await enforceKeyAccess(keyAccess, modelStr);
+  const keyAccessDenied = await enforceKeyAccess(keyAccess, modelStr, { rawModel });
   if (keyAccessDenied) return keyAccessDenied;
 
   // Bypass naming/warmup requests before combo rotation to avoid wasting rotation slots

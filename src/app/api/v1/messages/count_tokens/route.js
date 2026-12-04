@@ -1,4 +1,6 @@
 import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
+import { enforceContextMarkerAccess, getKeyAccessContext } from "@/sse/services/keyAccess.js";
+import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -86,6 +88,10 @@ async function dispatchPost(request) {
     });
   }
 
+  if (stripModelContextMarker(body?.model).contextMarker) {
+    const denied = enforceContextMarkerAccess(await getKeyAccessContext(request), body.model);
+    if (denied) return denied;
+  }
   const inputTokens = estimateAnthropicInputTokens(body);
 
   return new Response(JSON.stringify({

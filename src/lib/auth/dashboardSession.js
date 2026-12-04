@@ -82,6 +82,7 @@ export async function getDashboardAuthSession(token) {
       // Cookies issued by older versions using the default were unrestricted.
       // Require a fresh local login to obtain a password setup session.
       if ((payload.mustChangePassword === true) !== await usesDefaultPassword(settings)) return null;
+      if (payload.mustChangePassword && payload.passwordSetup !== true) return null;
     }
     return payload;
   } catch {

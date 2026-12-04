@@ -10,8 +10,10 @@ and [log privacy](architecture/log-privacy.md).
   with its environment file, service account, `DATA_DIR`, and `PORT`.
 - Use port `20128` unless the deployment configures another port. Limit direct
   network access and put a trusted reverse proxy in front of the service.
-- Set `JWT_SECRET` and a unique `INITIAL_PASSWORD` before first launch; do not
-  use the default password. Set deployment-specific `API_KEY_SECRET` and
+- Set `JWT_SECRET` and, for remote setup, a unique `INITIAL_PASSWORD` before first launch.
+  With no password configured, read `DATA_DIR/initial-password` on the host and
+  sign in locally to change it. The CLI's **Reset Password** action generates
+  a new file and revokes existing sessions. Set deployment-specific `API_KEY_SECRET` and
   `MACHINE_ID_SALT` as well. Store secrets in a restricted environment file,
   not in source control or logs. Preserve them for recovery.
 - Start and inspect the service using `systemctl start 9router.service` and
@@ -19,6 +21,8 @@ and [log privacy](architecture/log-privacy.md).
 - Set `DATA_DIR` explicitly. SQLite lives at `DATA_DIR/db/data.sqlite`, with
   WAL/SHM sidecars; migration backups live under `DATA_DIR/db/backups/`.
   Encryption keys, machine identity, and catalog files also live in `DATA_DIR`.
+  Legacy recovery files have their plaintext gateway keys removed after migration.
+  If you restore one of those files, rotate or reissue the affected keys.
 - Use Node 22.5+ with the signed enterprise CLI for built-in SQLite.
   `ALLOW_SQLJS=1` opts into the bundled in-memory fallback, which can lose
   writes on a crash. The enterprise CLI does not download SQLite or Unix tray
@@ -63,10 +67,11 @@ a fixed public HTTPS destination and never follows redirects.
 
 ## Signed Updates
 
-- A release maintainer runs `scripts/enterprise/sign-release.sh <version>`
-  outside CI. It verifies the draft artifact and version, signs the checksum
-  using the release signing key, and publishes the GitHub Release. Protect the
-  private key separately from the release host and CI.
+- A release maintainer runs `scripts/enterprise/pack-release.sh <version> [<commit>]`
+  outside CI, then uploads the tarball and checksum it produced to the matching
+  draft release. From the same machine, run `scripts/enterprise/sign-release.sh <version>`.
+  It checks the draft commit and archive against the local manifest, signs the
+  checksum, and publishes the release. Protect the private key separately from CI.
 - On the host, root runs `scripts/enterprise/install-updater.sh` once. It
   installs the updater, trusted public signers and systemd path/service units.
   Check availability with `update --check`.
@@ -122,6 +127,8 @@ a fixed public HTTPS destination and never follows redirects.
 - Review `scripts/enterprise/harden-service.sh` in its default dry-run mode;
   root can use `--apply` to run the service as a dedicated account with a systemd
   hardening drop-in. The script supports `--revert` and records permissions.
+  Revert reports hard links and special files it skipped and still attempts to
+  restart the service. Review the listed paths before retrying.
 - Protect the data directory and environment file with restrictive ownership
   and permissions. Review firewall rules, proxy trust, service status, and
   disk capacity regularly.

@@ -51,6 +51,9 @@ import { POST as chat } from "@/app/api/v1/chat/completions/route.js";
 import { POST as responses } from "@/app/api/v1/responses/route.js";
 import { POST as compact } from "@/app/api/v1/responses/compact/route.js";
 import { POST as messages } from "@/app/api/v1/messages/route.js";
+import { POST as countTokens } from "@/app/api/v1/messages/count_tokens/route.js";
+import { filterModelsListForKey, keyAccessForRecord } from "@/sse/services/keyAccess.js";
+import { DAYBREAK_BLUE_UNAVAILABLE } from "open-sse/config/accessPrograms.js";
 
 const chatInput = { messages: [{ role: "user", content: "hello" }] };
 const responsesInput = { input: "hello" };
@@ -92,6 +95,28 @@ function request(path, body, key, model = "cx/gpt-6-sol") {
 const sent = () => JSON.parse(mocks.upstream.mock.calls.at(-1)[1].body);
 
 describe("Daybreak Blue wire policy", () => {
+  it.each([...sources, ["/v1/messages/count_tokens", countTokens, chatInput]])(
+    "rejects extended context before credential lookup on %s", async (path, route, input) => {
+      const denied = await route(request(path, input, blueKey, "cx/gpt-6-sol[1M]"));
+      expect(denied.status).toBe(403);
+      expect(await denied.json()).toMatchObject({ error: { code: "permission_denied", message: DAYBREAK_BLUE_UNAVAILABLE } });
+      expect(mocks.getProviderCredentials).not.toHaveBeenCalled();
+      expect(mocks.upstream).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps extended context available to other keys", async () => {
+    await chat(request(sources[0][0], chatInput, ordinaryKey, "cx/gpt-6-sol[1m]"));
+    expect(sent().model).toBe("gpt-6-sol");
+  });
+
+  it("excludes extended context variants from the Blue model list", async () => {
+    const ordinary = { id: "cx/gpt-6-sol", kind: "llm" };
+    const models = [ordinary, { ...ordinary, id: ordinary.id + "[1m]" }];
+    expect(await filterModelsListForKey(keyAccessForRecord(mocks.keys.get(blueKey)), models)).toEqual([ordinary]);
+    expect(await filterModelsListForKey(keyAccessForRecord(mocks.keys.get(ordinaryKey)), models)).toEqual(models);
+  });
+
   it.each(sources)("injects only the policy flag for %s", async (path, route, input) => {
     await route(request(path, input, blueKey));
     expect(sent()).toMatchObject({ access_programs: blueFlag, input: expect.anything() });

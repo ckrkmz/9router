@@ -97,7 +97,7 @@ Set these in `.env` before exposing the server. The defaults are for local trial
 
 | Variable | Purpose |
 |---|---|
-| `INITIAL_PASSWORD` | First dashboard password. The default `123456` must be changed. |
+| `INITIAL_PASSWORD` | Optional first dashboard password. If unset, read the one-time password from `initial-password` in the data directory and change it after signing in locally. |
 | `JWT_SECRET` | Signs the session cookie. |
 | `API_KEY_SECRET` | Secret used for gateway API keys. Change the example value. |
 | `MACHINE_ID_SALT` | Salt for machine-bound identifiers. |

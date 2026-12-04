@@ -432,8 +432,8 @@ async function updateSettings(data) {
 }
 
 /**
- * Reset dashboard password to default (clears stored hash server-side)
- * @returns {Promise<Object>} { success }
+ * Create a new one-time dashboard password on the server.
+ * @returns {Promise<Object>} { success, file }
  */
 async function resetPassword() {
   return makeRequest("POST", "/api/auth/reset-password");

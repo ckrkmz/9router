@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { chmodSync, copyFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,8 @@ vi.mock("next/headers", () => ({
 
 const scratch = mkdtempSync(join(tmpdir(), "9router-password-"));
 const data = join(scratch, "data");
-let db, repo, login, logout, change, guard, session;
+const initialFile = join(data, "initial-password");
+let db, repo, login, logout, change, reset, guard, session;
 let originalEnv;
 const peer = "setup-test-peer";
 const origin = "http://localhost";
@@ -47,6 +48,7 @@ beforeAll(async () => {
   ({ POST: login } = await import("@/app/api/auth/login/route"));
   ({ POST: logout } = await import("@/app/api/auth/logout/route"));
   ({ POST: change } = await import("@/app/api/auth/change-password/route"));
+  ({ POST: reset } = await import("@/app/api/auth/reset-password/route"));
 });
 afterAll(() => {
   db?.close();
@@ -59,28 +61,55 @@ afterAll(() => {
 beforeEach(async () => {
   vi.stubEnv("INITIAL_PASSWORD", undefined);
   jar.clear();
+  rmSync(initialFile, { force: true });
   await repo.updateSettings({ requireLogin: true, password: null });
 });
 afterEach(() => vi.unstubAllEnvs());
 
 describe("default password policy", () => {
   it.each([
-    { source: "unset", password: "123456" },
     { source: "explicit default", initial: "123456", password: "123456" },
     { source: "legacy example", initial: "change-me", password: "change-me" },
-    { source: "stored default hash", stored: true, password: "123456" },
-    { source: "stored legacy example hash", stored: true, password: "change-me" },
-  ])("restricts password login for the $source", async ({ initial, stored, password }) => {
-    vi.stubEnv("INITIAL_PASSWORD", stored ? "overridden-initial-password" : initial);
-    if (stored) {
-      await repo.updateSettings({ password: await bcrypt.hash(password, 4) });
-    }
+  ])("restricts password login for the $source", async ({ initial, password }) => {
+    vi.stubEnv("INITIAL_PASSWORD", initial);
     const body = { password };
     const response = await signIn({ ip: "198.51.100.2", proxied: true, body });
     expect(response.status).toBe(403);
-    expect((await response.json()).error).toMatch(/Default password must be changed/);
+    expect((await response.json()).error).toMatch(/initial password must be changed/);
     expect(jar.has("auth_token")).toBe(false);
     expect(await (await signIn({ body })).json()).toMatchObject({ success: true, mustChangePassword: true });
+  });
+
+  it.each(["123456", "change-me"])("rejects the known password %s even when a legacy hash is stored", async password => {
+    await repo.updateSettings({ password: await bcrypt.hash(password, 4) });
+    const response = await signIn({ body: { password } });
+    expect(response.status).toBe(401);
+    expect(jar.has("auth_token")).toBe(false);
+  });
+
+  it("creates one hash and private file across concurrent initial logins", async () => {
+    const responses = await Promise.all([signIn(), signIn({ body: { password: "change-me" } })]);
+    expect(responses.map(response => response.status)).toEqual([401, 401]);
+    const initial = readFileSync(initialFile, "utf8").trim();
+    const settings = await repo.getSettings();
+    expect(await bcrypt.compare(initial, settings.password)).toBe(true);
+    expect(JSON.stringify(settings)).not.toContain(initial);
+    if (process.platform !== "win32") expect(statSync(initialFile).mode & 0o777).toBe(0o600);
+    expect(await (await signIn({ body: { password: initial } })).json()).toMatchObject({ success: true, mustChangePassword: true });
+  });
+
+  it.skipIf(process.platform === "win32")("reset replaces a symlink, keeps the password off the wire, and overrides INITIAL_PASSWORD", async () => {
+    vi.stubEnv("INITIAL_PASSWORD", "123456");
+    const target = join(scratch, "unrelated-file");
+    writeFileSync(target, "unchanged");
+    symlinkSync(target, initialFile);
+    const response = await reset(request("/api/auth/reset-password", { method: "POST" }));
+    const initial = readFileSync(initialFile, "utf8").trim();
+    expect(initial.length).toBeGreaterThan(20);
+    expect(readFileSync(target, "utf8")).toBe("unchanged");
+    expect(await response.json()).toEqual({ success: true, file: "initial-password" });
+    expect((await signIn()).status).toBe(401);
+    expect((await signIn({ body: { password: initial } })).status).toBe(200);
   });
 
   it("rejects a forged loopback IP or an unresolved proxy chain", async () => {
@@ -89,7 +118,10 @@ describe("default password policy", () => {
   });
 
   it("limits a loopback session to setup, invalidates it on change, and allows remote access with the new password", async () => {
-    expect((await (await signIn()).json()).mustChangePassword).toBe(true);
+    const { ensureInitialPassword } = await import("@/lib/auth/dashboardPassword");
+    await ensureInitialPassword();
+    const password = readFileSync(initialFile, "utf8").trim();
+    expect((await (await signIn({ body: { password } })).json()).mustChangePassword).toBe(true);
     const token = jar.get("auth_token");
     expect(await session.verifyDashboardAuthToken(token)).toBe(false);
     expect((await guard(request("/dashboard", { token }))).headers.get("location")).toMatch(/\/dashboard\/profile\/password$/);
@@ -108,6 +140,8 @@ describe("default password policy", () => {
     expect((await change(setup({ newPassword: "replacement-password", requireLogin: false }))).status).toBe(400);
     expect((await guard(setup({ newPassword: "replacement-password" }))).status).toBe(200);
     expect((await change(setup({ newPassword: "replacement-password" }))).status).toBe(204);
+    expect(existsSync(initialFile)).toBe(false);
+    expect((await repo.getSettings()).generatedPasswordPending).toBeUndefined();
     expect(await session.getDashboardAuthSession(token)).toBeNull();
     expect((await guard(request("/api/settings", { token: jar.get("auth_token") }))).status).toBe(200);
     const remote = await signIn({ ip: "198.51.100.2", body: { password: "replacement-password" } });
@@ -115,6 +149,7 @@ describe("default password policy", () => {
   });
 
   it("allows logout from the restricted session", async () => {
+    vi.stubEnv("INITIAL_PASSWORD", "123456");
     await signIn();
     expect((await logout(request("/api/auth/logout", { method: "POST" }))).status).toBe(200);
     expect(jar.has("auth_token")).toBe(false);

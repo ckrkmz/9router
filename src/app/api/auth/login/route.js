@@ -3,14 +3,14 @@ import { NextResponse } from "next/server";
 import { getSettings } from "@/lib/localDb";
 import { cookies } from "next/headers";
 import { setDashboardAuthCookie } from "@/lib/auth/dashboardSession";
-import { matchesDashboardPassword, usesDefaultPassword } from "@/lib/auth/dashboardPassword";
+import { ensureInitialPassword, getInitialPassword, matchesDashboardPassword, usesDefaultPassword } from "@/lib/auth/dashboardPassword";
 import { isOidcConfigured } from "@/lib/auth/oidc";
 import { isSamlConfigured } from "@/lib/auth/saml.js";
 import { activeSsoType } from "@/lib/auth/activeSsoType.js";
 import { checkLock, recordFail, recordSuccess, getClientIp } from "@/lib/auth/loginLimiter";
 import { isLocalPasswordSetup, requireDashboardIngress } from "@/dashboardGuard";
 
-const RESET_HINT = "Forgot password? Reset to default via 9Router CLI → Settings → Reset Password to Default.";
+const RESET_HINT = "Forgot password? Use 9Router CLI → Settings → Reset Password, then read initial-password in the data directory.";
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 async function postHandler(request) {
@@ -25,7 +25,7 @@ async function postHandler(request) {
     }
 
     const { password } = await request.json();
-    const settings = await getSettings();
+    let settings = await getSettings();
 
     // Block login via tunnel/tailscale if dashboard access is disabled
     const denied = await requireDashboardIngress(request, settings);
@@ -41,10 +41,11 @@ async function postHandler(request) {
       }
     }
 
+    if (!settings.password && !getInitialPassword()) settings = await ensureInitialPassword(settings);
     const mustChangePassword = await usesDefaultPassword(settings);
     if (mustChangePassword && !isLocalPasswordSetup(request)) {
       return NextResponse.json(
-        { success: false, error: "Default password must be changed before remote access. Sign in on the 9Router host to change it, or set a unique INITIAL_PASSWORD if no password is stored.", mustChangePassword },
+        { success: false, error: "The initial password must be changed before remote access. Sign in on the 9Router host to change it.", mustChangePassword },
         { status: 403, headers: NO_STORE_HEADERS }
       );
     }
@@ -52,7 +53,9 @@ async function postHandler(request) {
     if (await matchesDashboardPassword(password, settings)) {
       recordSuccess(ip);
       const cookieStore = await cookies();
-      await setDashboardAuthCookie(cookieStore, request, { role: "admin", mustChangePassword }, settings);
+      await setDashboardAuthCookie(cookieStore, request, {
+        role: "admin", mustChangePassword, ...(mustChangePassword && { passwordSetup: true }),
+      }, settings);
 
       return NextResponse.json({ success: true, mustChangePassword }, { headers: NO_STORE_HEADERS });
     }

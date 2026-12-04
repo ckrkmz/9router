@@ -141,14 +141,22 @@ function ssoSessionPolicy(raw) {
 }
 
 // Atomic read-merge-write inside transaction (prevents losing concurrent updates)
-export async function updateSettings(updates, { revokeSessions = false, providerRouting, expectedSessionEpoch } = {}) {
+export async function updateSettings(updates, { revokeSessions = false, providerRouting, expectedSessionEpoch, initializePassword = false } = {}) {
   const db = await getAdapter();
   let next;
   db.transaction(function () {
+    const deriveUpdates = typeof updates === "function";
+    // Serialize password provisioning before publishing its file.
+    if (deriveUpdates) db.run("UPDATE settings SET data = data WHERE id = 1");
     const row = db.get(`SELECT data FROM settings WHERE id = 1`);
     const current = row ? parseJson(row.data, {}) : {};
     if (expectedSessionEpoch !== undefined && sessionEpoch(current) !== expectedSessionEpoch) return;
-    next = { ...current, ...updates, sessionEpoch: current.sessionEpoch ?? 0 };
+    const patch = deriveUpdates ? updates(current) : updates;
+    if (!patch) return;
+    next = { ...current, ...patch, sessionEpoch: current.sessionEpoch ?? 0 };
+    if (Object.hasOwn(patch, "password") && patch.generatedPasswordPending !== true) {
+      delete next.generatedPasswordPending;
+    }
     if (providerRouting) {
       const { provider, strategy, stickyLimit } = providerRouting;
       const strategies = { ...current.providerStrategies };
@@ -161,7 +169,7 @@ export async function updateSettings(updates, { revokeSessions = false, provider
       else delete strategies[provider];
       next.providerStrategies = strategies;
     }
-    if (revokeSessions || Object.hasOwn(updates, "password") || ssoSessionPolicy(current) !== ssoSessionPolicy(next)) {
+    if (revokeSessions || (Object.hasOwn(patch, "password") && !initializePassword) || ssoSessionPolicy(current) !== ssoSessionPolicy(next)) {
       next.sessionEpoch = nextSessionEpoch(current);
     }
     db.run(

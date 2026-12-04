@@ -30,6 +30,8 @@ export async function register() {
         }
         throw error;
       }
+      const { ensureInitialPassword } = await import("@/lib/auth/dashboardPassword");
+      await ensureInitialPassword();
       startNotifications();
     }
 

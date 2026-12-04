@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { SCHEMA_VERSION } from "@/lib/db/schema.js";
 
@@ -117,7 +118,8 @@ describe("Schema migrations", () => {
       apiKeys: [{ id: "k1", key: "abc", name: "test", createdAt: new Date().toISOString() }],
       modelAliases: { "gpt-4": "gpt-4-turbo" },
     };
-    fs.writeFileSync(path.join(tempDir, "db.json"), JSON.stringify(legacy));
+    const original = path.join(tempDir, "db.json");
+    fs.writeFileSync(original, JSON.stringify(legacy));
 
     const { getAdapter } = await import("@/lib/db/driver.js");
     const db = await getAdapter();
@@ -133,6 +135,65 @@ describe("Schema migrations", () => {
 
     const aliases = db.all(`SELECT * FROM kv WHERE scope='modelAliases'`);
     expect(aliases).toHaveLength(1);
+    const backups = path.join(tempDir, "db", "backups");
+    for (const file of [original, path.join(backups, fs.readdirSync(backups)[0], "db.json")]) {
+      const scrubbed = JSON.parse(fs.readFileSync(file, "utf8"));
+      expect(scrubbed.settings).toEqual(legacy.settings);
+      expect(scrubbed.apiKeys[0]).not.toHaveProperty("key");
+      if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("cleans old backups on later boots once per changed artifact without following symlinks", async () => {
+    const { getAdapter } = await import("@/lib/db/driver.js");
+    const db = await getAdapter();
+    const backups = path.join(tempDir, "db", "backups");
+    const existing = path.join(backups, "schema-1-to-6-fixture");
+    fs.mkdirSync(existing, { recursive: true });
+    const { DatabaseSync } = await import("node:sqlite");
+    const backupFile = path.join(existing, "data.sqlite");
+    const fixture = new DatabaseSync(backupFile);
+    const keys = [randomUUID(), randomUUID()];
+    try {
+      fixture.exec("CREATE TABLE apiKeys(id TEXT PRIMARY KEY, key TEXT UNIQUE NOT NULL); CREATE TABLE settings(data TEXT)");
+      const insert = fixture.prepare("INSERT INTO apiKeys VALUES(?, ?)");
+      insert.run("a", keys[0]);
+      insert.run("b", keys[1]);
+      fixture.exec("INSERT INTO settings VALUES('preserved')");
+    } finally { fixture.close(); }
+    const outside = path.join(tempDir, "unrelated.json");
+    fs.writeFileSync(outside, JSON.stringify({ apiKeys: [{ key: keys[0] }] }));
+    fs.symlinkSync(outside, path.join(existing, "db.json"));
+    const corrupt = path.join(existing, "usage.json");
+    fs.writeFileSync(corrupt, "{");
+
+    async function restart(previous) {
+      previous.close();
+      delete global._dbAdapter;
+      vi.resetModules();
+      return (await import("@/lib/db/driver.js")).getAdapter();
+    }
+    const warn = vi.spyOn(console, "warn");
+    let reopened;
+    try {
+      reopened = await restart(db);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Gateway key backup cleanup failed"));
+    } finally { warn.mockRestore(); }
+    const scrubbed = new DatabaseSync(backupFile, { readOnly: true });
+    try {
+      expect(scrubbed.prepare("SELECT * FROM apiKeys ORDER BY id").all()).toEqual([
+        { id: "a", key: null }, { id: "b", key: null },
+      ]);
+      expect(scrubbed.prepare("SELECT data FROM settings").get().data).toBe("preserved");
+    } finally { scrubbed.close(); }
+    expect(keys.some(key => fs.readFileSync(backupFile).includes(key))).toBe(false);
+    expect(fs.readFileSync(outside, "utf8")).toContain(keys[0]);
+    const firstStat = fs.statSync(backupFile);
+
+    fs.writeFileSync(corrupt, JSON.stringify({ apiKeys: [{ id: "c", key: keys[1] }] }));
+    await restart(reopened);
+    expect(fs.statSync(backupFile).ino).toBe(firstStat.ino);
+    expect(JSON.parse(fs.readFileSync(corrupt, "utf8")).apiKeys).toEqual([{ id: "c" }]);
   });
 
   it("auto-sync re-creates missing index when DB lacks it", async () => {

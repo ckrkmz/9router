@@ -972,13 +972,11 @@ export default function ProfilePage() {
                     />
                   </div>
                 )}
-                {/* {!settings.hasPassword && (
-                  <div className="p-3 rounded-[8px] bg-brand-500/15 border border-blue-500/20">
-                    <p className="text-[13px] text-brand-300">
-                      Setting password for the first time. Leave current password empty or use default: <code className="bg-brand-500/15 px-1 rounded-[5px]">123456</code>
-                    </p>
-                  </div>
-                )} */}
+                {(!settings.hasPassword || settings.generatedPasswordPending) && (
+                  <p className="text-[13px] text-text-muted">
+                    For initial setup, check <code>initial-password</code> in the data directory or use the <code>INITIAL_PASSWORD</code> you configured for a new install.
+                  </p>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-2">
                     <label className="text-[13px] font-medium">New Password</label>

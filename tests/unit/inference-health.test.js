@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyInferenceError } from "open-sse/services/inferenceError.js";
+import { buildErrorBody } from "open-sse/utils/error.js";
 import { NextRequest } from "next/server";
 
 const dir = mkdtempSync(join(tmpdir(), "inference-health-"));
@@ -31,6 +32,8 @@ it.each([
   [{ status: 429, headers: { "x-ratelimit-reset-requests": "1m5s" } }, "rate_limited", now+65000],
   [{ status: 429, headers: { "anthropic-ratelimit-tokens-reset": date(now+1000) } }, "rate_limited", now+1000],
   [{ status: 429, body: { error: { code: "insufficient_quota" } } }, "quota_exhausted"],
+  [{ status: 403, body: { error: { code: "insufficient_quota" } } }, "quota_exhausted"],
+  [{ status: 403, body: buildErrorBody(403, "Permission denied") }, "bad_request"],
   [{ status: 429 }, "rate_limited"], [{ status: 503 }, "upstream_error"],
   [{ status: 504 }, "timeout"], [{ error: new Error("ETIMEDOUT") }, "timeout"],
   [{ error: new TypeError("fetch failed") }, "network"], [{ status: 422 }, "bad_request"], [{}, "unknown"],

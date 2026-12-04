@@ -1,3 +1,4 @@
+import { logUrl } from "../utils/logUrl.js";
 // DeepSeekWebExecutor — chat.deepseek.com web API (Bearer userToken, PoW-gated).
 //
 // The web endpoint (`/api/v0/chat/completion`) accepts only a flat `prompt` string
@@ -903,7 +904,7 @@ export class DeepSeekWebExecutor extends BaseExecutor {
       );
 
       t0 = Date.now();
-      log?.info?.("DEEPSEEK-WEB", `POST ${COMPLETION_URL}`);
+      log?.info?.("DEEPSEEK-WEB", `POST ${logUrl(COMPLETION_URL)}`);
       let { resp, reqHeaders, requestPayload } = await performCompletion(sessionId);
       log?.info?.(
         "DEEPSEEK-WEB",

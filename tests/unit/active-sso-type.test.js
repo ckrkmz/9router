@@ -27,6 +27,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ set: mocks.cookieSet, delete: vi.fn(), get: mocks.cookieGet }),
 }));
 vi.mock("@/lib/auth/dashboardPassword", () => ({
+  getInitialPassword: () => "configured",
   usesDefaultPassword: async () => false,
   matchesDashboardPassword: async () => true,
 }));

@@ -3,7 +3,7 @@ import { validateHeadroomUrl } from "@/lib/headroom/transport.js";
 import { audit, auditActor } from "@/lib/observability/audit";
 import { ACCOUNT_STRATEGIES } from "@/shared/constants/accountRouting";
 import { normalizeRoleList } from "@/lib/auth/dashboardRoles";
-import { getInitialPassword, validateNewPassword } from "@/lib/auth/dashboardPassword";
+import { getInitialPassword, matchesDashboardPassword, removeInitialPasswordFile, validateNewPassword } from "@/lib/auth/dashboardPassword";
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
@@ -21,7 +21,7 @@ const SETTINGS_RESPONSE_HEADERS = {
 };
 
 // Secrets must never be mass-assigned from request body (CWE-915)
-const PROTECTED_SETTING_KEYS = ["password", "mitmSudoEncrypted", "sessionEpoch", "debugBodyLoggingUntil", "canManageLogs", "logRetentionMaxDays"];
+const PROTECTED_SETTING_KEYS = ["password", "generatedPasswordPending", "mitmSudoEncrypted", "sessionEpoch", "debugBodyLoggingUntil", "canManageLogs", "logRetentionMaxDays"];
 
 export async function GET(request) {
   try {
@@ -79,7 +79,7 @@ export async function PATCH(request) {
         if (!body.currentPassword) {
           return NextResponse.json({ error: "Current password required" }, { status: 400 });
         }
-        const isValid = await bcrypt.compare(body.currentPassword, currentHash);
+        const isValid = await matchesDashboardPassword(body.currentPassword, settings);
         if (!isValid) {
           return NextResponse.json({ error: "Invalid current password" }, { status: 401 });
         }
@@ -115,7 +115,10 @@ export async function PATCH(request) {
     const identity = await auditActor(request);
     const settings = await updateSettings(updates, { providerRouting });
 
-    if (Object.hasOwn(updates, "password")) await audit(request, "password.change", { identity });
+    if (Object.hasOwn(updates, "password")) {
+      removeInitialPasswordFile();
+      await audit(request, "password.change", { identity });
+    }
     if (Object.keys(body).length) await audit(request, "settings.update", { identity, fields: Object.keys(body) });
 
     // Apply outbound proxy settings immediately (no restart required)

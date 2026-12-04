@@ -315,7 +315,7 @@ export async function proxy(request) {
     if (pathname.startsWith("/api/")) {
       if (localSetup && pathname === PASSWORD_SETUP_API && request.method === "POST") return NextResponse.next();
       return NextResponse.json(
-        { error: "Change the default password from a local connection before using the dashboard." },
+        { error: "Change the initial password from a local connection before using the dashboard." },
         { status: 403, headers: { "Cache-Control": "no-store" } }
       );
     }
