@@ -1,53 +1,47 @@
-# Panel rolleri ve oturum sonlandırma
+# Dashboard roles and gateway keys
 
-Panel parolası ve geçerli makine CLI belirteci `admin` yetkisi verir. OIDC/SAML ile giriş yapan kullanıcılar varsayılan olarak `viewer` olur. **Güncellemeden önce** yalnız SSO kullanan kurulumlarda yönetici e-postasını/grubunu ayarlayın veya yerel CLI erişimini hazır tutun. Boş listeler hiçbir SSO kullanıcısına yöneticilik vermez. Ayarlar panelde Profil → Panel erişimi bölümündedir.
+Dashboard sessions distinguish `admin` and `viewer` roles in `src/lib/auth/dashboardRoles.js`. Dashboard guards in `src/dashboardGuard.js` enforce access on protected routes. Administrative operations such as gateway-key rotation require administrator credentials. SSO and local dashboard sessions are implemented in `src/lib/auth/`.
 
-- `ssoAdminEmails`: boşlukları kırpılmış, küçük harfe çevrilmiş tam adres eşleşmesi. OIDC yalnız doğrulanan ID token'daki `email_verified === true` ve `email` alanlarını kullanır. SAML imzalı profilde yapılandırılmış e-posta attribute'u veya standart e-posta attribute'u kullanılır; görüntüleme için kullanılan NameID/UPN yedeği tek başına yetki vermez.
-- `ssoAdminGroups`: doğrulanmış OIDC `groups` claim'i veya imzalı SAML profilinde doğrudan/iç `attributes` içindeki grup değeri. SAML varsayılanı `groups`; `samlAttributeGroups` ile özel ad, ayrıca standart Microsoft grup URI'si desteklenir. Tek değer veya dizi kabul edilir; karşılaştırma tam ve büyük/küçük harfe duyarlıdır. Doğrulanmış grup eşleşmesi e-postadan bağımsızdır.
-- Rol giriş sırasında hesaplanır. IdP üyeliğini veya eşlemeyi değiştirmek açık oturumları kendiliğinden düşürmez. Hemen uygulamak için **Tüm oturumları sonlandır** seçilir.
-- **`requireLogin=false` herkese çerezsiz admin erişimi verir.** Bir viewer çerezini kaldırarak bu erişimi kullanabilir. Gerçek rol ayrımı için girişi zorunlu tutun. Geçersiz bir çerez, korumalı API'de çerezsiz giriş sayılmaz. CLI ve ağ geçidinin API anahtarları panel JWT'sinden bağımsızdır; toplu oturum sonlandırma bunları iptal etmez.
+Gateway API keys are a separate authorization mechanism for inference. Their model, account, quota, expiry and budget policies do not turn a key into a dashboard administrator session. Consult the individual route guards before assuming a viewer can access a given endpoint; see [enterprise operations](../enterprise-operations.md).
 
-## Viewer izin listesi
+## Role assignment and session lifecycle
 
-`src/dashboardGuard.js` kimliği doğruladıktan sonra `request.nextUrl.pathname` üzerinde birebir eşleştirir. Aşağıdaki yollar için yalnız GET/HEAD (HEAD aynı yetkiyi gerektirir); POST ile çıkış tek yazma istisnasıdır. Diğer panel API istekleri, OPTIONS dahil, 403 `{"error":"Administrator required"}` alır. Yeni bir uç açıkça incelenip listeye eklenene kadar kapalıdır.
+Local password authentication creates an administrator session. SSO role mapping uses configured administrator email and group lists; a user who does not match is not implicitly an administrator. OIDC email matching requires a verified email claim; group and SAML mapping use validated identity claims. Changing SSO role mappings or identity-provider settings revokes dashboard sessions; changing membership only at the identity provider does not automatically revoke an existing session. Revoke sessions when immediate enforcement is required.
 
-| Yol | İncelenen yanıt/sınır |
+Dashboard session revocation is separate from gateway API-key revocation and the CLI management credential. Password changes and global logout affect dashboard sessions. Restoring an old database and matching session-signing secret can restore old session state; revoke sessions after such a restore before reopening access.
+
+**Do not disable required login when relying on role separation.** The unauthenticated administrative mode is not a viewer-only mode. A viewer cookie cannot protect a system that also permits anonymous administrative access. See `src/dashboardGuard.js` and `src/lib/auth/dashboardSession.js`.
+
+## Viewer surface
+
+The guard uses an explicit allowlist of read-only endpoints. The viewer can access selected safe summaries, including provider counts, model and combo summaries, notification summaries, and key summaries. Full provider accounts, full key details, request logs, administrative settings and write operations are not viewer surfaces. Logout is a separate own-session action. Consult the current guard for exact path and method matching; a new endpoint is not automatically safe for viewer access.
+
+| Dashboard area | Viewer behavior |
 | --- | --- |
-| `/api/notifications` | Sistem olayının türü, güvenli hedef etiketi, düzeyi, durumu, sayaç ve zamanlar görünür; kanal bilgisi veya serbest hata metni verilmez. Okundu durumu tüm panel için ortak olduğu için yalnız admin değiştirebilir. Kanal, eşik, test ve susturma uçları viewer’a kapalıdır. |
-| `/api/usage/chart` | `usageRepo.getChartData`: zaman etiketi, token sayısı, maliyet, istek sayısı. İstek gövdesi, endpoint URL'si veya anahtar yok. |
-| `/api/usage/stats` | Viewer'a yalnız istek, giriş/çıkış/önbellek token ve maliyet toplamları; alanlar sayı olarak seçilir. Admin ayrıntıları, serbest endpoint URL'leri ve hesap etiketleri verilmez. Rol bazlı yanıt önbelleğe alınmaz. |
-| `/api/usage/providers` | Kullanımda görülen sağlayıcıların kimlik ve görünen adları; istek ayrıntısı okunup iletilmez. |
-| `/api/providers/summary` | SQLite yalnız sağlayıcı bazında toplam ve aktif bağlantı sayısını seçer; hesap, bağlantı adresi, hata metni veya credential sütunlarını seçmez. |
-| `/api/models` | Katalog adı, sağlayıcı/model kimliği, yönlendirme adı, takma ad, düşünme seviyeleri ve açıkça seçilmiş yetenek alanları. Özel modelin bütün kaydı döndürülmez. |
-| `/api/combos` | Combo kimliği, adı, türü, tarihler ve metin türünde model adları. Serbest JSON nesneleri taşınmaz. |
-| `/api/keys?view=summary` | `getApiKeySummaries`: yalnız id, güvenli ad/proje/sahip, aktiflik, oluşturma/bitiş tarihi; açıklama yok. Tek sorgu parametresi tam olarak `view=summary` olmalı; yinelenen/ek parametre, tam liste ve tek anahtar ayrıntıları kapalı. |
-| `/api/version`, `/api/health` | Sürüm numaraları, güncelleme durumu ve kurulumun yönetilip yönetilmediği; sağlık yalnız `ok` döndürür. Alt yollar dahil değildir. |
-| `/api/auth/status`, `POST /api/auth/logout` | Yalnız çağıranın oturum/SSO görüntüleme bilgisi, rol ve giriş seçenekleri; çıkış kendi çerezini temizler. |
+| Overview and endpoint | Key summary, not raw keys |
+| Providers | Provider-level summary, not credential details |
+| Combos and models | Restricted read-only summaries |
+| Usage | Restricted summary metrics |
+| Administrative pages | Administrator role required |
 
-`/api/providers/client` bağlantı proxy URL'si ve hata metni içerdiği için kapalıdır. Kullanım logları, geçmiş, stream, OAuth, SSO test uçları, CLI dosyaları, tunnel/MCP/cloud ayarları, tam anahtar listesi ve DB dışa aktarımı kapalıdır. Yerel yollar viewer'a loopback'ten de yasaktır. Admin için yerel kaynak denetimi ve her zaman gerçek oturum/CLI isteyen yollar korunur; rotasyon oturumsuz admin modunda da gerçek yönetici çerezi veya CLI belirteci ister.
+The dashboard hides administrative controls, but server-side checks are the security boundary. Coverage includes `tests/unit/dashboard-rbac.test.js` and `tests/unit/viewer-dashboard.test.js`.
 
-Oturumsuz giriş, SSO başlangıç/dönüş ve sağlık gibi mevcut genel giriş noktaları tam yolla tanınır. Genel `settings/require-login` sorgusunda admin dışına tünel adresleri verilmez. Panel rolü `/v1` ve diğer inference yolları için API anahtarı değildir; mevcut anahtar/kota ve yerel erişim kuralları geçerlidir. `custom-server.js`, iletilen IP başlıkları ve `isLocalRequest` değişmedi.
+## SSO mapping
 
-## Oturum yaşam döngüsü
+`ssoAdminEmails` uses normalized exact email matches. For OIDC, administrator email mapping requires `email_verified` to be true in the validated identity token. `ssoAdminGroups` uses exact group matches from validated identity claims; group membership can grant the role independently of email. Empty administrator mappings do not grant SSO administrators. Configure and test an administrative recovery path before enforcing SSO.
 
-`dashboardSession.js` hem boolean doğrulama hem oturum okuma için aynı denetimi uygular: HS256 imzası, süre sonu, authenticated, tam rol adı ve mevcut SQLite `sessionEpoch` değeri. Eski çerezler geçersizdir; **herkes bir kez yeniden giriş yapar**. Çerez ömrü 24 saattir.
+## Viewer API examples
 
-`POST /api/auth/sessions/revoke` epoch'u SQLite işleminde artırır ve çağıranın çerezini siler. Parola değişikliği/sıfırlama aynı yazma işleminde epoch'u artırır. Ayarlar PATCH ile epoch atanamaz; JSON dışa aktarımı epoch'u taşımaz ve içe aktarım yerel epoch'u artırır. Bu, eski bir JSON yedeğinin geçersiz çerezleri canlandırmasını önler. Tam SQLite dosyası ile JWT imza sırrının birlikte eski bir yedeğe alınması bu mekanizmanın dışındadır; böyle bir kurtarmadan sonra erişimi açmadan oturumları sonlandırın. İptal bir sonraki korumalı istekte etkilidir; yanıtlanmış bir isteği geri almaz.
-
-## Viewer arayüzü
-
-Dashboard yerleşimi `/api/auth/status` sonucunu bir kez alır ve sayfalar arasında paylaşır. Sunucu ve istemci admin rolünde buluşmadan yönetim menüsü veya sayfa içeriği açılmaz. Doğrulama başarısızsa özetler de çağrılmaz. CLI ve Endpoint'in sunucu bileşenleri admin olmayan bir oturum için makine kimliğini okumaz veya göndermez.
-
-| Dashboard adresi | Sayfaya özel Viewer isteği |
+| Route | Viewer disclosure |
 | --- | --- |
-| `/dashboard`, `/dashboard/endpoint` | `GET /api/keys?view=summary`; proje filtresi tarayıcıda uygulanır |
-| `/dashboard/providers` | `GET /api/providers/summary` |
-| `/dashboard/combos` | `GET /api/combos` |
-| `/dashboard/usage` (sekme parametreleri dahil) | `GET /api/usage/stats`; son yedi günün toplamları |
-| Diğerleri (CLI araçları, sağlayıcı ayrıntıları, MITM, proxy havuzları, profil, konsol vb.) | Sayfa isteği yok. Menüden gizlidir; doğrudan adreste “Yönetici yetkisi gerekir”. |
+| `GET /api/keys?view=summary` | Safe key summary rather than the raw key or description |
+| `GET /api/providers/summary` | Provider-level counts, not accounts or credentials |
+| `GET /api/usage/stats` | Restricted aggregate totals |
+| `GET /api/usage/chart` | Time-series aggregate measurements |
+| `GET /api/usage/providers` | Provider identifiers and display names |
+| `GET /api/models` | Selected model discovery fields |
+| `GET /api/combos` | Restricted combination representation |
+| `GET /api/notifications` | Restricted notification information |
+| `GET /api/auth/status` | Current session and authentication status |
 
-Ortak istekler: oturum bilgisi ve `GET /api/notifications`; kullanıcı seçerse dil çerezi için genel `POST /api/locale` veya kendi oturumu için `POST /api/auth/logout`. Bildirimleri okundu işaretleme ve sunucuyu kapatma admin işlemidir.
-
-`tests/unit/viewer-dashboard.test.js` dashboard altındaki 23 sayfa dosyasını keşfeder, ortak istemci bileşenlerinin isteklerini tarar ve çıkan sayfa/API eşleşmelerini Viewer izinleriyle karşılaştırır. Rolü beklerken veya rol alınamadığında admin içeriği açılmaz. Bu doğrulama statiktir; gerçek IdP ile tarayıcı konsolu kaydı alınmadı.
-
-Son yerel koşum (Node 24, geçici HOME ve DATA_DIR): yedi hedefli dosyada **152/152** geçti. Tam Vitest JSON: 492 dosya, **5166 geçti, 72 başarısız**, 113 atlandı, 1 TODO. [Başarısız 72 testin tam adları ve beş dosya/hook hatası](log-privacy.md#tam-koşumda-başarısız-adlar) önceki listeyle aynı. Değişen 38 JavaScript dosyasında yeni ESLint bulgusu yok; HEAD sürümünde de bulunan 9 hata ve 3 uyarı ayrıldı.
+HEAD follows the same read authorization. The precise allowlist and handling of query parameters are implemented in `src/dashboardGuard.js`; management writes remain protected even if a browser hides a control.

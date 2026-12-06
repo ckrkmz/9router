@@ -5,14 +5,16 @@ description: Web and X search via 9Router /v1/search using Tavily / Exa / Brave 
 
 # 9Router — Web Search
 
-Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md for setup.
+Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See [setup](../9router/SKILL.md).
+
+Examples are illustrative: substitute model IDs available to your configured provider and gateway key. Provider capabilities and request options may differ. Never send credentials to an untrusted gateway.
 
 ## Discover
 
 ```bash
-curl $NINEROUTER_URL/v1/models/web | jq '.data[] | select(.kind=="webSearch") | .id'
+curl $NINEROUTER_URL/v1/models/web -H "Authorization: Bearer $NINEROUTER_KEY" | jq '.data[] | select(.kind=="webSearch") | .id'
 # Per-provider params (searchTypes, maxResults, required options like cx for google-pse)
-curl "$NINEROUTER_URL/v1/models/info?id=tavily/search"
+curl "$NINEROUTER_URL/v1/models/info?id=tavily/search" -H "Authorization: Bearer $NINEROUTER_KEY"
 ```
 
 IDs end in `/search` (e.g. `tavily/search`). Combos (`owned_by:"combo"`) chain providers with auto-fallback.
@@ -23,9 +25,9 @@ IDs end in `/search` (e.g. `tavily/search`). Combos (`owned_by:"combo"`) chain p
 
 | Field | Required | Notes |
 |---|---|---|
-| `model` (or `provider`) | yes | from `/v1/models/web` (e.g. `tavily` or `brave`) |
+| `model` (or `provider`) | yes | provider ID or alias (e.g. `tavily`) or configured combo |
 | `query` | yes | search query |
-| `max_results` | no | default 5 |
+| `max_results` | no | provider default if configured, otherwise 5 |
 | `search_type` | no | `web` (default) / `news` / `x` for Xquik |
 | `country`, `language`, `time_range`, `domain_filter` | no | provider-dependent |
 
@@ -58,7 +60,7 @@ curl -X POST $NINEROUTER_URL/v1/search \
   -d '{"model":"xquik","query":"from:github release","max_results":10,"provider_options":{"queryType":"Latest"}}'
 ```
 
-Add the Xquik API key in 9Router's provider settings. Xquik charges 1 credit per returned post. Continue a search by passing `pagination.next_cursor` as `provider_options.cursor`.
+Add the Xquik API key in 9Router's provider settings. Xquik usage reports provider credits per returned post. Continue a search by passing `pagination.next_cursor` as `provider_options.cursor`.
 
 Xquik responses include provider pagination and credit usage:
 
@@ -110,3 +112,5 @@ All accept `query` + `max_results`. Optional fields vary:
 | `xquik` | X/Twitter search operators, language, cursor pagination | `queryType: Latest/Top`, `cursor` (options) |
 
 Provider IS the model — `"provider":"tavily" ≡ "model":"tavily"`.
+
+Model discovery uses virtual IDs ending in `/search` or `/fetch`. Submit the provider ID or alias, rather than appending the virtual suffix, to this endpoint. Provider URLs are subject to the gateway outbound URL policy.

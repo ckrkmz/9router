@@ -1,33 +1,40 @@
-# 9Router Enterprise Gateway — 24 Kasım 2026
+# Project status
 
-Yalnız yerel geliştirme. Anahtar sahipliği ve Viewer arayüzü: [kabul kapsamı, sayfa/API envanteri ve test sonuçları](architecture/rbac.md#viewer-arayüzü). Üretim servisi, paketleri ve hesap ayarları değiştirilmedi. Son request ID/sağlık doğrulaması: tam pakette 5006 geçti, 72 başarısız; [kapsam, sınırlar ve başarısız test adları](architecture/request-correlation.md). Önceki sunucu RBAC doğrulaması: 13 dosyada 240 hedefli test geçti. Gerçek JWT ve geçici SQLite kullanıldı; SSO kimlik sağlayıcıları testte taklit edildi. İzole Next.js derlemesi yerel Inter yazı tipiyle geçti. Tam paket: 4962 geçti, 72 başarısız; başarısız adlar dal başlangıcıyla aynı. [Tam paket ve başarısız test adları](architecture/rbac-test-results.md). Önceki streaming doğrulaması anahtar rotasyonu çalışmasına aittir.
+The package identifies this fork as `0.5.123-enterprise.39` in `package.json`. It includes SQLite persistence, dashboard authentication and roles, gateway key controls, usage reporting and enterprise operations tooling. The implementation and release history are the authoritative sources for behavior; see [architecture](ARCHITECTURE.md), [configuration](CONFIGURATION.md), and [operations](OPERATIONS.md).
 
-| Görev | Öncelik | Durum | Issue/PR | Bağımlılık | Kabul kriteri | Test/kanıt | Commit |
-|---|---|---|---|---|---|---|---|
-| Üretim keşfi ve mimari envanter | P0 | DONE | #5789, #5821 | SSH | Gerçek unit, PID, sürüm, DB şeması, update betiği ve sağlık kaydedildi | current-state.md | Bu belgeyle aynı commit |
-| Yerel çalışma alanı, izolasyon ve CI | P0 | DONE | — | Kaynak 5ae63d2 | Loopback, ayrı SQLite/HOME; tekrarlanabilir test komutu | 56 baseline; build; CI yerelde çalıştırıldı, uzak CI tetiklenmedi | 4c55015, 4034cc7 |
-| Üretim yedeği ve restore provası | P0 | PARTIAL | — | Kullanıcı yalnız yerel geliştirme seçti | Doğrulanmış güvenli yedek, bağımsız bir kurtarma provası | Yerel fixture ile WAL ve izin testi; [yerel production build provası geçti](enterprise-operations.md#yedekten-geri-yükleme) (24 Kasım 2026); canlı yedek yok | 4c55015 |
-| API anahtarı başına izin verilen hesaplar | P0 | DONE | — | Migration 011 | Sağlayıcı bazında seçim, izinli hesaplar tükenince kapalı kalma | [Veri, arayüz ve rota testleri](architecture/key-connections.md) | Yerel; commit yok |
-| Dakikalık istek kotası | P0 | DONE | #1677, #1681 | Yerel SQLite | API'den ayarlanır; önce sayar; paralel aşım engellenir | 4 bağlantıda 7/40 kabul; 429, Retry-After, SSE | 38a9f58, a34c654 |
-| API key son kullanma zamanı | P0 | DONE | #2351, #2352 | Migration #2 | POST/PUT ile UTC zaman; limitte 401; null ile süreyi kaldır | Gerçek HTTP, migration, export/import | 38a9f58 |
-| Kullanımda ham anahtarı kaldırma | P0 | DONE | #1677 | usageHistory, usageDaily | Yeni satırlar parmak izi; tarihsel satırlar raporda ham anahtarı sızdırmaz | 24h/all ve aynı maskeli öneke sahip iki anahtar | acd0ff8 |
-| Yönetilen güncelleme engeli | P0 | DONE | #5821 ilişkili | Kurulum tespiti | İki dashboard uç noktası süreç değiştirmeden reddedilir, doğru yöntem görünür | 409 + ardından çalışan stream | 94bed6e, a34c654 |
-| Toplam token/maliyet: tek modele bütçeli chat | P0 | DONE | #1677, #1681 | Native SQLite, doğrulanmış girdi tavanı ve sabit tarife | Tek upstream çağrısından önce rezervasyon, kesin kullanımda bir kez hesaplama; belirsiz tüketimde iade yok | Dört WAL bağlantısından 32 çağrıda 4 kabul; kapanma/yeniden açma, JSON/SSE, eksik stream ve bakiye HTTP testleri geçti | ac6a609 |
-| Bütçeli chat için TPM ve eşzamanlı istek sınırı | P0 | DONE | #1677 | Bütçe defteri | Limitler aynı SQLite kabul işleminde uygulanır; belirsiz maliyet tutulurken bağlantı yuvası boşalır | 32 paralel deneme; UTC dakika geçişi, süreç kaybı ve açık SSE sırasında HTTP 429 | 57ac8c2 |
-| Saat/gün/ay istek kotaları | P0 | DONE | #1677 | Native SQLite, migration #4 | Dönemler birlikte sayılır; red diğer sayaçları değiştirmez | Dört bağlantıdan 40 deneme, 7 kabul; UTC sınırları, JSON geri yükleme ve gerçek HTTP doğrulandı | 7a13888 |
-| Diğer inference yollarında bütçe | P0 | DONE | #1677, #4073 | Rezervasyon ve tarife | Kabul/iptal/stream sonu mutabakatı; limitler yük altında korunur | [Messages ve Responses kapsamı, 32 istekte dört WAL bağlantısı, JSON/SSE mutabakatı ve iptal](architecture/budget-inference.md) | Yerel, commit yok |
-| Panelden istek kotası yönetimi | P0 | DONE | #1677 | Kota API | Dört limiti düzenleme, kalan kapasite, boş değerle kaldırma | Chrome ile geçici DB üzerinde İngilizce masaüstü ve Türkçe mobil görünüm; 0 reddi, kaydetme ve diğer dönemi koruma | e73fe2f |
-| Panelden son kullanma zamanı | P0 | DONE | #2351, #2352 | Anahtar politika API | Yerel saatten UTC kaydı; bitişi kaldırırken diğer alanları koru | İstanbul/TR mobil, New York/EN saat geçişleri, Temporal olmayan tarayıcı; süre dolduğunda HTTP 401 | dddb47c |
-| Oluştururken istek kotası ve süre | P0 | DONE | #1677, #2351 | Anahtar politika API | Kota ve bitiş tek POST ile ilk çağrıdan itibaren uygulanır | TR mobil / EN masaüstü: tek POST, ek PUT yok; geçersiz formda POST yok; kota 429, geçmiş bitiş ilk çağrıda 401 ve sayaç 0 | d088c15 |
-| Oluştururken model ve combo izinleri | P0 | DONE | #2351 | Mevcut erişim denetimi | İlk kayıt kota, süre ve izinleri birlikte taşır; boş kısıtlı liste kapalıdır | TR/EN tarayıcıda tek POST; hatalı politikada kayıt yok; ilk liste dışı istek 403 ve sıfır sağlayıcı çağrısı; izinli hedefte SSE 200 | 7e9f038 |
-| Anahtar yönetimi ve roller | P0 | DONE | #2351, #4567 | CLI/UI uyumluluğu, migration | Kullanıcı kararı: admin panel/CLI için tek seferlik ham gösterim şartı kaldırıldı; AES-GCM + HMAC, rotasyon, proje sahipliği; Viewer ham anahtar göremez, yazamaz | [Rotasyon envanteri ve kabul kapıları](architecture/key-rotation.md); CLI ana başlığı yalnız özet alır; connect aynı sunucunun araç anahtarını korur, yeni anahtar için açık seçim gerekir. Droid ve Jcode dahil 16 panel ayar ucunda aynı adres için sır koruma, adres değişiminde açık seçim ve dosya bütünlüğü doğrulandı; Droid/Jcode yazımı symlink'i korur, bayat Jcode kilidi 60 sn sonra temizlenir. Sunucu rotasyonu ve muhasebe native SQLite üzerinde doğrulandı. Panel ve CLI rotasyonu eklendi: geçici DB ile Next dev sunucusunda TR mobil / EN masaüstü, çift tıklamada tek POST, eski anahtar 401 / yeni 200 (/v1/models), eski sürümle 409 sonrası liste yenilenip tekrar deneme 200. Migration 006 ham sütunu şifreli saklamayla değiştirdi; yetkili tam liste ve JSON sözleşmesi korundu. Yerel node:sqlite ve sql.js geçişleri doğrulandı; [admin/viewer RBAC ve toplu oturum sonlandırma](architecture/rbac.md) eklendi; sır içermeyen viewer yanıtları, rol ve epoch denetimi doğrulandı. Migration 010: sahip, proje ve açıklama; v8/v9 geçişi, API sınırları, filtreli analiz ve JSON aktarımı doğrulandı | 7d426c3, bc93bf7, 7fc2a79, 7a2fa3d, 1139d20, c440a06, 582df9e; sahiplik ve Viewer arayüzü yerel, commit yok |
-| Request ID ve sağlayıcı sağlığı | P1 | DONE | #5778, #5336 | İstek yaşam döngüsü | İstek, maliyet ve hata ilişkilendirilir; kalıcı OAuth hatası ve bilinmeyen kota ayırt edilir | [Migration 007, JSON/SSE, bütçe, fallback, admin sağlık API ve test sonuçları](architecture/request-correlation.md) | Yerel, commit yok |
-| Yönlendirme ve fallback | P1 | DONE | #2597 (kapalı), #2429 (açık) | Mevcut auth/combos | Retry-After, ortak kota, izinler ve ilk stream baytı sonrası güvenli davranış | [Altı ölçüt, SQLite/SSE kanıtları ve başarısız test adları](architecture/routing.md). Least-connections: 3/3; weighted: 300/100; açık stream kopmasında 1 deneme, bütçeli 429 geçişinde 1 rezervasyon. Hedefli 481/3, tam 5031/72 (geçti/başarısız); yeni başarısız ad yok. | Yerel, commit yok |
-| Analiz ve log güvenliği | P1 | DONE | #2410, #3160, #5794 | Atıf ve retention | Yüzdelikler, özel aralık, tarihli fiyat, CSV/JSON; süreli debug ve redaction | [Admin analiz ve CSV/JSON, tarife geçmişi ve başarısız test adları](architecture/usage-analytics.md). 442 hedefli test geçti; 200 bin satırda analiz 649 ms, CSV dahil 1,71 sn. Tam paket 5108 geçti / 72 başarısız. [Süreli debug, merkezi maskeleme ve denetim kaydı](architecture/log-privacy.md): 174 hedefli test geçti. Tam paket 5119 geçti / 72 başarısız; yeni başarısız ad yok. | acd0ff8; analiz yerel, commit yok |
-| Yönetim paneli, TR/EN, arama ve bildirimler | P2 | DONE | #5794, #5798 | Analiz, rol modeli | Rol bazlı ekranlar; eşik/susturma/dedupe testleri | [Zil, webhook/Telegram, konsol filtreleri ve test kanıtı](architecture/notifications.md). [Viewer gezinme ve izinli API taraması](architecture/rbac.md#viewer-arayüzü). Bildirimlerde hedefli 156/156; tam 5159 geçti / 72 başarısız, yeni başarısız ad yok. | 94bed6e; bildirimler ve Viewer arayüzü yerel, commit yok |
-| Headroom ve katalog uyumu | P2 | DONE | #5788, #5789, #5779 | Sentetik katalog ve sağlık API | Dış servis tanınır; kaynak kodu koruyan profil; context limitleri uyumlu | [Sahiplik, kod baytları, tüm listelenebilir LLM limitleri ve test sonuçları](architecture/headroom-catalog.md); yeni başarısız ad yok | Yerel, commit yok |
-| Dağıtım, rollback ve performans | P0 | PARTIAL | #5821 | Tam yedek, Node 22, onaylı fork paket kaynağı | Üretim benzeri restore ve yükseltme doğrulanır, bakım penceresi onaylanır | 24 Kasım 2026 üretime 0.5.123-enterprise.1 kuruldu, kesinti 34 sn, şema 1→11; [kayıt](production-upgrade-plan.md#uygulama-kaydı--24-kasım-2026). Restore provası, update koruması ve makine dışı yedek açık | 875077c |
+This document does not assert that any particular deployment has been upgraded, backed up, or tested. Check the running installation and perform a restore drill appropriate to the deployment. Historical test counts and host inventories are not current release guarantees.
 
-**Bir sonraki kod işi:** Rotasyonu standalone build üzerinde doğrula; eşleşen SQLite + KEK ile üretim benzeri bağımsız kurtarma provası yap. Tam liste/kopyalama sözleşmesi korunuyor. Not: boş DB'de panel ilk açılışta iki "Default Key" oluşturabiliyor (dev modunda gözlendi, rotasyondan bağımsız). Gerçek IdP ile tarayıcı kabul testi ve kurtarma provası açık. Kalan ana işler: 0 yerel, 2 üretim. Üretim yedeği ve dağıtım ayrıca onay gerektirir.
+## Implemented areas
 
-İlerleme raporları: yapılan ve doğrulanan iş, sıradaki somut görev ve yukarıdaki tablodan hesaplanan kalan ana iş sayısı (yerel / üretim) birlikte bildirilir. Bir alt adım bitince ana kalem yalnızca kendi kabul kriterleri tamamlanmışsa DONE olur.
+| Area | Reference |
+| --- | --- |
+| SQLite persistence and migrations | `src/lib/db/`, [architecture](ARCHITECTURE.md) |
+| Gateway keys, restrictions and rotation | [key connections](architecture/key-connections.md), [key rotation](architecture/key-rotation.md) |
+| Budgeted inference and quotas | [budgeted inference](architecture/budget-inference.md) |
+| Dashboard roles and session revocation | [RBAC](architecture/rbac.md) |
+| Account and combo routing | [routing](architecture/routing.md) |
+| Usage, live routes, request IDs and notification events | [analytics](architecture/usage-analytics.md), [live routes](architecture/live-routes.md), [notifications](architecture/notifications.md) |
+| Offline update, backup and hardening scripts | `scripts/enterprise/`, [operations](OPERATIONS.md) |
+
+## Release and validation boundaries
+
+Version numbers alone do not prove a running service uses a particular source revision. Confirm installation method, version, configuration and migration state on each host. A healthy process is not proof that all upstream credentials work or that a backup is recoverable.
+
+Before deployment, verify relevant automated tests, validate authentication and inference with suitable test accounts, and rehearse backup restoration. After deployment, check service and external monitoring independently. Consult `CHANGELOG.md` for release-specific changes instead of relying on old local test counts.
+
+## Feature and recovery checklist
+
+| Capability | Implementation evidence | Deployment-specific follow-up |
+| --- | --- | --- |
+| SQLite adapter selection and migrations | `src/lib/db/driver.js`, `src/lib/db/migrations/` | Verify the installed runtime and migration result. |
+| Encrypted gateway keys and rotation | `src/lib/db/helpers/keyEncryption.js`, `src/lib/db/repos/keyRotation.js` | Test restoration with matching key material and update consumers after rotation. |
+| Key ownership and connection restrictions | `src/lib/db/repos/apiKeysRepo.js`, `src/lib/db/repos/keyConnectionsRepo.js` | Review each key's model and account scope. |
+| Budget, throughput and concurrency admission | `src/lib/db/repos/keyAdmission.js`, `src/lib/db/repos/budgetLedger.js` | Set limits and exercise supported request formats. |
+| Dashboard roles and SSO sessions | `src/dashboardGuard.js`, `src/lib/auth/` | Test the actual identity provider and administrator recovery. |
+| Request correlation and provider health | `src/lib/observability/` | Review logs and health without exposing credentials. |
+| Usage analysis and redacted logging | `src/lib/usage/`, `src/lib/observability/logPrivacy.js` | Configure retention, access and secure exports. |
+| Notifications | `src/lib/notifications/` | Configure and test channels; monitor the gateway independently. |
+| Headroom integration | `src/lib/headroom/` | Confirm external service ownership, address policy and health. |
+| Signed offline updates and backups | `scripts/enterprise/` | Verify signer trust, rollback and a full restore drill. |
+
+The old status report recorded local validation and a historical deployment rather than a continuously updated inventory. Its old pass counts, host state and remaining-work counts must not be represented as current results. Run applicable tests for the checkout under review, and separately validate the target deployment's authentication, provider access, backup and update procedures.

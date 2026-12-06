@@ -5,14 +5,16 @@ description: Fetch URL → markdown / text / HTML via 9Router /v1/web/fetch usin
 
 # 9Router — Web Fetch
 
-Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md for setup.
+Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See [setup](../9router/SKILL.md).
+
+Examples are illustrative: substitute model IDs available to your configured provider and gateway key. Provider capabilities and request options may differ. Never send credentials to an untrusted gateway.
 
 ## Discover
 
 ```bash
-curl $NINEROUTER_URL/v1/models/web | jq '.data[] | select(.kind=="webFetch") | .id'
+curl $NINEROUTER_URL/v1/models/web -H "Authorization: Bearer $NINEROUTER_KEY" | jq '.data[] | select(.kind=="webFetch") | .id'
 # Per-provider params
-curl "$NINEROUTER_URL/v1/models/info?id=firecrawl/fetch"
+curl "$NINEROUTER_URL/v1/models/info?id=firecrawl/fetch" -H "Authorization: Bearer $NINEROUTER_KEY"
 ```
 
 IDs end in `/fetch` (e.g. `firecrawl/fetch`, `jina/fetch`). `fetch-combo` chains providers with auto-fallback.
@@ -23,7 +25,7 @@ IDs end in `/fetch` (e.g. `firecrawl/fetch`, `jina/fetch`). `fetch-combo` chains
 
 | Field | Required | Notes |
 |---|---|---|
-| `model` (or `provider`) | yes | from `/v1/models/web` (e.g. `firecrawl` or `jina-reader`) |
+| `model` (or `provider`) | yes | provider ID or alias (e.g. `firecrawl` or `jina-reader`) or configured combo |
 | `url` | yes | URL to extract |
 | `format` | no | `markdown` (default) / `text` / `html` |
 | `max_characters` | no | truncate output |
@@ -35,7 +37,7 @@ IDs end in `/fetch` (e.g. `firecrawl/fetch`, `jina/fetch`). `fetch-combo` chains
 curl -X POST $NINEROUTER_URL/v1/web/fetch \
   -H "Authorization: Bearer $NINEROUTER_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"jina-reader","url":"https://9router.com","format":"markdown"}'
+  -d '{"model":"jina-reader","url":"https://example.com","format":"markdown"}'
 ```
 
 ### Exa
@@ -82,7 +84,7 @@ const r = await fetch(`${process.env.NINEROUTER_URL}/v1/web/fetch`, {
   headers: { "Authorization": `Bearer ${process.env.NINEROUTER_KEY}`, "Content-Type": "application/json" },
   body: JSON.stringify({ model: "fetch-combo", url: "https://example.com", format: "markdown", max_characters: 5000 }),
 });
-const { data } = await r.json();
+const data = await r.json();
 console.log(data.title, data.content.length);
 ```
 
@@ -108,7 +110,9 @@ console.log(data.title, data.content.length);
 | Provider | Auth | Best for |
 |---|---|---|
 | `firecrawl` | Bearer | JS-rendered pages, `format=markdown/html` |
-| `jina-reader` | Bearer (optional) | Free tier (~1M chars/mo); fastest plain markdown |
+| `jina-reader` | Bearer (optional) | Plain markdown; authentication may be optional |
 | `tavily` | Bearer | Bulk extract; returns `raw_content` |
 | `exa` | `x-api-key` | Pre-indexed pages; fast text extraction |
 | `ollama` | Bearer | Markdown plus page title and discovered links; uses the Ollama Cloud key |
+
+Model discovery uses virtual IDs ending in `/search` or `/fetch`. Submit the provider ID or alias, rather than appending the virtual suffix, to this endpoint. Provider URLs are subject to the gateway outbound URL policy.

@@ -1,52 +1,63 @@
-# Gateway anahtar rotasyonu: uyumluluk envanteri
+# Gateway key rotation
 
-23 Kasım 2026. Kapsam: istemcinin 9Router'a sunduğu API anahtarı. Sağlayıcı kimlik bilgileri, dashboard oturumu ve makineye bağlı CLI yönetim belirteci ayrı yaşam döngülerine sahiptir. Envanter kaynak kodundan çıkarıldı; üretim verisi okunmadı. Migration 006 ham `apiKeys.key` sütununu kaldırır. **Kabul kararı (24 Kasım):** Tek seferlik ham gösterim şartı admin için kaldırıldı. Admin paneli ve yetkili CLI güncel sırrı tam listeden tekrar okuyabilir. Viewer hiçbir zaman ham anahtarı göremez; oluşturma, değiştirme, silme ve rotasyon yapamaz. DB ham sütun yerine AES-256-GCM şifreli değer ve HMAC-SHA256 doğrulayıcı saklar.
+`POST /api/keys/[id]/rotate` requires dashboard administrator credentials and a positive integer `keyVersion`. The operation replaces the encrypted key and verifier, increments the version and records the retired fingerprint. A stale version returns 409; rotation requires native SQLite and returns 503 with sql.js. The successful response contains the new key and must be protected.
 
-| Akış | Sözleşme |
-|---|---|
-| Doğrulama | `keyVerifier.js` yalnız `idx_key_verifier` üzerinden HMAC-SHA256 ile arar. Eşleşmede sabit uzunluktaki özeti karşılaştırır ve tek satırın GCM etiketini denetler. Geçersiz bearer tarama, şifre çözme veya onarım başlatmaz. |
-| Yönetim API'si, panel ve CLI | Tam GET listesi, ayrıntı ve güncelleme güncel `key` ve `keyVersion` döndürür; yanıtlar `no-store`. Özet görünümü sır döndürmez. Bozuk ciphertext için tam listede `key: null`, `keyError: "decryption_failed"`, `isActive: false`; diğer kayıtlar kullanılabilir. |
-| Araçlar ve dahili istemciler | Panelden kopyalama, CLI araç seçimi, MITM ve model ping işlemleri aynı tam kayıt sözleşmesini kullanır. Rotasyon daha önce yazılmış araç dosyalarını değiştirmez. Bu çalışmada gerçek MITM veya sağlayıcı bağlantısı sınanmadı. |
-| Muhasebe | Bütçe rezervasyonları sabit id kullanır. Kullanım raporları güncel sırrın kullanım parmak izini ve geçmiş sürümlerin `retiredKeyFingerprints` kayıtlarını aynı id'ye bağlar. Kullanım parmak izi bearer değildir. |
-| JSON | Yetkili JSON dışa aktarımı mevcut sözleşme gereği ham sır içerir. İçe aktarım yeni nonce ile şifreler, HMAC hesaplar. Bütçe defteri veya rotasyon geçmişinin yerine JSON kurulamaz. |
+Rotation changes credentials, so clients must be updated with the new key. See `src/lib/db/repos/keyRotation.js` and `src/app/api/keys/[id]/rotate/route.js` for the implementation and [enterprise operations](../enterprise-operations.md) for administration.
 
-## Kabul kapıları
+## Rotation API
 
-1. **Özet okuma (yerelde geçti):** Yetkisiz GET 401; tanınmayan görünüm 400; yetkili özette tam alan kümesi ve `no-store` doğrulandı. Ham anahtar yanıt baytlarında yok. CLI ana başlığı eski biçimli yanıtla bile yalnız adedi gösterir.
-2. **Teslim ve istemci (kısmen geçti):** `connect` geçici HOME ve gerçek yerel gateway ile doğrulandı; araçtaki sır korunarak model güncellendi. Özetle normal tekrar ve aynı adla ikinci oluşturma dosyayı değiştirmedi. Ortak çözümleyiciyi kullanan OpenCode, Copilot, DeepSeek TUI, Grok Build, Pi, Oh My Pi, Crush, Forge, Smelt ve CodeWhale panel ayarları da geçti: boş seçim aynı hedefte kayıtlı sırrı korur. İlk kurulumda veya hedef değişince açık anahtar seçimi gerekir; aksi halde 400 ve dosya değişmez. Claude Code ve Codex için de aynı kontrol geçti. İki aracın durum GET yanıtları sadece panelde ve CLI model seçiminde gereken alanları içerir. Codex panel sıfırlaması ayrı oturum dosyasını korur. Cline ve Kilo da geçti: adres değişirken seçim yoksa iki dosya da olduğu gibi kalır. Kilo aynı adresteki VS Code anahtarını ayrı korur; eklentiye yazma, önceki gibi, isteğe bağlıdır. Panelden anahtar kopyalama admin için desteklenen bir işlemdir; tek seferlik teslim artık kabul kapısı değildir. Geçici HOME ile oluştur, araca yaz, tekrar bağlan. Değer yeniden listelenmeden araç çalışmalı; eksik sırda mevcut yapılandırma korunmalı. Araç ayarlarının durum yanıtlarında, özet listede ve hata kayıtlarında sır bulunmamalı. Anahtar yönetiminin tam liste, ayrıntı ve güncelleme yanıtları uyumluluk için güncel ham anahtarı içerir.
-3. **Kesim anı (yerel native SQLite ve route testleri geçti):** Eski bearer için GET ve POST 401, yeni bearer için 200; aynı sürümü gören iki bağımsız WAL bağlantısından bir başarı ve bir 409. Kaybedenin ürettiği aday da geçersiz. Giriş zorunluluğu kapalıyken anonim 401, imzalı Viewer 403. Açık SSE okuyucusu kesimden sonra son kullanım çerçevesiyle bir kez mutabık kaldı. Standalone HTTP/sağlayıcı testi de bu senaryoyu içerir; bu çalışmada sandbox loopback soketi açmaya izin vermedi (EPERM), ağ üzerinden doğrulanmadı.
-4. **Muhasebe (yerelde geçti):** Aynı id, dört dönem sayacı, politika, harcama ve bekleyen rezervasyon kesimde aynı kaldı. 24 saatlik ve tüm zamanlar raporları ile kullanım geçmişinde iki farklı sır tek id'ye bağlı. Rezervasyon eski istek id'siyle kapandı; ikinci mutabakat reddedildi. Kimlik değişiminden sonraki parmak izi yazımında enjekte edilen SQLite hatası bütün işlemi geri aldı.
-5. **Kurtarma (yerel):** Geçici dizinde v5 yedeğinin bağımsız SQLite okuyucusuyla açıldığı ve ham satırları içerdiği doğrulandı. Kopya sonrası hata şemayı geri alır. Eksik, kısa veya farklı 32 baytlık KEK ile şifreli DB açılmaz. Sentetik, şifreli native SQLite yedeği `backup.py` ile alındı; kopyalanan DB + KEK ile anahtar doğrulandı. Aynı uzunlukta yanlış KEK, `COMPLETE` işareti oluşmadan reddedildi. Üretim yedeği ve canlı kurtarma provası yapılmadı.
+Read the current version from the authorized key detail response, then supply it in the rotate request body:
 
-## Rotasyon sözleşmesi ve kurtarma sınırı
+```json
+{"keyVersion":1}
+```
 
-`GET /api/keys/[id]` ile okunan `key.keyVersion` değerini `POST /api/keys/[id]/rotate` gövdesinde gönder: örnek `{"keyVersion":1}`. Eksik/geçersiz sürüm 400, bulunmayan id 404, değişmiş sürüm 409. Başarıda 200, `{id,key,keyVersion}` ve `Cache-Control: no-store`. Bu geçişte güncel sır yetkili tam listeden veya ayrıntıdan tekrar okunabilir. Rotasyon araç yapılandırma dosyalarını güncellemez: eski sırla yapılan yeni istek 401 alır. Panelden güncel anahtarı araca yeniden atayıp ayarları kaydedin. Native SQLite gerekir; bağımsız bellek kullanan sql.js rotasyonu 503 ile reddeder. Geçerli admin oturumu veya CLI yönetim belirteci gerekir. Rol taşımayan eski çerezler geçersizdir; [panel RBAC sözleşmesi](rbac.md) uygulanır.
+Missing or invalid version returns 400; an absent key returns 404. A concurrent change returns 409. Success returns the key ID, new key and new `keyVersion` with `Cache-Control: no-store`. Full authorized management responses can expose the current key again; the viewer summary does not. Do not put these responses in logs or tickets. Rotation does not update client configuration files: distribute the new key securely and update clients.
 
-## Depolama ve açılış
+## Encryption and verifier
 
-Her sır AES-256-GCM ile, rastgele 12 bayt nonce ve 16 bayt etiketle saklanır: `v1:<base64 nonce>:<base64 ciphertext+tag>`. AAD tam olarak `9router:gateway-key:v1|<id>|<key_version>`; başka satıra veya sürüme kopyalanan veri açılamaz. Rotasyon yeni sürüm, ciphertext ve doğrulayıcıyı aynı transaction içinde yazar.
+Migration 006 replaces the plaintext gateway-key column with AES-256-GCM ciphertext and an HMAC-SHA256 verifier. Ciphertext is bound to key ID and version. `DATA_DIR/key-encryption-key` is independent of `API_KEY_SECRET`; encrypted records cannot be recovered without the matching encryption key. Startup fails rather than inventing replacement key material if an existing encrypted database requires missing or mismatched material.
 
-KEK, `DATA_DIR/key-encryption-key` içinde 32 rastgele bayttır; `API_KEY_SECRET` ile ilişkisi yoktur. İlk oluşturma özel dizinde (0700), özel geçici dosyadan (0600) atomik hard link ile yapılır. Şifreli satır varken KEK yoksa, okunamıyorsa, uzunluğu yanlışsa veya DB'deki KEK kontrol değeriyle eşleşmiyorsa açılış durur; yeni KEK yazılmaz. **Eşleşen dosyayı yedekten geri yükleyin.**
+The verifier uses the configured secret or local verifier pepper according to the implementation in `src/lib/db/helpers/keyVerifier.js`. A verifier change requires coordinated configuration across processes. Gateway key IDs and policy remain stable across rotation; retired fingerprints support attribution of historical usage. Fingerprints are not bearer credentials.
 
-Doğrulayıcı için özel `API_KEY_SECRET`, yoksa veya herkese açık örnek değerse `DATA_DIR/key-verifier-pepper` kullanılır. Açılışta bu sırrın ayrı HMAC parmak izi `_meta` ile karşılaştırılır. Değiştiyse **istek kabulünden önce**, tüm okunabilir satırların doğrulayıcıları transaction içinde yenilenir; bozuk satırın doğrulayıcısı boş kalır. Tüm süreçlerde aynı sırrı kullanın ve değiştirirken birlikte yeniden başlatın.
+## Backups and rollback
 
-## Migration ve yedek
+A complete recovery requires a consistent SQLite backup and matching encryption material. Migration snapshots can omit request details and old snapshots may contain plaintext keys. Restoring a pre-rotation snapshot can reactivate an older key; review revocations before accepting traffic. Migration 006 is not a transparent downgrade to a version expecting the old plaintext column. Protect old JSON exports, client configuration and filesystem snapshots as well as the live database.
 
-006 başlamadan önce hafif SQLite yedeği zorunludur; yalnız `requestDetails` hariç tutulur. Yedek alınamazsa eski şema kalır. Yeniden kurma, transaction dışında FK denetimini kapatır; satırları şifreleyip kopyalar, tabloyu değiştirir, indeksleri kurar ve commit öncesi `foreign_key_check` çalıştırır. Bağlantının önceki FK ayarı geri yüklenir. Eski kullanım geçmişi ve günlük sayaçlardaki ham anahtar kimlikleri parmak izlerine çevrilir.
+On startup the current release scrubs plaintext gateway keys from managed schema-migration and legacy JSON backups. Keys restored from a scrubbed backup are randomized and disabled and must be reissued. This does not sanitize independent copies, older exports, client files or filesystem snapshots.
 
-Commit sonrası `VACUUM` ve native SQLite'ta `wal_checkpoint(TRUNCATE)` çalışır. Temizlik bitmeden süreç durursa işaret sonraki açılışta yeniden denenir. Disk alanı ve yazma kilidi için bakım penceresi ayırın. sql.js kalıcı bir native WAL kullanmaz: bellek içi DB sıkıştırılır ve diske geçici dosyadan atomik yeniden adlandırmayla yazılır. sql.js yedeği de WASM sanal dosya sisteminde bırakılmaz; ayrı DB kopyası dışa aktarılır.
+Authorized JSON export can contain current secrets and is not a substitute for a complete budget ledger and rotation history. See `scripts/enterprise/backup.py`, [operations](../OPERATIONS.md), `tests/unit/encrypted-gateway-keys.test.js`, and `tests/unit/gateway-key-rotation.test.js`.
 
-**Sürüm geri alma:** Migration 006 tek yönlüdür. Bu sürümden önceki bir uygulama ham `apiKeys.key` sütununu beklediği için şifreli DB ile çalışmaz. Geri dönüş, uygulamayla birlikte migration öncesi yedeğin (`DATA_DIR/db/backups/schema-*/data.sqlite`) geri yüklenmesini gerektirir. O andan sonra oluşturulan veya döndürülen anahtarlar bu yedekte yoktur. Bu yedeğin içindeki eski sırlar yeniden geçerli olur.
+## Ownership metadata
 
-**Tam yedek = tutarlı SQLite DB + eşleşen KEK.** `scripts/enterprise/backup.py` KEK'i ve varsa pepper'ı kopyalar. DB veya KEK tek başına geri yükleme için yeterli değildir. **Migration öncesi yedekler ham sır içerir.** Çalışan DB'nin sıkıştırılması bu yedekleri, eski JSON'u, araç ayarlarını, dosya sistemi snapshot'larını veya bağımsız günlükleri temizlemez. Bunlara erişimi sınırlayın; saklama süresi dolunca güvenli biçimde kaldırın. Rotasyon öncesi bir DB yedeği eski bearer'ı yeniden etkinleştirebilir; trafik açılmadan iptalleri karşılaştırın.
+Key records can carry an optional description, owner and project. The full administrative view and restricted summary have different disclosure rules. Ownership metadata is not itself an authentication credential or a substitute for model and provider restrictions.
 
-Yerel kanıt: `tests/unit/encrypted-gateway-keys.test.js` (node:sqlite ve sql.js, sentezlenmiş v5 DB, DB/WAL bayt denetimi, geri alma ve temizlik tekrarı); `tests/unit/gateway-key-rotation.test.js` (HTTP handler, 401/409, sayaç, kullanım ve rotasyon yarışı). Bunlar canlı sunucu veya fiziksel diskte adli silme doğrulaması değildir.
+## Migration and recovery details
 
+Migration 006 requires a pre-change SQLite backup and migrates legacy key records to encrypted storage. It also replaces historical raw gateway-key identifiers in usage records with fingerprints. The migration and subsequent cleanup need adequate disk space and write access. A failed prerequisite is an operational error to investigate, not a reason to delete the only backup.
 
-## Anahtar sahipliği (migration 010)
+Restoring a pre-migration database is a security-sensitive rollback: it can contain plaintext credentials and represent an earlier set of active keys. A successful database restore alone is not enough for current encrypted records; retain the matching key-encryption key and any verifier pepper. The standalone backup tooling documents its own secret-inclusion options; test the chosen recovery path in isolation.
 
-Admin Endpoint ekranında anahtarı oluştururken veya satırı düzenlerken açıklama (500 karakter), sahip (kişi/ekip, 120) ve proje (120) girebilir. Alanlar isteğe bağlıdır. POST/PUT tür ve uzunluğu denetler; eksik alan PUT sırasında korunur, boş metin veya `null` temizler. Eski anahtarların üç alanı da NULL başlar. Anahtar kimliği, şifreli değer ve rotasyon sürümü değişmez.
+## Ciphertext and verifier contract
 
-Tam yönetim listesi girilen metni gösterir. Özette ad, sahip ve proje bulunur; açıklama yoktur. E-posta, `sk-`, bearer, parmak izi veya URL içeren etiketler özet/rapor alanlarında yayımlanmaz. Admin JSON yedeği geçerli metadata ile gidiş-dönüşü korur; hassas sahip/proje/açıklama yedekte `null` olur. Yedekteki **anahtar sırrı** halen yönetim sözleşmesine dahildir.
+Each gateway key is sealed using AES-256-GCM with a fresh 12-byte nonce and a 16-byte authentication tag. The persisted representation is `v1:<base64 nonce>:<base64 ciphertext-and-tag>`. The associated data binds the ciphertext to its key ID and version, so copying it to a different record or version does not produce a valid key. The verifier is an HMAC-SHA256 digest used for indexed lookup; a verifier is not the plaintext key.
 
-`/api/usage/analytics?project=Blue` ve CSV/JSON kullanım aktarımı projeyi tam adla filtreler. Güncel proje geçmiş kullanıma da uygulanır; emekli parmak izleri aynı anahtara sayılır. Analiz, bağlantı sağlığı ve kullanım aktarımı uyumlu sağlayıcıların güvenli node adını gösterir; eksik veya hassas adda kimliğe döner. Yapılandırma yedeği ise geri yükleme için sağlayıcı kimliklerini korur.
+`DATA_DIR/key-encryption-key` contains 32 random bytes. It is created with private directory and file modes when no encrypted data requires an existing key. For existing encrypted keys or notification channels, startup verifies that the key-encryption material matches the stored check. Missing, unreadable, malformed or mismatched material is a fatal startup condition: restore the matching file rather than generating a replacement.
+
+The verifier uses a non-default `API_KEY_SECRET` when configured and otherwise uses `DATA_DIR/key-verifier-pepper`. The pepper is independent of the encryption key. The verifier-secret check in `_meta` lets startup recompute readable key verifiers transactionally if the verifier secret changes; unreadable entries cannot acquire a valid verifier. Coordinate the configured secret across all processes.
+
+## Concurrency and client cutover
+
+The version provided to rotation is compared inside the database transaction. Two callers using the same version cannot both win: after one succeeds, the other receives 409 and must reread the current record. The old and new fingerprints remain related to the same stable key ID for reporting. Policy, quotas, reservations and ownership are associated with that ID rather than requiring a new key record.
+
+Existing clients do not learn the new bearer automatically. Deploy the replacement through the appropriate secret-management process and update each consumer. A stream already admitted can remain in flight and settle under its existing reservation; rotating the bearer is not a way to undo an already issued response.
+
+## Migration safety
+
+Migration 006 requires a lightweight pre-schema backup and checks foreign-key consistency before committing the replacement table. The native SQLite cleanup performs `VACUUM` and a WAL checkpoint after the schema transaction; a cleanup marker causes a later startup to retry if that work was interrupted. Schedule enough free disk and avoid assuming an old backup or an external filesystem snapshot was sanitized by cleanup of the live database.
+
+The local schema-backup directory is not a complete disaster-recovery archive: request details can be omitted and the encryption-key file is separate. Backup, restore, rotation and downgrade all require coordinated handling of database state and key material. Current startup scrubbing removes gateway plaintext from managed migration and legacy JSON backups; it cannot reach independent exports or copies.
+
+## Optional ownership fields
+
+`description`, `owner` and `project` are optional key metadata. Their limits are 500, 120 and 120 characters respectively. Omission on update preserves the old value; empty text or `null` can clear it. These fields do not replace an access policy, and sensitive labels are excluded from restricted summaries. The usage analytics and export `project` filter uses the current key project for matching historical key usage, including retired fingerprints.

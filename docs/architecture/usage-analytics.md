@@ -1,38 +1,79 @@
-# Kullanım analizi ve dışa aktarma
+# Usage analytics
 
-`GET /api/usage/analytics` ve `GET /api/usage/export?format=csv|json` admin gerektirir. Viewer doğrudan handler veya panel koruması üzerinden 403 alır. Panel → Kullanım → Analiz yalnız admin için açılır. İngilizce etiketler ve Türkçe çeviriler vardır.
+Usage records and aggregation are implemented by repositories under `src/lib/db/repos/`, including `usageAnalyticsRepo.js`. `GET /api/usage/analytics` provides analytics and `GET /api/usage/export` supports CSV and JSON export. These dashboard endpoints require administrator access.
 
-Her iki uçta varsayılan dönem 7d; seçenekler 1h, 24h, 7d, 30d, 90d, all ve uyumluluk için today, 60d. Alternatif: `from=2026-11-01&to=2026-12-01`. Başlangıç dahil, bitiş hariçtir. Tarih UTC gece yarısıdır; saat içeren değerlerde Z veya UTC ofseti gerekir. İki takvim yılından uzun, eksik, karışık, tekrarlı veya ters aralık 400 döner. `all` arşivdeki tüm kullanım satırlarını kapsar. Eski istatistik ve grafik uçlarının sözleşmesi değişmedi.
+Reports reflect stored usage and pricing information, not necessarily complete upstream accounting. Missing usage should not be interpreted as zero measured consumption. Live in-flight metadata is separate and process-local; see [live routes](live-routes.md).
 
-- SQLite kayıtları toplar; eksik kullanım miktarını veya gecikmeyi türetmez. Bildirilmemiş kullanım sayısı açıkça `usageReported: false` olan kayıtlardır. Bir seride hiç ölçüm yoksa opsiyonel token toplamı ve gecikme istatistikleri NULL'dır. Yüzdelik en yakın üst sıra yöntemini kullanır: `ceil(p × ölçüm sayısı / 100)`. Başarı `ok` veya `success`; durum taşımayan tarihsel satır mevcut kullanım geçmişindeki gibi `ok` kabul edilir.
-- En yoğun 20 grup istek sayısına göre sıralanır. Anahtar rotasyonu aynı anahtar kimliğine toplanır; eşleşmeyen anahtarlar kimliksiz gruptur. Bağlantı etiketi sağlayıcı ve kimliğin ilk sekiz karakteridir. Hata oranı 0–1 aralığındadır. En çok hata veren 20 bağlantının kategorileri ayrı hesaplanır. Isı haritasındaki gün 0=pazar, saat 0–23 UTC. Zaman serisi yalnız kullanımı olan kovaları döndürür; kova genişliği `range.bucketSeconds` alanındadır.
-- Maliyet, satırdaki kaydedilmiş USD tahminidir. Varsayılan kataloğun sürümü, kullanıcı fiyatının kayıt zamanı veya bütçeli isteğin sabit tarife tarihi satırla saklanır. Tarihsiz eski kullanıcı tarifesi `legacy` olarak ayrılır. Katalogda fiyat bulunamazsa `matched: false` kaydedilir. Eski satırlara tarife yakıştırılmaz; maliyet tekrar hesaplanmaz. Fiyat düzenleme API'sinin sayısal alan sözleşmesi değişmez.
-- CSV/JSON indirirken önce aynı sorguda sayı ve en büyük satır kimliği alınır. 1.000.000 satırın üstünde indirme başlamadan 413 döner. İstemci okudukça en fazla 256 kayıt okunur; açık transaction tutulmaz. Başlangıçtan sonra eklenen satırlar girmez; eşzamanlı silinen satırlar atlanabilir. Bağlantı adı/e-posta, anahtar/parmak izi, endpoint sorgu parametreleri ve serbest meta/gövde alınmaz. CSV çift tırnakları ikiye katlar, alanları gerektiğinde tırnaklar ve formül başlatabilen hücrelerin başına tek tırnak koyar.
-- Aralık sorguları mevcut `idx_uh_ts`, indirme sayfaları tamsayı birincil anahtarı kullanır. Migration ve yeni bağımlılık gerekmedi. Analiz sorguları senkron SQLite adaptöründe çalışır; yük ölçümü tek bir rapora aittir, eşzamanlı üretim trafiğine değil.
+## Ranges and interpretation
 
-## Repricing historical $0 usage
+Analytics and export default to `7d`. The range parser supports `1h`, `24h`, `7d`, `30d`, `60d`, `90d`, `today` and `all`. Alternatively supply both `from` and `to`; the interval includes the start and excludes the end. Bare dates mean UTC midnight; timestamps require a timezone. Duplicate filters, mixed period and explicit range, invalid dates, reverse ranges and ranges over two years are rejected.
 
-An admin can fill in historical $0 usage with recorded tokens where today's tariff gives a positive estimated cost. Run from a source checkout (the npm package does not include the script or its source imports); no `npm install` is needed. Use Node 22.5 or later. Pass `--experimental-sqlite` before Node 22.13 and `--experimental-detect-module` before Node 22.7.
-
-```sh
-TZ=UTC DATA_DIR=/path/to/data node scripts/enterprise/reprice-usage.mjs --provider codex
-TZ=UTC DATA_DIR=/path/to/data node scripts/enterprise/reprice-usage.mjs --provider codex --apply
+```text
+/api/usage/analytics?period=24h
+/api/usage/export?format=csv&from=2026-11-01&to=2026-12-01
 ```
 
-Set `TZ` to the server's timezone so the printed dates match its daily counters. `--from` and `--to` are inclusive local dates. The default database is `$DATA_DIR/db/data.sqlite` (normally `~/.9router/db/data.sqlite` on Linux). `--db` can point to a different SQLite file. The live pricing catalog comes from `DATA_DIR` when set, otherwise from the parent of the standard `db` subdirectory or beside the SQLite file for other layouts.
+Missing usage or latency is not fabricated. Costs are based on recorded pricing information and may be estimates; historical pricing availability varies. Rotated keys retain a stable ID for attribution. Stored request history and in-process live routes have different retention and lifecycle semantics.
 
-The default run previews rows, tokens and USD to add without modifying database records. SQLite may open or initialize its usual WAL sidecar files while reading. `--apply` saves a mode `0600` SQLite backup in the database's `backups/` directory before updating history and existing daily cost counters together. The report counts missing daily rows and counters. Use a native SQLite server connection for concurrent traffic; stop a server using the `sql.js` fallback before applying because it saves its own in-memory copy of the database.
+## Export behavior
 
-Positive costs and budget settlements are left alone. The settled rows store `meta.pricing.source: "user"` and the budget policy's date in `meta.pricing.version`; ordinary user tariffs store `updatedAt` or `version: "legacy"`. Analytics and exports read history directly. The lifetime count in `_meta`, budget data, request details, and audit logs are unaffected.
+Exports are scoped to a starting snapshot boundary and read in batches instead of holding a long-running read transaction. Concurrent deletion may remove rows during an export. Exported data excludes raw key values, account email and request bodies; CSV protects cells that could be interpreted as spreadsheet formulas. The implementation rejects an export above its row limit before sending the download. See `src/lib/usage/export.js`.
 
-## Yerel doğrulama
+## Repricing historical usage
 
-- Node 24, dört Vitest worker, ayrı HOME/DATA_DIR ve sentetik veriler. Hedefli usage/inference/dashboard-rbac: 38 dosyada 442 geçti. Yeni testler tarih sınırlarını, ölçülmeyen gecikmeyi, anahtar rotasyonunu, yanıt baytlarında sır sızıntısını, CSV kaçışını, JSON sayfa sınırlarını, satır üst sınırını, viewer 403 ve tarife değişimini kapsıyor. sql.js üzerinde ilk 20 ve dışa aktarma da doğrulandı.
-- 200.000 satır, node:sqlite: analiz 649 ms, analiz ve tüm CSV aktarımı birlikte 1.714 ms; okuyucu 782 kez SQLite sayfası istedi, sayfa başına en çok 256 satır. Bu ölçüm bellek için mutlak RSS sınırı iddia etmez.
-- Değişen 15 JavaScript dosyasında ESLint temiz. Geçici proje kopyasında yerel Inter dosyasıyla Next.js webpack compile geçti. Tarayıcı soketleri sandbox tarafından engellendiği için görsel kabul testi yapılmadı.
-- Tam Vitest JSON: 488 dosyada 5108 geçti, 72 başarısız, 113 atlandı ve 1 TODO. Başarısız test adları önceki [yönlendirme raporuyla](routing.md) aynı. Snapshot indeks içeriğine geri alındı.
+The source-checkout script can preview and, when explicitly requested, update eligible historical zero-cost usage. It does not rewrite settled budget records. Use a verified backup and review the preview first:
 
-## Tam koşumda başarısız test adları
+```sh
+TZ=UTC DATA_DIR=/opt/9router_data node scripts/enterprise/reprice-usage.mjs --provider codex
+TZ=UTC DATA_DIR=/opt/9router_data node scripts/enterprise/reprice-usage.mjs --provider codex --apply
+```
+
+Replace the example data path with the actual installation path. Set `TZ` to the server's timezone when reconciling daily counters. `--from` and `--to` select inclusive local dates; `--db` selects another database. The script uses native Node SQLite; check its runtime requirements before use. `--apply` creates a database backup and updates history and existing daily counters. Stop a server using sql.js before applying because its independent in-memory database can overwrite external changes. See the script and [operations](../OPERATIONS.md) before modifying live data.
+
+## Aggregation and export details
+
+The analytics time series uses buckets appropriate to the selected range. Only stored observations can contribute token or latency metrics; absent measurements should not be silently interpreted as measured zero. Rankings and error summaries are aggregations, not a replacement for examining individual incidents. Pricing metadata distinguishes known pricing from an unmatched rate.
+
+Exports reject more than 1,000,000 rows with 413 before streaming begins and page through up to 256 rows at a time. They exclude raw credentials, key fingerprints, free-form request bodies and endpoint query parameters. CSV formatting also protects spreadsheet formula-leading cells. Snapshot boundaries exclude later inserted rows but concurrent deletions can still make an export incomplete.
+
+The repricing preview can create normal SQLite WAL sidecars without changing history. Applying it saves a private database backup and updates qualifying history and existing daily cost counters together. Positive recorded costs and budget settlements are not repriced. The script is shipped in the source checkout; review its flags and Node version requirements before use.
+
+## Report semantics
+
+The analytics endpoint groups persisted usage by provider, model, connection and key. The most active groups are limited to 20. Rotated gateway keys are grouped by their stable key identity through current and retired fingerprints; unassociated entries are reported without an identified key. Connection labels use a provider and shortened connection ID rather than an arbitrary account email. The reported error rate is a fraction between 0 and 1.
+
+The heatmap uses UTC weekdays and hours (`0` is Sunday). Time-series buckets contain observed data rather than invented zero-filled points, and the response supplies `range.bucketSeconds`. Percentiles use the nearest-rank method, `ceil(percentile × sample count)`. If no relevant measurements were recorded, optional token or latency measures remain absent or null rather than being inferred from unrelated fields.
+
+Analytics reports estimated costs based on the value saved with each row. Pricing metadata identifies user prices, model catalog prices or the fallback source and its version when known. Historical rows without sufficient price metadata should not be assigned an invented historical tariff. A later price edit is not itself a retrospective recalculation of stored usage.
+
+## Range examples
+
+```text
+/api/usage/analytics?period=7d
+/api/usage/analytics?period=all
+/api/usage/analytics?from=2026-11-01&to=2026-12-01
+/api/usage/export?format=json&period=30d
+```
+
+`today` is based on UTC midnight. A period and an explicit date range cannot be combined, and both date endpoints are required for the latter. The interval is half-open, so adjacent exports do not duplicate a boundary record. `all` includes all retained usage, not records already deleted by retention. The special `project` filter is an exact project label and requires a safe value.
+
+## CSV and JSON export
+
+Before streaming, the report takes a count and maximum row ID from the same filtered range. Later additions are outside that boundary; rows deleted concurrently can still be absent. Pages are ordered by the integer row ID and fetched on demand, so an open transaction is not held for the duration of a slow download.
+
+CSV fields are quoted where necessary, embedded quotes are doubled, and cells that could begin a spreadsheet formula are prefixed for safety. JSON and CSV do not export the request body, free-form metadata, raw gateway key, fingerprint, account email or endpoint query parameters. Export still contains operational metadata and must be protected as a sensitive administrative artifact.
+
+## Repricing prerequisites and limits
+
+The repricing tool uses Node's built-in SQLite support, available from Node 22.5. Earlier Node 22 builds may require `--experimental-sqlite`; before 22.7, module detection may also require `--experimental-detect-module`. The script and its source imports are in the checkout rather than the packaged CLI distribution.
+
+The preview reports qualifying records, tokens and the estimated cost increase. It does not update history, although opening SQLite may create normal sidecar files. `--apply` takes a mode-0600 database backup under the database backup directory and updates eligible history and existing daily cost counters together. The report identifies missing daily rows. Positive-cost entries and budget settlements are left unchanged, as are the lifetime count, request details, budget data and audit records. This is not a substitute for a complete application backup.
+
+## Historical Test Failures
+
+The original report described 442 targeted passes across 38 files and a full run with 5,108 passes, 72 failures, 113 skips and one TODO. One historical local 200,000-row measurement reported 649 ms for analytics and 1,714 ms for analytics plus CSV, without claiming a memory ceiling or concurrent production performance. These figures are retained from the old report and were not independently reproduced in this documentation pass.
+
+The previous project report recorded the following full-suite failures. This is historical evidence, not the result of a new run or a claim about the current checkout. Test names are retained to make comparison with future test reports possible. The previous report also noted collection or hook failures; consult a fresh run for their current status.
 
 `translator/golden-url-header.test.js`
 

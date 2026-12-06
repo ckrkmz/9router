@@ -5,15 +5,17 @@ description: Text-to-speech via 9Router /v1/audio/speech using OpenAI / ElevenLa
 
 # 9Router — Text-to-Speech
 
-Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md for setup.
+Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See [setup](../9router/SKILL.md).
+
+Examples are illustrative: substitute model IDs available to your configured provider and gateway key. Provider capabilities and request options may differ. Never send credentials to an untrusted gateway.
 
 ## Discover
 
 ```bash
 # 1) List models
-curl $NINEROUTER_URL/v1/models/tts | jq '.data[].id'
+curl $NINEROUTER_URL/v1/models/tts -H "Authorization: Bearer $NINEROUTER_KEY" | jq '.data[].id'
 # 2) Per-model metadata (params, voicesUrl if voice-by-id)
-curl "$NINEROUTER_URL/v1/models/info?id=el/eleven_multilingual_v2"
+curl "$NINEROUTER_URL/v1/models/info?id=el/eleven_multilingual_v2" -H "Authorization: Bearer $NINEROUTER_KEY"
 # 3) List voices (elevenlabs, edge-tts, deepgram, inworld, local-device). Optional ?lang=vi
 curl "$NINEROUTER_URL/v1/audio/voices?provider=edge-tts&lang=vi" | jq '.data[].model'
 ```
@@ -50,7 +52,7 @@ import { writeFile } from "node:fs/promises";
 const r = await fetch(`${process.env.NINEROUTER_URL}/v1/audio/speech`, {
   method: "POST",
   headers: { "Authorization": `Bearer ${process.env.NINEROUTER_KEY}`, "Content-Type": "application/json" },
-  body: JSON.stringify({ model: "el/eleven_multilingual_v2", input: "Xin chào" }),
+  body: JSON.stringify({ model: "openai/tts-1", input: "Hello" }),
 });
 await writeFile("speech.mp3", Buffer.from(await r.arrayBuffer()));
 ```

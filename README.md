@@ -1,150 +1,150 @@
-<div align="center">
-
 # 9Router Enterprise
 
-**A self-hosted AI gateway for teams. One OpenAI-compatible endpoint, many providers, and the controls a company needs: per-key budgets, roles, audit trail, live visibility.**
+9Router Enterprise is a self-hosted AI routing gateway and dashboard, based on 9Router. Connect provider accounts, route requests through a common API, and manage access and usage locally.
 
-[Features](#features) · [Quick start](#quick-start) · [Documentation](#documentation) · [Türkçe](./README.tr.md)
+![9Router Enterprise dashboard](docs/images/readme/dashboard.png)
 
-<img src="./docs/images/readme/dashboard.png" alt="9Router Enterprise dashboard" width="900" />
+Clients such as Claude Code, Codex, Cursor and Cline can be configured to use the gateway instead of managing each provider connection separately. The dashboard provides the operator's view of account health, access policy and usage.
 
-</div>
+## What is included
 
----
-
-## What this is
-
-9Router Enterprise is a fork of [decolua/9router](https://github.com/decolua/9router) (MIT), maintained as its own product. The upstream project is a local routing gateway: point Claude Code, Codex, Cursor, Cline or any OpenAI-compatible client at one URL and it routes the traffic across 40+ providers with format translation, model combos and multi-account fallback.
-
-This fork keeps that engine and adds the layer a team needs when several people and CI jobs share the same provider accounts:
-
-- who is using what, right now and historically
-- how much each person or key may spend
-- who may change the gateway, and a record of what they changed
-- what happens when an account breaks, runs out of quota or loses its token
-
-Everything runs on your own server. Provider credentials never leave it.
+- Provider connections, model routing and an OpenAI-compatible `/v1` gateway.
+- SQLite persistence, encrypted gateway key storage and backup scrubbing.
+- Dashboard authentication, SSO (OIDC and SAML), roles, session revocation and CSRF checks.
+- Per-key budgets, rate and concurrency limits, expiration, and Daybreak Blue access keys.
+- Usage analytics, live routes and notifications; upstream URL logs omit query strings.
+- Signed release updates and Linux service hardening tools.
 
 ## Features
 
 ### Live visibility
 
-<img src="./docs/images/readme/live-routes.png" alt="Live Routes" width="900" />
+![Live Routes](docs/images/readme/live-routes.png)
 
-- **Live Routes** draws every in-flight request as it happens: account → model → client → session. Lines are ordered so they do not cross, clients are told apart by name, version, OS and key, and long session ids are shortened.
-- **Gateway health** gauge and a recent-requests feed on the dashboard.
-- **Provider attention badge** in the sidebar counts connections with an expired token or a failing test, so a dead account does not stay hidden.
-- **Request correlation**: every request carries an id that ties the dashboard row, the log line and the upstream attempt together.
+- Live Routes presents in-flight activity across accounts, models, clients and sessions.
+- Dashboard health and recent-request views help identify failing traffic.
+- The provider attention badge highlights connections with expired credentials or failed tests.
+- Request correlation connects gateway activity with downstream logs and upstream attempts. See [request correlation](docs/architecture/request-correlation.md).
 
-### Usage, cost and analytics
+Live Routes is process-local rather than a cluster-wide view. It records request metadata rather than prompt and response bodies or raw gateway keys. See [Live Routes](docs/architecture/live-routes.md).
 
-<img src="./docs/images/readme/usage-details.png" alt="Usage details" width="900" />
+### Usage and quotas
 
-- Request, token and cost charts with latency percentiles, plus CSV/JSON export.
-- **Prices come from [models.dev](https://models.dev)** and every request is priced individually, including cached-token rates. Estimates are labelled as estimates, not billing.
-- Quota tracker for subscription-based providers, with auto-ping to start the next window on schedule.
+![Usage details](docs/images/readme/usage-details.png)
 
-### Keys, budgets and limits
+- Explore requests, tokens, estimated costs and latency; export usage analytics as CSV or JSON.
+- Pricing data includes cached-token rates and a snapshot sourced from models.dev. Estimates are not a substitute for provider billing; see [usage analytics](docs/architecture/usage-analytics.md).
+- Subscription quota tracking and optional auto-ping help manage provider usage windows.
 
-<img src="./docs/images/readme/endpoint-keys.png" alt="API keys" width="900" />
+### Keys and policy
 
-- **Per-person gateway keys** with an owner, an expiry date and request quotas per minute, hour, day and month.
-- **Token and cost budgets** per key, enforced atomically before a request is sent, on chat, `/v1/messages` and `/v1/responses` alike. Optional tokens-per-minute and concurrent-request caps.
-- **Pin a key to specific provider accounts**, or switch off whole providers for one key.
-- **Encrypted at rest**: keys are stored encrypted and verified through HMAC verifiers; the raw value is shown once. Rotation is atomic and available from the dashboard and the CLI.
+![API keys](docs/images/readme/endpoint-keys.png)
 
-### Routing
+- Assign a key an owner, expiration date and request limits per minute, hour, day or month.
+- Configure token and cost budgets, tokens-per-minute and concurrent-request caps. Enforcement covers gateway aliases as well as `/v1` routes.
+- Restrict keys to particular provider connections or block providers for individual keys.
+- Keys use encrypted storage and HMAC verifiers; rotation is available in the dashboard and CLI. See [key connections](docs/architecture/key-connections.md) and [key rotation](docs/architecture/key-rotation.md).
+- Daybreak Blue is a distinct access program. Its keys cannot request `[1m]` model variants.
 
-<img src="./docs/images/readme/combos.png" alt="Combos" width="900" />
+### Routing and token saving
 
-- **Combos**: one model name that falls through an ordered list (subscription → cheap → free).
-- Account strategies: round-robin, weighted, least-connections, with fallback on rate limits and errors.
-- Format translation between OpenAI, Claude, Gemini and provider-native protocols; direct routes for fragile pairs.
-- **RTK token saver** compresses noisy tool output (git diff, grep, ls) before it reaches the model.
+![Combos](docs/images/readme/combos.png)
+
+- Combos expose an ordered list of models under one name for fallback.
+- Account selection supports round-robin, weighted and least-connections strategies.
+- The gateway translates between OpenAI, Claude, Gemini and provider formats; see [routing](docs/architecture/routing.md).
+- RTK can reduce noisy tool output. Headroom is an optional external token-saving service; see [Docker](DOCKER.md) for sidecar configuration.
 
 ### Administration and security
 
-- **Roles**: admin and viewer, with session revocation. Pages adapt to what the viewer may do.
-- **SAML single sign-on** next to the password login.
-- **Audit log** of administrative actions. Request bodies are **off by default**; see [log privacy](./docs/architecture/log-privacy.md).
-- **Alerts** to the dashboard bell, webhooks and Telegram: key quota at 80% and 100%, keys about to expire, providers unavailable or needing re-login, high error rate, failed health check, low disk and failed backups. Webhook targets are checked against SSRF and DNS-pinned. See [notifications](./docs/architecture/notifications.md).
-- Client IPs come from the TCP socket unless the peer is loopback or listed in `TRUSTED_PROXIES`; forwarding headers from other peers are not trusted.
+- Admin and viewer roles limit dashboard capabilities. SAML and OIDC are supported alongside password authentication; relevant SSO configuration changes revoke existing sessions.
+- Administrative actions are audited. Request-body capture is off by default and requires a time-limited debug session; logs retain only upstream URL origins and paths, not query strings. See [log privacy](docs/architecture/log-privacy.md).
+- Notifications include quota, expiry, provider health and operational alerts, with dashboard, webhook and Telegram delivery. See [notifications](docs/architecture/notifications.md).
+- Client IP handling trusts forwarding headers only from trusted proxy hops. Sensitive provider/media fetches have SSRF protections.
+- The dashboard supports English and Turkish, a searchable key list and provider connection settings.
 
-### Dashboard
+![Quota tracker](docs/images/readme/quota.png)
 
-A dark console built for daily use: sidebar with attention badges, searchable key list, per-connection rows with weight and auto-ping, and a Turkish translation of the whole interface alongside English.
+Notification rules include key quota at 80% and 100%, impending key expiry, provider reauthentication and availability, high error rates, failed health checks, critical disk usage and failed backups. Delivery depends on configured channels and the scheduler; it does not replace independent monitoring.
 
-<img src="./docs/images/readme/quota.png" alt="Quota tracker" width="900" />
+## Get started
 
-## Quick start
+Use Node.js 22.5 or newer for the built-in SQLite driver. The package engine minimum is Node.js 20.18.1; see the [installation guide](docs/INSTALL.md) for SQLite alternatives, signed release verification and service setup.
 
-Requirements: Node.js 20.18.1 or newer (22 recommended).
+1. Obtain and verify a signed enterprise release tarball and its checksum as described in the installation guide.
+2. Install the verified archive: `npm install -g ./9router-<version>.tgz`.
+3. Configure secrets and a writable `DATA_DIR`, then run `9router --host 127.0.0.1`.
+4. Open `http://localhost:20128/dashboard`. Sign in using `INITIAL_PASSWORD` if set, or the generated `initial-password` file in `DATA_DIR`; change the password when prompted.
 
-```bash
+The launcher defaults to binding all interfaces. Restrict access, configure a strong `JWT_SECRET`, and review [configuration](docs/CONFIGURATION.md) before exposing the service. For container deployment, see [Docker](DOCKER.md).
+
+### Connect a client
+
+1. Add a provider connection in the dashboard.
+2. Create a gateway key and choose its access policy and limits.
+3. Point an OpenAI-compatible client at `http://localhost:20128/v1` and provide the gateway key through the client's credential configuration.
+4. Select a configured model or combo. Inspect usage and request details in the dashboard.
+
+Gateway credentials are sensitive: do not include them in issues, logs or shell history. Provider calls leave the host for their configured upstreams; protect provider credentials and any downstream observability systems.
+
+### Build from source
+
+Obtain a checkout of this fork and select its enterprise development branch:
+
+```sh
 git clone https://github.com/ckrkmz/9router.git
 cd 9router
-git checkout enterprise/development   # the default branch
+git checkout enterprise/development
+```
 
-cp .env.example .env                  # then set the secrets below
+Then install dependencies and build:
+
+```sh
+cp .env.example .env
 npm install
 npm run build
-PORT=20128 HOSTNAME=0.0.0.0 npm run start
+npm start
 ```
 
-Open `http://localhost:20128/dashboard`, add a provider, create a key, and point your client at `http://localhost:20128/v1`.
+Replace the example secrets before starting. The source `npm start` script explicitly uses port `20127`; the CLI and container default to `20128`. To produce a CLI archive from a built checkout, run `npm run cli:pack`; see the [installation guide](docs/INSTALL.md) for signed releases and verification.
 
-Set these in `.env` before exposing the server. The defaults are for local trials only:
+### Essential settings
 
-| Variable | Purpose |
-|---|---|
-| `INITIAL_PASSWORD` | Optional first dashboard password. If unset, read the one-time password from `initial-password` in the data directory and change it after signing in locally. |
-| `JWT_SECRET` | Signs the session cookie. |
-| `API_KEY_SECRET` | Secret used for gateway API keys. Change the example value. |
-| `MACHINE_ID_SALT` | Salt for machine-bound identifiers. |
-| `DATA_DIR` | Where the SQLite database lives (default `~/.9router`). |
-| `TRUSTED_PROXIES` | Optional comma-separated trusted proxy IPs or CIDRs; loopback is always trusted. |
+| Setting | Purpose |
+| --- | --- |
+| `INITIAL_PASSWORD` | Optional initial dashboard password; otherwise read `initial-password` in `DATA_DIR`. |
+| `JWT_SECRET` | Signs dashboard sessions; required for a non-loopback bind. |
+| `API_KEY_SECRET` | Protects gateway key verification; replace the example value. |
+| `MACHINE_ID_SALT` | Salt for machine identifiers; replace the example value. |
+| `DATA_DIR` | Persistent data directory; defaults to `.9router` under the Unix user's home. |
+| `TRUSTED_PROXIES` | Optional comma-separated IPs or CIDRs for trusted proxy hops. |
 
-### Behind a reverse proxy
+SQLite stores its main database at `DATA_DIR/db/data.sqlite`; migrations run at startup. Back up the data and matching secrets before upgrading. See [operations](docs/OPERATIONS.md) for consistent backups and recovery.
 
-Set `TRUSTED_PROXIES` to the IPs or CIDRs of trusted proxy hops, for example:
+### Reverse proxy checklist
 
-```bash
-TRUSTED_PROXIES=198.51.100.10,2001:db8::/32
-```
+1. Restrict direct access to the application and terminate TLS at a trusted proxy.
+2. Configure `TRUSTED_PROXIES` for non-loopback proxy hops; do not trust arbitrary clients.
+3. Have the proxy append the observed client address to `X-Forwarded-For` or replace the header; overwrite `X-Real-IP` if using it alone.
+4. Verify login and rate-limiting behavior for different clients. `TRUST_PROXY` is not read by this version.
+5. Review `tunnelDashboardAccess` before relying on proxied dashboard administration.
 
-Configure the proxy to append the observed peer to `X-Forwarded-For` or replace the header. If it sends only `X-Real-IP`, it must overwrite any client-supplied value with the observed client IP. Without a trusted non-loopback proxy, all clients appear as the proxy; check that rate limits and login lockouts distinguish two real clients. See [enterprise operations](./docs/enterprise-operations.md) for proxy chains, verification and migration from `TRUST_PROXY`.
-
-Build a package for installation on a server:
-
-```bash
-npm run cli:pack      # writes 9router-<version>.tgz
-```
-
-For a dedicated service user, use `scripts/enterprise/harden-service.sh --dry-run` or `--apply`; see [enterprise operations](./docs/enterprise-operations.md).
-
-State is stored in SQLite (`better-sqlite3`, falling back to `node:sqlite` or a pure-JS driver), with migrations applied at start-up. Back up `DATA_DIR` before every upgrade.
+For signed updates, installation of the host updater and dashboard-triggered updates, see [installation](docs/INSTALL.md) and [operations](docs/OPERATIONS.md). Containers are updated by rebuilding and redeploying their image instead.
 
 ## Documentation
 
-- [Architecture](./docs/ARCHITECTURE.md) and [request flow notes](./docs/architecture/current-state.md)
-- [Live Routes](./docs/architecture/live-routes.md) · [Routing](./docs/architecture/routing.md) · [Key rotation](./docs/architecture/key-rotation.md) · [RBAC](./docs/architecture/rbac.md) · [Notifications](./docs/architecture/notifications.md) · [Usage analytics](./docs/architecture/usage-analytics.md)
-- [Operations: backup, restore, budgets (Turkish)](./docs/enterprise-operations.md)
-- [Changelog](./CHANGELOG.md)
-- Engine conventions for contributors: [open-sse/AGENTS.md](./open-sse/AGENTS.md)
+- [Installation](docs/INSTALL.md) and [configuration](docs/CONFIGURATION.md)
+- [Operations and recovery](docs/OPERATIONS.md) and [enterprise administration](docs/enterprise-operations.md)
+- [Architecture](docs/ARCHITECTURE.md) and [project status](docs/PROJECT_STATUS.md)
+- [Current request flow](docs/architecture/current-state.md), [RBAC](docs/architecture/rbac.md), and [budget inference](docs/architecture/budget-inference.md)
+- [CLI](cli/README.md) and [tests](tests/README.md)
+- [Changelog](CHANGELOG.md), [engine conventions](open-sse/AGENTS.md), and [developer guidance](CLAUDE.md)
+- [Türkçe](README.tr.md)
 
-## Branches and upstream
+## Security reports
 
-| Branch | Purpose |
-|---|---|
-| `enterprise/development` | Default. Where the Enterprise product is developed and released from. |
-| `master` | A clean mirror of upstream `decolua/9router`, kept so upstream changes can be merged in. |
-
-Releases are versioned `0.5.<upstream>-enterprise.<n>`. Upstream is merged in deliberately, not automatically.
-
-## Security
-
-Report vulnerabilities privately through the repository's security advisory page rather than a public issue. Do not post provider tokens, gateway keys or logs that contain them.
+Report vulnerabilities privately through the repository's security advisory mechanism rather than a public issue. Never publish provider credentials, gateway keys or sensitive logs.
 
 ## License and credit
 
-MIT, see [LICENSE](./LICENSE). Built on [9Router](https://github.com/decolua/9router) by decolua and contributors. The routing engine and provider catalogue are theirs; the team features described above are this fork's.
+MIT; see [LICENSE](LICENSE). Based on [9Router](https://github.com/decolua/9router) and the work of its contributors. Enterprise releases use the `0.5.<upstream>-enterprise.<n>` version pattern.

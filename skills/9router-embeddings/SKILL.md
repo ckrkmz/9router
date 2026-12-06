@@ -5,14 +5,16 @@ description: Generate vector embeddings via 9Router /v1/embeddings using OpenAI 
 
 # 9Router — Embeddings
 
-Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md for setup.
+Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See [setup](../9router/SKILL.md).
+
+Examples are illustrative: substitute model IDs available to your configured provider and gateway key. Provider capabilities and request options may differ. Never send credentials to an untrusted gateway.
 
 ## Discover
 
 ```bash
-curl $NINEROUTER_URL/v1/models/embedding | jq '.data[].id'
+curl $NINEROUTER_URL/v1/models/embedding -H "Authorization: Bearer $NINEROUTER_KEY" | jq '.data[].id'
 # Per-model dimensions
-curl "$NINEROUTER_URL/v1/models/info?id=openai/text-embedding-3-small"
+curl "$NINEROUTER_URL/v1/models/info?id=openai/text-embedding-3-small" -H "Authorization: Bearer $NINEROUTER_KEY"
 ```
 
 ## Endpoint
@@ -24,7 +26,7 @@ curl "$NINEROUTER_URL/v1/models/info?id=openai/text-embedding-3-small"
 | `model` | yes | from `/v1/models/embedding` |
 | `input` | yes | string OR array of strings |
 | `encoding_format` | no | `float` (default) / `base64` |
-| `dimensions` | no | OpenAI v3 only |
+| `dimensions` | no | provider-dependent; supported by some OpenAI and Gemini models |
 
 ## Examples
 
@@ -62,8 +64,8 @@ console.log(data[0].embedding.length);  // dimension
 
 | Provider | Notes |
 |---|---|
-| `openai`, `openrouter`, `mistral`, `voyage-ai`, `fireworks`, `together`, `nebius`, `github`, `nvidia`, `jina-ai` | Native OpenAI shape — `dimensions` works only on OpenAI v3 (`text-embedding-3-*`) |
+| `openai`, `openrouter`, `mistral`, `voyage-ai`, `fireworks`, `together`, `nebius`, `github`, `nvidia`, `jina-ai` | Native OpenAI shape — `dimensions` support depends on the model and provider |
 | `gemini`, `google_ai_studio` | Server auto-converts to `embedContent`/`batchEmbedContents` — send OpenAI shape |
 | `openai-compatible-*`, `custom-embedding-*` | Custom `baseUrl` from credentials |
 
-Batch (`input` as array) is faster; some providers cap batch size.
+Batch input is supported; some providers cap batch size.

@@ -1,52 +1,60 @@
-# 9Router Embeddings Tests
+# Tests
 
-Unit tests for the `/v1/embeddings` endpoint implementation.
-
-## Setup
-
-Install test dependencies from the `tests/` directory:
+The `tests/` directory is a separate Vitest package. Install root dependencies first because tests also import application code, then install test dependencies:
 
 ```bash
-cd tests/ && npm install
+npm install
+cd tests
+npm install
+npx vitest run
 ```
 
-## Running Tests
-
-From the `tests/` directory:
+Run a focused test from `tests/`:
 
 ```bash
-npm test
+npx vitest run unit/capabilities.test.js
 ```
 
-Or run vitest directly with npx:
+`vitest.config.js` resolves the `@/` and `open-sse/` aliases. Enterprise requires a native SQLite driver unless explicitly allowed to use the less durable SQL.js fallback. For a test environment that needs this fallback, prefix the test command with `ALLOW_SQLJS=1`.
+
+## Baselines and live tests
+
+The full suite has known failures; do not interpret a failing raw run alone as a new regression. `__baseline__/known-fails.txt` records known assertions. `unit/embeddings.cloud.test.js` references a cloud worker absent from this repository, and real-provider tests need credentials and may contact external services. Avoid running live tests without authorization.
+
+To compare assertion failures, generate a Vitest JSON report, then run the baseline verifier from the repository root:
 
 ```bash
-npx vitest run --reporter=verbose --config ./vitest.config.js
+cd tests
+npx vitest run --reporter=json --outputFile=/tmp/9router-test-results.json
+cd ..
+node tests/__baseline__/verify-no-regression.mjs /tmp/9router-test-results.json
 ```
 
-## Test Files
+The verifier compares assertion names to the known-fails list; inspect collection errors and environment-dependent failures separately. Other baseline scripts verify provider, alias, and OAuth URL snapshots. Snapshot-generating tests or scripts may modify tracked snapshots: inspect the diff and revert only changes you generated when they are not intended for the task. Never overwrite another person's changes.
 
-| File | What it tests |
-|------|--------------|
-| `unit/embeddingsCore.test.js` | `open-sse/handlers/embeddingsCore.js` — core logic: body builder, URL router, headers, handler flow |
-| `unit/embeddings.cloud.test.js` | `cloud/src/handlers/embeddings.js` — cloud worker handler: auth, validation, rate limits, CORS |
+## Test inventory
 
-## Coverage Summary (59 tests)
+The suite covers more than embeddings, including provider capabilities, routing, API policies, SQLite, security and translators. `unit/embeddingsCore.test.js` exercises embedding body, URL and header construction, input validation, response handling and credential refresh. `unit/embeddings.cloud.test.js` references the missing cloud worker and cannot run here as written.
 
-### `embeddingsCore.test.js` (36 tests)
-- `buildEmbeddingsBody`: single string, array, encoding_format, default float
-- `buildEmbeddingsUrl`: openai, openrouter, openai-compatible-*, unsupported providers
-- `buildEmbeddingsHeaders`: per-provider header sets, fallback to accessToken
-- `handleEmbeddingsCore` input validation: missing, wrong type, null, empty
-- `handleEmbeddingsCore` success: response format, CORS, Content-Type, callbacks
-- `handleEmbeddingsCore` errors: 400/429/500, network error, invalid JSON
-- `handleEmbeddingsCore` token refresh: 401 retry, graceful fallback
+Translator tests include data-driven model coverage and round-trip cases; see [translator guidance](translator/AGENTS.md). The configuration also excludes dependencies, nested worktrees and built output from discovery.
 
-### `embeddings.cloud.test.js` (23 tests)
-- CORS OPTIONS: 200 response, empty body, correct headers
-- Authentication: missing key, bad format, old-format key, wrong key value, valid key
-- Body validation: invalid JSON, missing model, missing input, bad model
-- Happy path: single string, array, correct delegation, CORS header, machineId override
-- Rate limiting: all accounts rate-limited → 503 + Retry-After, no credentials → 400
-- Error propagation: non-fallback errors passed through, 429 exhausts accounts
-- machineId override: validates key, rejects wrong key
+## Other baseline checks
+
+The `__baseline__/verify-providers.mjs`, `verify-alias.mjs`, and `verify-oauth-urls.mjs` scripts compare provider, alias and OAuth URL data against committed snapshots. Inspect their output after related registry changes. The no-regression verifier compares named assertions only and derives paths by splitting on `/app/`; on checkouts with a different path layout its matching can misclassify failures, so inspect results manually as well.
+
+## Embedding coverage
+
+`unit/embeddingsCore.test.js` includes cases for:
+
+- String and array input, default encoding, and provider-specific dimensions.
+- URL construction and custom base URLs, including trailing-slash normalization.
+- Authentication and provider-specific headers.
+- Invalid input, successful responses and usage, upstream failures, and token refresh.
+
+Run that file in isolation from `tests/`:
+
+```bash
+npx vitest run unit/embeddingsCore.test.js
+```
+
+Do not treat the old cloud worker test as coverage for enterprise authentication: the referenced worker source is absent. Use the gateway's own API and security tests for the paths under `src/`.

@@ -5,9 +5,11 @@ description: Generate videos via 9Router /v1/videos/generations using xAI Grok I
 
 # 9Router — Video Generation (xAI Grok Imagine)
 
-Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md for setup.
+Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See [setup](../9router/SKILL.md).
 
 Requires a connected **xAI account** in the 9Router dashboard — either **Grok Build OAuth** (SuperGrok / X Premium+ subscription sign-in) or a direct **xAI API key** from console.x.ai. The two are separate auth types with separate billing; the dashboard shows which one each connection uses.
+
+Examples are illustrative: substitute a model ID available to your configured provider. Never send credentials to an untrusted gateway.
 
 ## Endpoints (async job flow)
 
@@ -44,12 +46,11 @@ curl -X POST "$NINEROUTER_URL/v1/videos/generations" \
 # → {"request_id":"abc123"}   (response header x-9router-connection-id: <id>)
 ```
 
-Poll until done (echo the connection header back so the same account polls the job):
+Poll until done (the gateway stores the job-to-account mapping):
 
 ```bash
 curl "$NINEROUTER_URL/v1/videos/abc123" \
-  -H "Authorization: Bearer $NINEROUTER_KEY" \
-  -H "x-connection-id: <id from create response>"
+  -H "Authorization: Bearer $NINEROUTER_KEY"
 # → {"status":"pending","progress":42}
 # → {"status":"done","video":{"url":"https://…mp4","duration":8},"model":"grok-imagine-video"}
 # → {"status":"failed","error":{"code":"…","message":"…"}}
@@ -70,7 +71,7 @@ Submits, polls with progress, downloads to `video.mp4.part`, atomically renames 
 
 ## Notes & limits
 
-- Jobs are **account-bound** upstream: poll with the same connection that created the job (`x-connection-id` header, value from the create response's `x-9router-connection-id`).
-- Creation POSTs are **never auto-retried** (a retry could create and bill two videos). Only a 401→token-refresh→single-retry is performed, which upstream rejects before job creation.
+- Jobs are account-bound: the gateway stores the creating connection and uses it when polling.
+- Creation POSTs are not retried for ambiguous failures such as upstream 5xx responses. Authentication and quota failures can trigger credential refresh or account rotation; see `src/sse/handlers/videoGeneration.js`.
 - Video models are tagged `kind: "video"` and are excluded from chat model lists and chat fallback combos.
 - Grok Build **subscription OAuth** tokens are sent to the same `api.x.ai/v1/videos` endpoints as API keys; whether a given subscription tier includes video-generation quota is controlled by xAI and is not verified by 9Router — a `403`/`permission_denied` from upstream means the connected account has no video access.

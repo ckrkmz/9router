@@ -5,14 +5,16 @@ description: Speech-to-text via 9Router /v1/audio/transcriptions using OpenAI Wh
 
 # 9Router — Speech-to-Text
 
-Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md for setup.
+Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See [setup](../9router/SKILL.md).
+
+Examples are illustrative: substitute model IDs available to your configured provider and gateway key. Provider capabilities and request options may differ. Never send credentials to an untrusted gateway.
 
 ## Discover
 
 ```bash
-curl $NINEROUTER_URL/v1/models/stt | jq '.data[].id'
+curl $NINEROUTER_URL/v1/models/stt -H "Authorization: Bearer $NINEROUTER_KEY" | jq '.data[].id'
 # Per-model params (language, response_format, prompt, temperature support)
-curl "$NINEROUTER_URL/v1/models/info?id=openai/whisper-1"
+curl "$NINEROUTER_URL/v1/models/info?id=openai/whisper-1" -H "Authorization: Bearer $NINEROUTER_KEY"
 ```
 
 `model` = STT model ID (e.g. `openai/whisper-1`, `groq/whisper-large-v3`, `deepgram/nova-3`, `gemini/gemini-2.5-flash`).
@@ -43,7 +45,6 @@ curl -X POST "$NINEROUTER_URL/v1/audio/transcriptions" \
 JS (Node):
 
 ```js
-import { createReadStream } from "node:fs";
 const form = new FormData();
 form.append("model", "groq/whisper-large-v3-turbo");
 form.append("file", new Blob([await (await import("node:fs/promises")).readFile("audio.mp3")]), "audio.mp3");
@@ -60,7 +61,7 @@ console.log(text);
 
 Default (`response_format=json`):
 ```json
-{ "text": "Xin chào, đây là bản ghi âm." }
+{ "text": "Hello, this is a recording." }
 ```
 
 `verbose_json` adds `language`, `duration`, `segments[]` with timestamps.

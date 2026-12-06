@@ -1,103 +1,37 @@
-# 9Router - FREE AI Router & Token Saver
+# 9Router CLI
 
-**Never stop coding. Save 20-40% tokens with RTK + auto-fallback to FREE & cheap AI models.**
+The `9router` npm package launches the bundled gateway and dashboard. It is separate from the root application package. Install the enterprise release artifact provided by your administrator; do not substitute an upstream package when updating an enterprise installation. See [installation](../docs/INSTALL.md) and [operations](../docs/OPERATIONS.md).
 
-**Connect All AI Code Tools (Claude Code, Cursor, Antigravity, Copilot, Codex, Gemini, OpenCode, Cline, OpenClaw...) to 40+ AI Providers & 100+ Models.**
-
-[![npm](https://img.shields.io/npm/v/9router.svg)](https://www.npmjs.com/package/9router)
-[![Downloads](https://img.shields.io/npm/dm/9router.svg)](https://www.npmjs.com/package/9router)
-[![Docker Pulls](https://img.shields.io/docker/pulls/decolua/9router.svg?logo=docker&label=Docker%20pulls)](https://hub.docker.com/r/decolua/9router)
-[![GHCR](https://img.shields.io/badge/GHCR-decolua%2F9router-blue?logo=github)](https://github.com/decolua/9router/pkgs/container/9router)
-[![License](https://img.shields.io/npm/l/9router.svg)](https://github.com/decolua/9router/blob/main/LICENSE)
-
-<a href="https://trendshift.io/repositories/22628" target="_blank"><img src="https://trendshift.io/api/badge/repositories/22628" alt="decolua%2F9router | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-
-[🌐 Website](https://9router.com) • [📖 Full Docs](https://github.com/decolua/9router)
-
----
-
-## 🤔 Why 9Router?
-
-**Stop wasting money, tokens and hitting limits:**
-
-- ❌ Subscription quota expires unused every month
-- ❌ Rate limits stop you mid-coding
-- ❌ Tool outputs (git diff, grep, ls...) burn tokens fast
-- ❌ Expensive APIs ($20-50/month per provider)
-
-**9Router solves this:**
-
-- ✅ **RTK Token Saver** - Auto-compress tool_result, save 20-40% tokens
-- ✅ **Maximize subscriptions** - Track quota, use every bit before reset
-- ✅ **Auto fallback** - Subscription → Cheap → Free, zero downtime
-- ✅ **Multi-account** - Round-robin between accounts per provider
-- ✅ **Universal** - Works with any OpenAI/Claude-compatible CLI
-
----
-
-## ⚡ Quick Start
-
-**Option 1 — npm (recommended for desktop):**
+## Launch
 
 ```bash
-npm install -g 9router
+npm install -g "<enterprise-package.tgz>"
 9router
-
-# Or run directly with npx
-npx 9router
+9router --help
 ```
 
-**Option 2 — Docker (server/VPS):**
+The launcher defaults to port `20128` and binds `0.0.0.0`. Use `9router --host 127.0.0.1` for local-only access. Its options include `--port` (`-p`), `--host` (`-H`), `--no-browser` (`-n`), `--log` (`-l`), `--tray` (`-t`), `--skip-update`, `--help`, and `--version`.
 
-```bash
-docker run -d --name 9router -p 20128:20128 \
-  -v "$HOME/.9router:/app/data" -e DATA_DIR=/app/data \
-  decolua/9router:latest
-```
+The interactive interface offers provider, combo, CLI tool, and settings management. `9router connect <url>` configures supported local CLI tools against a remote gateway; `9router show` displays their current configuration. `9router xai video --help` describes the video subcommand. These subcommands do not start a local server.
 
-Published images: [Docker Hub](https://hub.docker.com/r/decolua/9router) • [GHCR](https://github.com/decolua/9router/pkgs/container/9router) (multi-platform amd64/arm64).
+## Password recovery
 
-🎉 Dashboard opens at `http://localhost:20128`
+In the settings menu, **Reset Password** asks for confirmation and requests a new one-time dashboard password. Read `initial-password` from the server's data directory (`DATA_DIR` when configured); the CLI does not display the password. Protect that file and change the password after login. See [enterprise administration](../docs/enterprise-operations.md).
 
-**2. Connect a FREE provider (no signup needed):**
+## Updates and tray
 
-Dashboard → Providers → Connect **Kiro AI** (free Claude unlimited) or **OpenCode Free** (no auth) → Done!
+Enterprise builds skip the launcher's upstream auto-update and dependency self-healing. The enterprise offline update process verifies a signed release before installation; see [operations](../docs/OPERATIONS.md) for prerequisites and procedure.
 
-**3. Use in your CLI tool:**
+`--tray` runs without the interactive menu. Enterprise skips the Unix tray runtime; Windows uses its native notification icon. If no tray icon is available, the server can continue running without one.
 
-```
-Claude Code/Codex/OpenClaw/Cursor/Cline Settings:
-  Endpoint: http://localhost:20128/v1
-  API Key:  [copy from dashboard]
-  Model:    kr/claude-sonnet-4.5
-```
-
-That's it! Start coding with FREE AI models.
-
----
-
-## 🚀 CLI Options
-
-```bash
-9router                    # Start with default settings
-9router --port 8080        # Custom port
-9router --no-browser       # Don't open browser
-9router --skip-update      # Skip auto-update check
-9router --help             # Show all options
-```
-
-**Dashboard**: `http://localhost:20128/dashboard`
-
----
-
-## 🔌 Connect to a Remote 9Router
+## Connecting remote tools
 
 Already running 9Router on another machine (e.g. a team server on your LAN)? Point this machine's CLI tools at it — no local server is started:
 
 ```bash
-npx 9router connect http://<server-host>:20128 --create-key          # first setup; pick tools interactively
-npx 9router connect http://<server-host>:20128 --keep-local-key --tools claude,codex  # reconnect
-npx 9router connect --reset --tools claude,codex                     # undo
+9router connect "https://<host>" --create-key          # first setup; pick tools interactively
+9router connect "https://<host>" --keep-local-key --tools claude,codex  # reconnect
+9router connect --reset --tools claude,codex                     # undo
 ```
 
 On first setup use `--create-key` after dashboard login to issue a new key named `cli-<hostname>`, or pass an existing key with `--api-key`. No key is created implicitly. To apply new model settings later, add `--keep-local-key`. Every selected tool must already have the same key for this exact server; run separately for tools with different keys. The original config is backed up once as `*.bak-9router`.
@@ -115,50 +49,19 @@ Models come from the **server's own CLI-tools configuration**, so a client gets 
 
 `kilo` has no readable model on the server, so it always uses `--model` or the OpenCode model. `omp` (Oh My Pi) needs no model: it uses proxy discovery, so every server model appears under `9router` in `/model`. A Claude tier the server doesn't set is removed from your config rather than kept from an earlier run. A skipped tool makes the command exit `1`.
 
-### Overriding the server's models
+### Overriding models
 
-```bash
-# One Claude tier; the other tiers still come from the server
-npx 9router connect http://<server-host>:20128 --keep-local-key --tools claude --sonnet cc/claude-sonnet-5-5
-
-# Every Claude tier
-npx 9router connect http://<server-host>:20128 --keep-local-key --tools claude \
-  --fable cc/claude-fable-5-2 --opus cc/claude-opus-5-5 \
-  --sonnet cc/claude-sonnet-5-5 --haiku cc/claude-haiku-4-5-20251001
-
-# All non-Claude tools at once
-npx 9router connect http://<server-host>:20128 --keep-local-key --tools codex,opencode,kilo --model ocg/deepseek-flash
-
-# Claude and other tools in one run
-npx 9router connect http://<server-host>:20128 --keep-local-key --tools claude,codex --opus cc/claude-opus-5-5 --model gpt-6
-
-# A different model per tool: --model covers every non-Claude tool in a run, so run once per tool
-npx 9router connect http://<server-host>:20128 --keep-local-key --tools codex --model gpt-6
-npx 9router connect http://<server-host>:20128 --keep-local-key --tools opencode --model ocg/glm-5.3
-```
-
-A model the server doesn't list is still written, with a `not listed by server` warning. To see the ids it serves: `curl http://<server-host>:20128/v1/models -H "Authorization: Bearer <your key>"`.
+Pass `--model` for non-Claude tools or `--fable`, `--opus`, `--sonnet`, and `--haiku` for Claude tiers. A model not listed by the server is written with a warning. Discover available IDs with `GET /v1/models` and select an ID from your installation.
 
 ### Checking the current config
 
 `9router show` prints what each CLI tool on this machine is currently set to — base URL, masked API key and models. It only reads local files and never contacts a server.
 
 ```bash
-npx 9router show                 # every supported tool
-npx 9router show claude          # one tool
-npx 9router show claude codex    # several
-npx 9router show claude --json   # machine-readable (key still masked)
-```
-
-```
-✅ Claude Code
-   File:     ~/.claude/settings.json
-   Base URL: http://<server-host>:20128/v1
-   API key:  sk-a1b…9f3c
-   Models:
-     fable   cc/claude-fable-5-2
-     opus    cc/claude-opus-5-5
-     sonnet  cc/claude-sonnet-5-5
+9router show                 # every supported tool
+9router show claude          # one tool
+9router show claude codex    # several
+9router show claude --json   # machine-readable (key still masked)
 ```
 
 Tools not pointed at 9router are listed as `not configured`. For Codex, OpenCode and Cline it also warns when a 9router entry exists but another provider is the active one.
@@ -168,7 +71,7 @@ Tools not pointed at 9router are listed as `not configured`. For Codex, OpenCode
 | Option | Purpose |
 |---|---|
 | `--password <pw>` | Dashboard password (or `NINE_ROUTER_PASSWORD`); prompted if omitted — preferred, keeps it out of shell history |
-| `--save` | After a successful login, save the password for this server to `~/.9router/connect.env` (plain text, mode 600) so later runs skip the prompt. Delete the file to forget it |
+| `--save` | After a successful login, save the password for this server to `connect.env` in the CLI data directory (plain text, mode 600) so later runs skip the prompt. Delete the file to forget it |
 | `--api-key <key>` | Use this key and skip login. The server's models can't be read without a login, so pass model flags |
 | `--key-name <name>` | Name for lookup or explicit creation (default `cli-<hostname>`) |
 | `--create-key` | Create after checking the name is unused, including paused keys |
@@ -178,40 +81,46 @@ Tools not pointed at 9router are listed as `not configured`. For Codex, OpenCode
 
 See `9router connect --help` for the full list.
 
-> ⚠️ Over plain `http://` the password and API key are sent unencrypted — use a trusted LAN/VPN or put HTTPS in front. The API key is stored in each tool's config file.
+> Over plain `http://` the password and API key are sent unencrypted — use a trusted LAN/VPN or put HTTPS in front. The API key is stored in each tool's config file.
 
----
 
-## 🛠️ Supported CLI Tools
+## Data and development
 
-Claude-Code • OpenClaw • Codex • OpenCode • Cursor • Antigravity • Cline • Continue • Droid • Roo • Copilot • Kilo Code • Gemini CLI • Qwen Code • iFlow • Crush • Crusher • Aider
+The application database is `db/data.sqlite` beneath the data directory; configure `DATA_DIR` to override its default. Back up the data directory and protect provider credentials, gateway keys and session secrets. See [operations](../docs/OPERATIONS.md) for backup and recovery.
 
-Any tool supporting OpenAI/Claude-compatible API works.
+From the repository root, `npm run cli:pack` builds and packs the launcher. From `cli/`, `npm run dev` runs the watcher. Use [test instructions](../tests/README.md) for application tests.
 
----
+## Launcher options
 
-## 💾 Data Location
+| Option | Effect |
+|---|---|
+| `--port`, `-p` | Set the server port. |
+| `--host`, `-H` | Set the bind address. |
+| `--no-browser`, `-n` | Do not open the dashboard automatically. |
+| `--log`, `-l` | Show server logs. |
+| `--tray`, `-t` | Run without the interactive menu. |
+| `--skip-update` | Skip the launcher's update check; enterprise skips it regardless. |
+| `--version`, `-v` | Print launcher version. |
+| `--help`, `-h` | Print options. |
 
-- **macOS/Linux**: `~/.9router/db/data.sqlite`
-- **Windows**: `%APPDATA%/9router/db/data.sqlite`
-- **Docker**: `/app/data/db/data.sqlite` (mount `$HOME/.9router` to persist)
+The dashboard is at `http://localhost:20128/dashboard` with the default local port. For a remote server, use its actual HTTPS URL and configure clients with `/v1` as the API base path. `9router connect` writes keys to the selected tools' configuration; protect those files and rotate exposed keys.
 
----
+## Interactive menus
 
-## 📚 Documentation
+| Menu | Operations |
+|---|---|
+| Providers | Add and manage provider connections, including custom providers; test, rename or delete connections. |
+| API Keys | Manage gateway API keys. Treat displayed and exported keys as secrets. |
+| Combos | Manage named model combinations. |
+| CLI Tools | Configure supported local tools. |
+| Settings | Configure tunnel, RTK and Headroom settings, reset the dashboard password, or reset authentication mode to password. |
 
-Full docs, advanced setup, video tutorials & development guide:
+The settings menu's **Reset Auth Mode to Password** can recover access from a misconfigured OIDC login; it is separate from password reset. Both operations require confirmation. The password reset route is local-only, and the generated password is written to the server's data directory rather than returned to the CLI.
 
-- **GitHub**: https://github.com/decolua/9router
-- **Full README**: https://github.com/decolua/9router/blob/master/README.md
-- **Website**: https://9router.com
+## Troubleshooting
 
----
-
-## 🙏 Acknowledgments
-
-- **[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)** - Original Go implementation
-
-## 📄 License
-
-MIT License - see [LICENSE](LICENSE) for details.
+- If the dashboard does not open, check the selected host and port, then try the dashboard URL manually. `--log` exposes server startup output.
+- If an address is already in use, choose an unused port with `--port`.
+- If a tool is skipped by `connect`, supply a model explicitly or configure one on the server, then rerun the command.
+- If a remote login fails after `--save`, the stored password may be stale. Remove the saved `connect.env` from the CLI data directory or provide the current password securely.
+- If the tray is unavailable on an enterprise Unix installation, use the terminal or a managed service instead; the server can remain running without a tray icon.

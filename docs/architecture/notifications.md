@@ -1,28 +1,41 @@
-# Bildirimler ve konsol araması (#5794, #5798)
+# Notifications
 
-Panelde zil son olayları ve sistem genelindeki okunmamış sayısını gösterir. Viewer yalnız okuyabilir. Admin **Ayarlar → Bildirimler** bölümünde webhook/Telegram kanalı ekler, test eder veya siler; hata eşiklerini değiştirir ve süreli susturma tanımlar. E-posta kapsam dışıdır. Yeni npm bağımlılığı yoktur.
+Notification rules, sources, scheduling, transport and storage live in `src/lib/notifications/`; persistent records use `src/lib/db/repos/notificationsRepo.js`. API handlers under `src/app/api/notifications/` manage notifications, settings, channels and mutes, including channel tests. The dashboard maintains notification state separately from inference request handling.
 
-| Olay | Ölçüm ve sınır |
+Notification delivery depends on configured channels and the running scheduler; do not treat it as a replacement for independent service monitoring.
+
+## Signals
+
+| Event family | Condition |
 | --- | --- |
-| `key.quota.80`, `key.quota.100` | Etkin, süresi geçmemiş anahtarın geçerli UTC dakika/saat/gün/ay sayaçlarından veya token/maliyet bütçesinden herhangi biri sınıra ulaşır. Bütçe hesabına kesinleşmemiş rezervasyonlar dahildir. %100'de iki eşik de aktiftir. |
-| `key.expiring` | Bitiş anı ile şimdi arasında 0–72 saat (iki sınır dahil). |
-| `provider.unavailable` | Bağlantı art arda 15 dakika boyunca `unavailable` veya `rate_limited` gözlenir. İzleme ilk olumsuz örnekle başlar; son hata zamanına bakarak kesinti süresi tahmin edilmez. |
-| `provider.needs_reauth` | Bağlantının sağlık durumu yeniden giriş gerektirir. |
-| `errors.high` | Son 15 dakika, varsayılan en az 20 istek ve en az %25 hata. İki eşik yönetici tarafından ayarlanabilir. Hata tanımı kullanım analiziyle aynıdır. |
-| `health.failed` | Sabit loopback adresinde `/api/health` beş saniye içinde başarılı HTTP ve `{"ok":true}` vermedi. |
-| `disk.critical` | `fs.statfs(DATA_DIR)`: kullanılabilir bloklara göre doluluk en az %90. Ölçülemeyen disk sağlıklı sayılmaz. |
-| `backup.failed` | Enterprise yedek betiği `DATA_DIR/backup-status.json` dosyasını atomik değiştirir; tek alan `status` (`failed` veya `ok`). Dosya yoksa/okunamazsa yeni alarm veya kurtarma üretilmez. |
+| `key.quota.80`, `key.quota.100` | Key quota or budget reaches a threshold |
+| `key.expiring` | An active key is approaching expiry |
+| `provider.unavailable`, `provider.needs_reauth` | Connection outage or credential reauthentication |
+| `errors.high` | Elevated recent error rate |
+| `health.failed` | Local health check fails |
+| `disk.critical` | Data filesystem reaches the configured critical condition |
+| `backup.failed` | Enterprise backup status indicates failure |
 
-Migration 009 eklemelidir. Node instrumentation isteklerden bağımsız olarak 60 saniyede bir çalışır. Süreçte tek zamanlayıcı, çakışan turlara karşı kilit ve ortak SQLite zaman damgası kullanılır. Olay türü ve kalıcı hedef başına bir açık kayıt vardır. Tekrarlanan örnek yalnızca son görülme ve sayacı günceller. Düzelme aynı kaydı bir defa çözer, tekrar okunmamış yapar. İkinci kesinti yeni kayıt açar. Bağlantı kimliğinin yalnız öneki, anahtarın kimliği ve güvenli görünen kısa adı gösterilir; şüpheli adlar atılır. İçe aktarılmış serbest kimlikler özetlenir.
+The scheduler evaluates events periodically, tracks open and resolved incidents, and supports time-limited mutes. A mute can suppress new notification delivery without repairing the underlying problem. The dashboard bell shows recent events; viewer and administrator capabilities differ. See `src/lib/notifications/rules.js` and `src/lib/notifications/sources.js` for actual thresholds.
 
-Susturma olay türü, hedef veya ikisinin kesişimine uygulanır. Susturulmuş yeni sorun kaydedilmez; süre sonunda hâlâ sürüyorsa açılır. Önceden açık sorun için kurtarma kaydedilir, susturma sürerken dış kanala gönderilmez. Kanal başına son 60 saniyedeki testler ve otomatik denemeler aynı limiti tüketir. Hız sınırına takılan geçişler SQLite kuyruğunda bekler. Her hedefe POST en fazla bir kez denenir: süreç kaybı, ağ hatası veya belirsiz yanıtta tekrar gönderim garantisi yoktur. Gateway tamamen durmuşsa kendi sağlık alarmını gönderemez; dış izleme gerekir.
+## Delivery and security
 
-Webhook varsayılan olarak HTTPS ister. `allowInsecureLocal=true` yalnız **genel** adreslerde HTTP'ye izin verir. DNS'in tüm sonuçları ortak SSRF denetiminden geçer; soket aynı sonuçları kullanır, ikinci DNS çözümlemesi yapmaz. Redirect izlenmez, beş saniyelik süre DNS dahil geçerlidir. Yanıt gövdesi okunmadan iptal edilir. İmza, gönderilen JSON baytları üzerinden `X-9Router-Signature: sha256=<hex HMAC-SHA256>` başlığındadır. Telegram yalnız `api.telegram.org` kullanır. Kanal yapılandırmasının tamamı (URL, HMAC, token, chat id dahil) gateway KEK'i ve kanala özgü AES-GCM AAD ile şifrelidir; liste API'si yalnız kanal kimliği, türü ve limiti verir. Ekleme/silme/test denetimi form içeriğini kaydetmez. Kanal kurtarmak için eşleşen SQLite + KEK gerekir; JSON ayar aktarımı kanal sırlarını içermez.
+Administrators can configure and test webhook and Telegram channels. Channel configuration is encrypted with the gateway key-encryption material; restore the matching database and key material together. Webhook delivery uses destination validation and does not follow redirects. Optional webhook signatures are computed over the JSON payload; secrets must not be included in tickets or shared logs.
 
-Konsolda maskelenmiş satırlar metin, düzey ve istek kimliğine göre tarayıcıda süzülür. `console.log` bilgi düzeyidir. İstek kimliği bağlantısı ayrıntılar sekmesine aynı filtreyle gider. Duraklatma görünümü dondurur; alım devam eder. Temizleme yalnız açık sekmeyi etkiler. Görüntü sınırı 25/50/100/200 satırdır.
+Delivery is not a guaranteed exactly-once external alerting system. A stopped gateway cannot report its own failure; use independent monitoring for service availability.
 
-## Yerel doğrulama
+## Console
 
-Node 24, ayrı HOME/DATA_DIR. Yedi dosyada **156/156** hedefli test geçti: dokuz olayın açılış/kurtarma sınırları, beş turda tek gönderim, aynı önekli iki bağlantı, kota/bütçe defteri, susturma ve kanal sınırı, DNS/HMAC, şifreli yapılandırma, JWT ile erişim, log filtreleri ve eski şema yükseltmesi. Kanal testleri DNS ve HTTP taşımasını taklit eder. Yedek betiğinin hata ve başarı dosyaları ayrıca geçici SQLite ve dosyalarla doğrulandı. Değişen JS dosyalarında ESLint temiz.
+The dashboard console filters displayed log lines by text, level and request ID. Pausing freezes the view rather than stopping collection, and clearing the view affects the current tab. Logs remain sensitive even after masking; see [log privacy](log-privacy.md).
 
-Tam Vitest JSON: 491 dosya, **5159 geçti, 72 başarısız, 113 atlandı, 1 TODO**. Başarısız testlerin dosya ve tam adları önceki [72 ad ve beş dosya/hook hatası](log-privacy.md#tam-koşumda-başarısız-adlar) ile birebir aynı. Golden snapshot indeksle aynı. Tarayıcıda görsel kabul veya canlı kanal gönderimi yapılmadı.
+## Threshold and scheduling details
+
+- `key.expiring` covers the 72 hours before expiration. Quota warnings include applicable request and token or cost limits.
+- `provider.unavailable` requires 15 minutes of observed unavailable or rate-limited state; reauthentication is a separate signal.
+- `errors.high` defaults to at least 20 requests and a 25% error rate over 15 minutes; administrators can change the thresholds.
+- `disk.critical` uses data-directory filesystem availability and triggers at 90% usage.
+- Backup status is read from `DATA_DIR/backup-status.json`; an absent or unreadable file does not establish a successful backup.
+
+A repeated open incident updates its observed state rather than producing a new incident for every evaluation. Resolution is recorded separately. Channel rate limits cover both automatic attempts and tests. Queued transitions are not a guarantee of retry after an uncertain delivery.
+
+Webhook signatures use the `X-9Router-Signature` header with a SHA-256 HMAC of the delivered JSON bytes. The webhook transport validates DNS destinations and rejects redirects. Even the HTTP exception is not permission to target arbitrary private or metadata addresses. Channel listings do not disclose the encrypted channel configuration.

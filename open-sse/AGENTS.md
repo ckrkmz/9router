@@ -37,3 +37,8 @@ Provider-agnostic SSE engine: one OpenAI-style request → any provider (LLM cha
 - `registry/index.js` is an auto-generated static import list; regenerate it (don't hand-edit) after adding a `registry/{id}.js`. REGISTRY_TEMPLATE is excluded by design.
 - Special binary/protobuf formats (kiro EventStream, cursor protobuf, commandcode NDJSON) don't round-trip through OpenAI — handle in their executor.
 - `rtk/` + `headroom.js` mutate the request body in-place and are **fail-open**: any error returns null and leaves the body untouched — never throw out of them. RTK skips `is_error`/`status:"error"` tool results to preserve traces.
+
+
+## Enterprise boundary
+
+The API wrappers in `src/app/api/v1/` and `src/sse/` enforce gateway access policies and record observability data. Preserve security checks when adding capabilities. Outbound provider and media URLs require SSRF controls; do not log secrets or sensitive URL query strings. Test changes with the independent [test suite](../tests/README.md), and do not run live provider tests without authorization.

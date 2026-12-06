@@ -1,539 +1,407 @@
-# 9Router Architecture
+# Architecture
 
-_Last verified against code: 2026-12-03_
+9Router Enterprise combines a Next.js dashboard and API with the `open-sse` inference engine. The CLI package provides a launcher and management interface. Runtime settings and persistent records use SQLite; provider credentials and gateway keys must be treated as sensitive data.
 
-For deployment and maintenance, see [Operations](OPERATIONS.md).
+## Inference flow
 
-## Executive Summary
+1. API route handlers under `src/app/api/v1/` accept inference requests. Chat requests pass to `src/sse/handlers/chat.js`.
+2. The gateway resolves models, access, provider connections and routing policy. Budgeted requests take an additional admission and reservation path.
+3. `open-sse/handlers/chatCore.js` handles the shared chat execution flow. Translators in `open-sse/translator/` adapt request and response formats; executors in `open-sse/executors/` call providers.
+4. Observability code records request metadata and usage. Streaming responses remain streams; the lifecycle can end after the handler returns.
 
-9Router is a local AI routing gateway and dashboard built on Next.js.
-It provides a single OpenAI-compatible endpoint (`/v1/*`) and routes traffic across multiple upstream providers with translation, fallback, token refresh, and usage tracking.
+Other modalities have separate handlers under `src/sse/handlers/`. See [routing](architecture/routing.md), [budgeted inference](architecture/budget-inference.md), and [request correlation](architecture/request-correlation.md).
 
-Core capabilities:
+## Persistence
 
-- OpenAI-compatible API surface for CLI/tools
-- Request/response translation across provider formats
-- Model combo fallback (multi-model sequence)
-- Account-level fallback (multi-account per provider)
-- OAuth + API-key provider connection management
-- Local persistence for providers, keys, aliases, combos, settings, pricing
-- Usage/cost tracking and request logging
-- Optional cloud sync for multi-device/state sync
+`src/lib/db/paths.js` places the database at `DATA_DIR/db/data.sqlite`. The adapter in `src/lib/db/driver.js` selects Bun SQLite on Bun, or better-sqlite3 then node:sqlite on Node. The sql.js fallback requires `ALLOW_SQLJS=1` in an enterprise build. Migrations are in `src/lib/db/migrations/`; repositories in `src/lib/db/repos/` encapsulate settings, keys, usage and other records. Legacy JSON paths exist for migration; they are not the current primary store.
 
-Primary runtime model:
+Gateway keys use encrypted storage and verifiers; key rotation and budget transactions require native SQLite. SQLite backups and operational recovery need to account for the database and its state; follow [operations](OPERATIONS.md) rather than copying a live database casually.
 
-- Next.js app routes under `src/app/api/*` implement both dashboard APIs and compatibility APIs
-- A shared SSE/routing core in `src/sse/*` + `open-sse/*` handles provider execution, translation, streaming, fallback, and usage
+## Security and operations
 
-## Scope and Boundaries
+Dashboard authentication and roles are separate from gateway API-key access. See [RBAC](architecture/rbac.md), [key connections](architecture/key-connections.md), [key rotation](architecture/key-rotation.md), and [log privacy](architecture/log-privacy.md). For configuration, deployment, backup and recovery see [configuration](CONFIGURATION.md), [installation](INSTALL.md), and [enterprise operations](enterprise-operations.md).
 
-### In Scope
+## Observability
 
-- Local gateway runtime
-- Dashboard management APIs
-- Provider authentication and token refresh
-- Request translation and SSE streaming
-- Local state + usage persistence
-- Optional cloud sync orchestration
+[Live routes](architecture/live-routes.md) are process-local; [usage analytics](architecture/usage-analytics.md) derives reports from stored usage. [Notifications](architecture/notifications.md) have separate rules, storage and delivery components. [Headroom and catalog](architecture/headroom-catalog.md) describes optional compression and model metadata.
 
-### Out of Scope
-
-- Cloud service implementation behind `NEXT_PUBLIC_CLOUD_URL`
-- Provider SLA/control plane outside local process
-- External CLI binaries themselves (Claude CLI, Codex CLI, etc.)
-
-## High-Level System Context
+## System context and boundaries
 
 ```mermaid
 flowchart LR
-    subgraph Clients[Developer Clients]
-        C1[Claude Code]
-        C2[Codex CLI]
-        C3[OpenClaw / Droid / Cline / Continue / Roo]
-        C4[Custom OpenAI-compatible clients]
-        BROWSER[Browser Dashboard]
-    end
-
-    subgraph Router[9Router Local Process]
-        API[V1 Compatibility API\n/v1/*]
-        DASH[Dashboard + Management API\n/api/*]
-        CORE[SSE + Translation Core\nopen-sse + src/sse]
-        DB[(SQLite: data.sqlite)]
-    end
-
-    subgraph Upstreams[Upstream Providers]
-        P1[OAuth Providers\nClaude/Codex/Gemini/Qwen/iFlow/GitHub/Kiro/Cursor/Antigravity]
-        P2[API Key Providers\nOpenAI/Anthropic/OpenRouter/GLM/Kimi/MiniMax]
-        P3[Compatible Nodes\nOpenAI-compatible / Anthropic-compatible]
-    end
-
-    subgraph Cloud[Optional Cloud Sync]
-        CLOUD[Cloud Sync Endpoint\nNEXT_PUBLIC_CLOUD_URL]
-    end
-
-    C1 --> API
-    C2 --> API
-    C3 --> API
-    C4 --> API
-    BROWSER --> DASH
-
-    API --> CORE
-    DASH --> DB
-    CORE --> DB
-
-    CORE --> P1
-    CORE --> P2
-    CORE --> P3
-
-    DASH --> CLOUD
+    Client[CLI or SDK] --> API[Compatibility API]
+    Browser[Dashboard] --> Management[Management API]
+    API --> Gateway[Gateway handlers]
+    Gateway --> Core[Translation and execution core]
+    Core --> Provider[Upstream providers]
+    Gateway --> DB[(SQLite)]
+    Management --> DB
+    Core --> DB
 ```
 
-## Core Runtime Components
+The application owns local provider connections, routing policy, dashboard management and usage records. It does not control upstream provider availability or external clients. OAuth connections and API-key provider connections have different credential lifecycles from the gateway keys issued to clients.
 
-## 1) API and Routing Layer (Next.js App Routes)
+## API map
 
-Main directories:
+Next.js rewrites compatibility routes to handlers in `src/app/api/v1/`. Dashboard and management routes are under `src/app/api/`. The public chat format is not the only supported client format.
 
-- `src/app/api/v1/*` and `src/app/api/v1beta/*` for compatibility APIs
-- `src/app/api/*` for management/configuration APIs
-- Next rewrites in `next.config.mjs` map `/v1/*` to `/api/v1/*`
+| Area | Entry points |
+| --- | --- |
+| Chat | `src/app/api/v1/chat/completions/route.js`, `src/app/api/v1/messages/route.js`, `src/app/api/v1/responses/route.js` |
+| Discovery | `src/app/api/v1/models/route.js`; dashboard model catalog under `src/app/api/models/` |
+| Other inference | `src/app/api/v1/embeddings/`, `audio/`, `images/`, `videos/`, `search/`, and `web/` |
+| Connections | `src/app/api/providers/`, `src/app/api/provider-nodes/`, and `src/app/api/oauth/` |
+| Access | `src/app/api/keys/`, `src/app/api/auth/`, and `src/dashboardGuard.js` |
+| Routing settings | `src/app/api/combos/`, `src/app/api/models/alias/`, and `src/app/api/pricing/` |
+| Observability | `src/app/api/usage/`, `src/app/api/notifications/`, and `src/app/api/health/` |
 
-Important compatibility routes:
+`GET /api/health` reports process health; it is not a comprehensive provider or database readiness test. The CLI launcher and its management functions are under `cli/`.
 
+## Chat lifecycle
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Route as V1 route
+    participant Gateway as Chat handler
+    participant Core as Chat core
+    participant Executor
+    participant Provider
+    participant DB as SQLite
+    Client->>Route: Chat request
+    Route->>Gateway: Admission and routing
+    Gateway->>DB: Resolve configuration and credentials
+    Gateway->>Core: Execute selected model
+    Core->>Executor: Translate and dispatch
+    Executor->>Provider: Upstream request
+    Provider-->>Core: JSON or stream
+    Core-->>Client: Translated response
+    Core->>DB: Record usage and metadata
+```
+
+The model resolver handles provider/model identifiers, aliases and combinations. The selection path considers eligible accounts and their status before dispatch. Account fallback and combo fallback are separate: exhausting one account does not imply all models in a combination are exhausted. Error handling and available retries vary by provider and error; after stream output begins, replaying a request would risk duplicate output. See [routing](architecture/routing.md).
+
+`open-sse/translator/index.js` coordinates format converters in `open-sse/translator/request/` and `open-sse/translator/response/`. Supported formats include OpenAI chat and Responses, Claude and Gemini. Executors under `open-sse/executors/` include provider-specific implementations as well as `default.js`. Streaming helpers and usage extraction are under `open-sse/utils/`; not all providers report the same usage fields.
+
+## OAuth and provider connections
+
+Provider onboarding routes under `src/app/api/oauth/` implement provider-specific OAuth or device flows. Successful connections are stored through the database repositories. During inference, refreshable credentials may be refreshed and persisted; retry behavior depends on the provider and failure. Connection health and cooldowns affect subsequent routing decisions. Treat access and refresh tokens as secrets even if they are not gateway keys.
+
+## SQLite layout and adapter behavior
+
+| Item | Purpose |
+| --- | --- |
+| `DATA_DIR/db/data.sqlite` | Main SQLite database for settings, connections, keys and usage |
+| `DATA_DIR/db/backups/` | Schema-related backup location; not a substitute for complete backups |
+| `DATA_DIR/key-encryption-key` | Key-encryption material needed with encrypted gateway keys |
+| `DATA_DIR/key-verifier-pepper` | Local verifier material when the configured secret is not used |
+| `DATA_DIR/model-pricing.json` | Refreshed model pricing catalog |
+| Legacy JSON files in `DATA_DIR` | Import/migration inputs; not the primary database |
+
+The native adapter uses SQLite WAL; the `-wal` and `-shm` files are part of an active database's operational state. `src/lib/db/migrate.js` and `src/lib/db/migrations/` apply schema changes. `src/lib/db/repos/` contains repositories for connections, keys, settings, pricing, combos, usage, audits and notifications. The `src/lib/localDb.js` and `src/lib/usageDb.js` compatibility modules expose database functionality to older callers.
+
+Key ciphertext and verifier material are distinct from usage fingerprints. Migration backups can omit request details and older snapshots can contain secrets. Restore a consistent database with its matching encryption material and review revoked credentials before reopening traffic. See [key rotation](architecture/key-rotation.md) and [operations](OPERATIONS.md).
+
+## Security boundaries
+
+- Dashboard sessions and gateway API keys are distinct. The dashboard guard enforces administrator and viewer roles.
+- When no initial password is configured, the application generates one under `DATA_DIR/initial-password`; protect that file.
+- Gateway key policies can restrict models, provider connections, quotas, expiration and budgets.
+- Provider and media outbound destinations are subject to relevant URL and SSRF checks; configurations still need careful review.
+- Request details are metadata-only by default; privileged temporary debug capture and retention require special care.
+- Reverse proxies, TLS termination, backup storage and upstream provider accounts remain deployment responsibilities.
+
+## Usage, pricing and observability
+
+Usage and daily aggregates are persisted in SQLite. Model pricing can use a user override, a catalog price, or bundled provider pricing. The model catalog refresh writes its local pricing snapshot; see `src/lib/modelCatalog/sync.js` and `open-sse/providers/catalogPricingFile.js`.
+
+`src/lib/observability/requestContext.js` assigns request IDs to instrumented inference, and live routes track requests within one process. Dashboard analytics and export query persisted usage, not the live ring. Debug logs and backups may still contain sensitive information even when redaction is enabled. See [usage analytics](architecture/usage-analytics.md), [request correlation](architecture/request-correlation.md), and [log privacy](architecture/log-privacy.md).
+
+## Deployment checks
+
+Use the installation and operations guides for supported service setup and recovery. Before exposing a deployment, confirm dashboard authentication, the intended listening interface, trusted reverse proxy configuration, persistent `DATA_DIR`, and a restorable backup. Verify provider connectivity separately from the health endpoint. Test a client with the actual configured base URL and a gateway key, without posting that key in logs or documentation.
+
+See [installation](INSTALL.md), [configuration](CONFIGURATION.md), [container deployment](../DOCKER.md), and [enterprise operations](enterprise-operations.md).
+
+## Module reference
+
+| Module | Responsibility |
+| --- | --- |
+| `src/sse/services/model.js` | Gateway-side model resolution |
+| `src/sse/services/auth.js` | Provider credential selection |
+| `src/sse/services/accountLoad.js` | In-process account load tracking |
+| `open-sse/services/accountFallback.js` | Account fallback decisions |
+| `open-sse/services/provider.js` | Provider and format configuration |
+| `open-sse/translator/formats.js` | Translation format constants |
+| `open-sse/utils/stream.js`, `open-sse/utils/streamHandler.js` | Streaming and transformation helpers |
+| `open-sse/utils/usageTracking.js` | Usage normalization and tracking |
+| `src/lib/db/repos/apiKeysRepo.js` | Gateway key persistence |
+| `src/lib/db/repos/budgetLedger.js` | Budget reservations and settlement |
+| `src/lib/db/repos/usageAnalyticsRepo.js` | Usage reporting queries |
+| `src/lib/db/repos/notificationsRepo.js` | Notification persistence |
+| `src/lib/observability/liveRoutes.js` | Process-local inference lifecycle |
+
+## Data relationships
+
+A gateway key has a stable ID, encrypted key material, verifier, policy and optional connection restrictions. Retired fingerprints associate previous key versions with the same key ID. A budget reservation belongs to a key and uses a request ID for correlation. Usage history can record a request ID, connection and cost. These are logically associated data, not a claim that every relationship has a declared SQLite foreign key.
+
+Provider connections store provider account configuration and credentials. Combinations define model routing choices. Aliases and pricing settings are managed separately. Audit and notification records have their own repositories and retention rules. See `src/lib/db/schema.js` and the numbered migrations for the exact schema rather than assuming a static diagram covers every release.
+
+## Failures and recovery
+
+| Failure | Boundary |
+| --- | --- |
+| Provider unavailable or rate limited | Eligibility, cooldown and fallback depend on the provider and failure |
+| Expired provider token | Refresh is attempted where supported; reauthentication may still be necessary |
+| Incomplete stream | Client output and budget settlement may already have started; replay is not generally safe |
+| Missing provider usage | Analytics may be incomplete; budget settlement follows its conservative reservation contract |
+| SQLite migration failure | Startup must not be assumed healthy; inspect errors and recover using a verified backup |
+| Lost key-encryption material | Encrypted gateway keys cannot be recovered from SQLite alone |
+| Gateway process stopped | Its own notifications and process-local live-route stream are unavailable |
+
+## Configuration boundaries
+
+`DATA_DIR` determines local data placement. `JWT_SECRET` and dashboard login configuration affect sessions; gateway key verifier configuration is separate. `TRUSTED_PROXIES` affects reverse-proxy trust, while standard outbound proxy environment variables affect provider traffic. `ALLOW_SQLJS=1` is an explicit enterprise fallback opt-in, not a replacement for native SQLite features. For definitions, defaults and deployment-specific cautions, see [configuration](CONFIGURATION.md).
+
+A source build is available through `npm run build`. Build success does not prove upstream provider connectivity, correct reverse-proxy trust or restore readiness. Use a disposable environment for a restore rehearsal and validate the result before relying on the backup in production.
+
+## Enterprise security controls
+
+| Control | Scope |
+| --- | --- |
+| Dashboard initialization | A random initial password is written to the data directory when no password is configured; changing it removes the file. |
+| CSRF | State-changing dashboard API requests use origin or referer checks, with separate treatment for gateway, CLI-token and SSO callback paths. |
+| Provider destinations | Provider URL probes and configured nodes use guarded fetch; private provider targets require explicit configuration. |
+| Media inputs | Remote image fetching applies destination, size and timeout checks; upload handlers enforce modality-specific limits. |
+| API key controls | Model access, allowed accounts, expiry, request windows and budget limits are distinct checks. |
+| Daybreak Blue | Access-program keys have program-specific model restrictions; context variants can be unavailable even when a base model is listed. |
+| Video polling | Video jobs are tied to the creating key and recorded connection; later polls recheck authorization. |
+| Backups | Startup scrubs plaintext gateway keys from managed historical backups; unrelated external copies still need protection. |
+| Updates | The enterprise updater verifies a signed release and validates installation before service replacement. |
+
+These controls do not remove the need to secure the host, protect the data directory and ensure that upstream accounts are appropriately authorized. Details and procedures belong in [enterprise operations](enterprise-operations.md) and [operations](OPERATIONS.md).
+
+## Paths, ports and local development
+
+The default data directory is `~/.9router` on Unix and `%APPDATA%/9router` on Windows; `DATA_DIR` overrides it. If the configured location is unusable, `src/lib/dataDir.js` can fall back to the default, so check startup logs and verify the actual data location. The source development and start scripts use port `20127`; the packaged CLI and deployment configuration may use a different port. Always use the port configured for the installation rather than assuming both are identical.
+
+The application can run behind a reverse proxy or as a local process. Reverse-proxy trust, TLS termination, filesystem permissions and service management are operational choices rather than properties automatically supplied by the inference engine. See [installation](INSTALL.md) and [configuration](CONFIGURATION.md).
+
+## Deployment review checklist
+
+1. Identify the installed build, runtime, service unit and actual data directory.
+2. Verify required login, administrator recovery, role mappings and proxy trust.
+3. Protect SQLite, its key-encryption material and all backup destinations.
+4. Create a consistent backup and rehearse restoration before applying migrations.
+5. Confirm expected model access, account eligibility and budget policies with a test key.
+6. Check both non-streaming and streaming clients using a provider account intended for testing.
+7. Verify monitoring outside the gateway process and review notification destinations.
+8. For managed updates, verify signer authorization and the host-specific rollback procedure.
+
+## Compatibility Route Inventory
+
+These are source handlers, not a promise that every HTTP method or key policy is supported by every handler. Check the exported methods and the relevant authorization wrapper before calling or modifying a route.
+
+- `src/app/api/v1/api/chat/route.js`
+- `src/app/api/v1/audio/speech/route.js`
+- `src/app/api/v1/audio/transcriptions/route.js`
+- `src/app/api/v1/audio/voices/route.js`
 - `src/app/api/v1/chat/completions/route.js`
-- `src/app/api/v1/messages/route.js`
-- `src/app/api/v1/responses/route.js`
-- `src/app/api/v1/models/route.js`
+- `src/app/api/v1/embeddings/route.js`
+- `src/app/api/v1/images/generations/route.js`
 - `src/app/api/v1/messages/count_tokens/route.js`
-- `src/app/api/v1beta/models/route.js`
+- `src/app/api/v1/messages/route.js`
+- `src/app/api/v1/models/[...model]/route.js`
+- `src/app/api/v1/models/info/route.js`
+- `src/app/api/v1/models/route.js`
+- `src/app/api/v1/responses/compact/route.js`
+- `src/app/api/v1/responses/route.js`
+- `src/app/api/v1/route.js`
+- `src/app/api/v1/search/route.js`
+- `src/app/api/v1/systemone/route.js`
+- `src/app/api/v1/videos/[id]/route.js`
+- `src/app/api/v1/videos/edits/route.js`
+- `src/app/api/v1/videos/extensions/route.js`
+- `src/app/api/v1/videos/generations/route.js`
+- `src/app/api/v1/web/fetch/route.js`
+
+## Gemini-Compatible Route Inventory
+
+These are source handlers, not a promise that every HTTP method or key policy is supported by every handler. Check the exported methods and the relevant authorization wrapper before calling or modifying a route.
+
 - `src/app/api/v1beta/models/[...path]/route.js`
-
-Management domains:
-
-- Auth/settings: `src/app/api/auth/*`, `src/app/api/settings/*`
-- Providers/connections: `src/app/api/providers*`
-- Provider nodes: `src/app/api/provider-nodes*`
-- OAuth: `src/app/api/oauth/*`
-- Keys/aliases/combos/pricing: `src/app/api/keys*`, `src/app/api/models/alias`, `src/app/api/combos*`, `src/app/api/pricing`
-- Usage: `src/app/api/usage/*`
-- Sync/cloud: `src/app/api/sync/*`, `src/app/api/cloud/*`
-- CLI tooling helpers: `src/app/api/cli-tools/*`
-
-## 2) SSE + Translation Core
-
-Main flow modules:
-
-- Entry: `src/sse/handlers/chat.js`
-- Core orchestration: `open-sse/handlers/chatCore.js`
-- Provider execution adapters: `open-sse/executors/*`
-- Format detection/provider config: `open-sse/services/provider.js`
-- Model parse/resolve: `src/sse/services/model.js`, `open-sse/services/model.js`
-- Account fallback logic: `open-sse/services/accountFallback.js`
-- Translation registry: `open-sse/translator/index.js`
-- Stream transformations: `open-sse/utils/stream.js`, `open-sse/utils/streamHandler.js`
-- Usage extraction/normalization: `open-sse/utils/usageTracking.js`
-
-## 3) Persistence Layer
-
-State and usage share SQLite at `${DATA_DIR}/db/data.sqlite`; the default data directory is `~/.9router` on Unix (on Windows, `%APPDATA%/9router`). `src/lib/db/paths.js` resolves the database and backup locations. SQLite is configured for WAL mode. If a configured data directory cannot be accessed due to permissions, the app falls back to its default directory.
-
-- `src/lib/db/driver.js` selects `bun:sqlite`, `better-sqlite3`, `node:sqlite` (Node 22.5+), then `sql.js` as available. Enterprise rejects the less durable `sql.js` fallback unless `ALLOW_SQLJS=1`.
-- `src/lib/db/index.js` and `src/lib/db/repos/*` expose entity-specific storage; `src/lib/localDb.js` and `src/lib/usageDb.js` remain compatibility re-export shims and are still imported by callers.
-- `src/lib/db/schema.js` defines the current schema; numbered migrations 001-013 run via `src/lib/db/migrate.js`. Before schema changes, the app attempts a lightweight backup in `db/backups/` (excluding `requestDetails`); some security migrations require a successful backup. Restoration is manual. Legacy `db.json`, `usage.json`, and other recognized JSON files may be imported from the data directory during migration, not used as the active database.
-- `usageHistory` stores request usage and cost calculated at write time, `usageDaily` stores JSON daily aggregates, and `requestDetails` and `auditLog` store observability records. `appendRequestLog` is a no-op; recent log lines are derived from `usageHistory`, not written to `log.txt`.
-- `src/lib/db/logRetention.js` prunes usage, details and audit records according to `auditRetentionDays` (default 90 days, subject to `LOG_RETENTION_MAX_DAYS`).
-- Pricing resolves custom `kv` pricing first, then the models.dev catalog (gateway price when available, otherwise vendor list price), then `open-sse/providers/pricing.js`. `src/lib/modelCatalog/sync.js` refreshes `${DATA_DIR}/model-pricing.json`; `open-sse/providers/catalogPricingFile.js` falls back to a bundled snapshot, using `catalogPricing.js` for catalog matching.
-
-## 4) Auth + Security Surfaces
-
-- Dashboard cookie auth: `src/proxy.js`, `src/app/api/auth/login/route.js`
-- API key generation/verification: `src/shared/utils/apiKey.js`
-- Provider secrets persisted in `providerConnections` entries
-- Optional proxy support for upstream calls via env proxy variables (`open-sse/utils/proxyFetch.js`)
-
-## 5) Cloud Sync
-
-- Scheduler init: `src/lib/initCloudSync.js`, `src/shared/services/initializeCloudSync.js`
-- Periodic task: `src/shared/services/cloudSyncScheduler.js`
-- Control route: `src/app/api/sync/cloud/route.js`
-
-## Request Lifecycle (`/v1/chat/completions`)
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Client as CLI/SDK Client
-    participant Route as /api/v1/chat/completions
-    participant Chat as src/sse/handlers/chat
-    participant Core as open-sse/handlers/chatCore
-    participant Model as Model Resolver
-    participant Auth as Credential Selector
-    participant Exec as Provider Executor
-    participant Prov as Upstream Provider
-    participant Stream as Stream Translator
-    participant Usage as SQLite usage repository
-
-    Client->>Route: POST /v1/chat/completions
-    Route->>Chat: handleChat(request)
-    Chat->>Model: parse/resolve model or combo
-
-    alt Combo model
-        Chat->>Chat: iterate combo models (handleComboChat)
-    end
-
-    Chat->>Auth: getProviderCredentials(provider)
-    Auth-->>Chat: active account + tokens/api key
-
-    Chat->>Core: handleChatCore(body, modelInfo, credentials)
-    Core->>Core: detect source format
-    Core->>Core: translate request to target format
-    Core->>Exec: execute(provider, transformedBody)
-    Exec->>Prov: upstream API call
-    Prov-->>Exec: SSE/JSON response
-    Exec-->>Core: response + metadata
-
-    alt 401/403
-        Core->>Exec: refreshCredentials()
-        Exec-->>Core: updated tokens
-        Core->>Exec: retry request
-    end
-
-    Core->>Stream: translate/normalize stream to client format
-    Stream-->>Client: SSE chunks / JSON response
-
-    Stream->>Usage: extract usage + persist history
-```
-
-## Combo + Account Fallback Flow
-
-```mermaid
-flowchart TD
-    A[Incoming model string] --> B{Is combo name?}
-    B -- Yes --> C[Load combo models sequence]
-    B -- No --> D[Single model path]
-
-    C --> E[Try model N]
-    E --> F[Resolve provider/model]
-    D --> F
-
-    F --> G[Select account credentials]
-    G --> H{Credentials available?}
-    H -- No --> I[Return provider unavailable]
-    H -- Yes --> J[Execute request]
-
-    J --> K{Success?}
-    K -- Yes --> L[Return response]
-    K -- No --> M{Fallback-eligible error?}
-
-    M -- No --> N[Return error]
-    M -- Yes --> O[Mark account unavailable cooldown]
-    O --> P{Another account for provider?}
-    P -- Yes --> G
-    P -- No --> Q{In combo with next model?}
-    Q -- Yes --> E
-    Q -- No --> R[Return all unavailable]
-```
-
-Fallback decisions are driven by `open-sse/services/accountFallback.js` using status codes and error-message heuristics.
-
-## OAuth Onboarding and Token Refresh Lifecycle
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant UI as Dashboard UI
-    participant OAuth as /api/oauth/[provider]/[action]
-    participant ProvAuth as Provider Auth Server
-    participant DB as SQLite state repository
-    participant Test as /api/providers/[id]/test
-    participant Exec as Provider Executor
-
-    UI->>OAuth: GET authorize or device-code
-    OAuth->>ProvAuth: create auth/device flow
-    ProvAuth-->>OAuth: auth URL or device code payload
-    OAuth-->>UI: flow data
-
-    UI->>OAuth: POST exchange or poll
-    OAuth->>ProvAuth: token exchange/poll
-    ProvAuth-->>OAuth: access/refresh tokens
-    OAuth->>DB: createProviderConnection(oauth data)
-    OAuth-->>UI: success + connection id
-
-    UI->>Test: POST /api/providers/[id]/test
-    Test->>Exec: validate credentials / optional refresh
-    Exec-->>Test: valid or refreshed token info
-    Test->>DB: update status/tokens/errors
-    Test-->>UI: validation result
-```
-
-Refresh during live traffic is executed inside `open-sse/handlers/chatCore.js` via executor `refreshCredentials()`.
-
-## Cloud Sync Lifecycle (Enable / Sync / Disable)
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant UI as Endpoint Page UI
-    participant Sync as /api/sync/cloud
-    participant DB as SQLite state repository
-    participant Cloud as External Cloud Sync
-    participant Claude as ~/.claude/settings.json
-
-    UI->>Sync: POST action=enable
-    Sync->>DB: set cloudEnabled=true
-    Sync->>DB: ensure API key exists
-    Sync->>Cloud: POST /sync/{machineId} (providers/aliases/combos/keys)
-    Cloud-->>Sync: sync result
-    Sync->>Cloud: GET /{machineId}/v1/verify
-    Sync-->>UI: enabled + verification status
-
-    UI->>Sync: POST action=sync
-    Sync->>Cloud: POST /sync/{machineId}
-    Cloud-->>Sync: remote data
-    Sync->>DB: update newer local tokens/status
-    Sync-->>UI: synced
-
-    UI->>Sync: POST action=disable
-    Sync->>DB: set cloudEnabled=false
-    Sync->>Cloud: DELETE /sync/{machineId}
-    Sync->>Claude: switch ANTHROPIC_BASE_URL back to local (if needed)
-    Sync-->>UI: disabled
-```
-
-Periodic sync is triggered by `CloudSyncScheduler` when cloud is enabled.
-
-## Data Model and Storage Map
-
-```mermaid
-erDiagram
-    API_KEYS ||--o{ RETIRED_KEY_FINGERPRINTS : has
-    NOTIFICATION_CHANNELS ||--o{ NOTIFICATION_DELIVERIES : has
-    API_KEYS ||--o{ BUDGET_RESERVATIONS : tracks
-    PROVIDER_CONNECTIONS ||--o{ USAGE_HISTORY : attributes
-    PROVIDER_CONNECTIONS ||--o{ REQUEST_DETAILS : attributes
-
-    API_KEYS {
-      string id PK
-      string key_ciphertext
-      string key_verifier
-      string budget
-      string allowedConnections
-    }
-    RETIRED_KEY_FINGERPRINTS {
-      string fingerprint PK
-      string keyId FK
-    }
-    BUDGET_RESERVATIONS {
-      string requestId PK
-      string keyId
-      string state
-    }
-    PROVIDER_CONNECTIONS {
-      string id PK
-      string provider
-      string data
-    }
-    USAGE_HISTORY {
-      int id PK
-      string requestId
-      string connectionId
-      real cost
-    }
-    REQUEST_DETAILS {
-      string id PK
-      string connectionId
-      string data
-    }
-    NOTIFICATION_CHANNELS {
-      string id PK
-      string config
-    }
-    NOTIFICATION_DELIVERIES {
-      int id PK
-      string channel FK
-    }
-```
-
-The latter three relationships are logical associations, not declared foreign keys. Other schema tables are `_meta`, `settings`, `providerNodes`, `proxyPools`, `combos`, `kv`, `usageDaily`, `notifications`, `notificationMutes`, `notificationOutages`, and `auditLog`. Model aliases and pricing use `kv`; budget policy and allowed connection data are columns of `apiKeys`, not separate `budgets` or `keyConnections` tables. Migration 006 encrypts gateway keys.
-
-Physical storage files:
-
-- SQLite: `${DATA_DIR}/db/data.sqlite`, with WAL/SHM sidecars while active
-- pre-migration backups: `${DATA_DIR}/db/backups/` (not a complete backup)
-- refreshed model pricing catalog: `${DATA_DIR}/model-pricing.json`, with a bundled snapshot fallback
-- legacy JSON files can remain after import; they are not current storage
-
-## Deployment Topology
-
-```mermaid
-flowchart LR
-    subgraph LocalHost[Developer Host]
-        CLI[CLI Tools]
-        Browser[Dashboard Browser]
-    end
-
-    subgraph ContainerOrProcess[9Router Runtime]
-        Next[Next.js Server\nPORT=20128]
-        Core[SSE Core + Executors]
-        MainDB[(SQLite: data.sqlite)]
-    end
-
-    subgraph External[External Services]
-        Providers[AI Providers]
-        SyncCloud[Cloud Sync Service]
-    end
-
-    CLI --> Next
-    Browser --> Next
-    Next --> Core
-    Next --> MainDB
-    Core --> MainDB
-    Core --> Providers
-    Next --> SyncCloud
-```
-
-## Module Mapping (Decision-Critical)
-
-### Route and API Modules
-
-- `src/app/api/v1/*`, `src/app/api/v1beta/*`: compatibility APIs
-- `src/app/api/providers*`: provider CRUD, validation, testing
-- `src/app/api/provider-nodes*`: custom compatible node management
-- `src/app/api/oauth/*`: OAuth/device-code flows
-- `src/app/api/keys*`: local API key lifecycle
-- `src/app/api/models/alias`: alias management
-- `src/app/api/combos*`: fallback combo management
-- `src/app/api/pricing`: pricing overrides for cost calculation
-- `src/app/api/usage/*`: usage and logs APIs
-- `src/app/api/sync/*` + `src/app/api/cloud/*`: cloud sync and cloud-facing helpers
-- `src/app/api/cli-tools/*`: local CLI config writers/checkers
-
-### Routing and Execution Core
-
-- `src/sse/handlers/chat.js`: request parse, combo handling, account selection loop
-- `open-sse/handlers/chatCore.js`: translation, executor dispatch, retry/refresh handling, stream setup
-- `open-sse/executors/*`: provider-specific network and format behavior
-
-### Translation Registry and Format Converters
-
-- `open-sse/translator/index.js`: translator registry and orchestration
-- Request translators: `open-sse/translator/request/*`
-- Response translators: `open-sse/translator/response/*`
-- Format constants: `open-sse/translator/formats.js`
-
-### Persistence
-
-- `src/lib/db/index.js` and `src/lib/db/repos/*`: SQLite state, usage, pricing, audit, and request details
-- `src/lib/localDb.js` and `src/lib/usageDb.js`: backward-compatible re-exports
-
-## Provider Executor Coverage
-
-Specialized executors:
-
-- `antigravity`
-- `gemini-cli`
-- `github`
-- `kiro`
-- `codex`
-- `cursor`
-
-Default executor path:
-
-- all other providers (including compatible node providers) use `open-sse/executors/default.js`
-
-## Format Translation Coverage
-
-Detected source formats include:
-
-- `openai`
-- `openai-responses`
-- `claude`
-- `gemini`
-
-Target formats include:
-
-- OpenAI chat/Responses
-- Claude
-- Gemini/Gemini-CLI/Antigravity envelope
-- Kiro
-- Cursor
-
-Translations are selected dynamically based on source payload shape and provider target format.
-
-## Failure Modes and Resilience
-
-## 1) Account/Provider Availability
-
-- provider account cooldown on transient/rate/auth errors
-- account fallback before failing request
-- combo model fallback when current model/provider path is exhausted
-
-## 2) Token Expiry
-
-- pre-check and refresh with retry for refreshable providers
-- 401/403 retry after refresh attempt in core path
-
-## 3) Stream Safety
-
-- disconnect-aware stream controller
-- translation stream with end-of-stream flush and `[DONE]` handling
-- usage estimation fallback when provider usage metadata is missing
-
-## 4) Cloud Sync Degradation
-
-- sync errors are surfaced but local runtime continues
-- scheduler has retry-capable logic, but periodic execution currently calls single-attempt sync by default
-
-## 5) Data Integrity
-
-- Versioned migrations and additive schema synchronization; pre-schema-change backups support manual recovery
-- Protect complete, consistent backups separately; migration snapshots omit request details and do not replace full backups
-
-## Observability and Operational Signals
-
-Runtime visibility sources:
-
-- console logs from `src/sse/utils/logger.js`
-- per-request usage and daily aggregates in SQLite; recent log lines are derived from usage history
-- SQLite request metadata by default. Only an authenticated admin may enable temporary, redacted body capture; `ENABLE_REQUEST_LOGS` controls metadata only. See [log privacy and audit retention](architecture/log-privacy.md).
-- dashboard usage endpoints (`/api/usage/*`) for UI consumption
-
-## Security-Sensitive Boundaries
-
-- JWT secret (`JWT_SECRET`) secures dashboard session cookie verification/signing
-- `INITIAL_PASSWORD` is optional. If unset, the dashboard generates a one-time password in `DATA_DIR/initial-password` and requires a local password change.
-- API key HMAC secret (`API_KEY_SECRET`) secures generated local API key format
-- Provider secrets (API keys/tokens) are persisted in local DB and should be protected at filesystem level
-- Cloud sync endpoints rely on API key auth + machine id semantics
-
-## Environment and Runtime Matrix
-
-Environment variables actively used by code:
-
-- App/auth: `JWT_SECRET`, `INITIAL_PASSWORD`
-- OIDC: `OIDC_ALLOWED_HOSTS` accepts comma-separated exact hostnames for internal identity providers. Matching ignores case, trailing dots and ports. Listed hosts may use HTTP or HTTPS; other hosts must use public HTTPS. Loopback, link-local and unspecified addresses are always blocked.
-- Storage: `DATA_DIR`, `ALLOW_SQLJS` (enterprise opt-in for the less durable fallback)
-- Security hashing: `API_KEY_SECRET`, `MACHINE_ID_SALT`
-- Logging: `ENABLE_REQUEST_LOGS`, `LOG_RETENTION_MAX_DAYS`
-- Trusted reverse proxies: `TRUSTED_PROXIES`
-- Sync/cloud URLing: `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_CLOUD_URL`
-- Outbound proxy: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and lowercase variants
-- Outbound TLS: `ALLOW_INSECURE_TLS_FALLBACK=1` (or `true`) allows retry without certificate verification and disables upstream verification in the optional MITM proxy. This can expose credentials to interception. `STRICT_SSL=1` (or `true`) takes precedence.
-- Platform/runtime helpers (not app-specific config): `APPDATA`, `NODE_ENV`, `PORT`, `HOSTNAME`
-
-## Known Architectural Notes
-
-1. Both compatibility shims use the shared SQLite database under `DATA_DIR`.
-2. `/api/v1/route.js` returns a static model list and is not the main models source used by `/v1/models`.
-3. Request detail logging is metadata-only by default; temporary redacted body capture requires a privileged debug session. Treat the database and backups as sensitive.
-4. Cloud behavior depends on correct `NEXT_PUBLIC_BASE_URL` and cloud endpoint reachability.
-5. The OpenCode free-tier fingerprint in `open-sse/utils/opencodeFingerprint.js` rewrites `tools` before the upstream call: a caller tool that already uses a fingerprint name (`read`/`shell`) adopts OpenCode's definition when its parameters can carry them, otherwise it is aliased and restored on the response side. The definitions are a frozen capture of the OpenCode CLI, so `shell`'s description embeds the capture platform (`Linux`/`bash`) and is rewritten for clients on any other platform.
-
-## Operational Verification Checklist
-
-- Build from source: `npm run build`
-- Build Docker image: `docker build -t 9router .`
-- Start service and verify:
-- `GET /api/settings`
-- `GET /api/v1/models`
-- CLI target base URL should be `http://<host>:20128/v1` when `PORT=20128`
+- `src/app/api/v1beta/models/route.js`
+
+## Database Migration Inventory
+
+These versioned migration files are applied through the migration runner. Their presence does not prove that a particular installation has applied them.
+
+- `src/lib/db/migrations/001-initial.js`
+- `src/lib/db/migrations/002-key-policy.js`
+- `src/lib/db/migrations/003-key-budgets.js`
+- `src/lib/db/migrations/004-calendar-request-quotas.js`
+- `src/lib/db/migrations/005-key-verifiers.js`
+- `src/lib/db/migrations/006-encrypted-gateway-keys.js`
+- `src/lib/db/migrations/007-request-id.js`
+- `src/lib/db/migrations/008-log-privacy.js`
+- `src/lib/db/migrations/009-notifications.js`
+- `src/lib/db/migrations/010-key-ownership.js`
+- `src/lib/db/migrations/011-key-connections.js`
+- `src/lib/db/migrations/012-key-blocked-providers.js`
+- `src/lib/db/migrations/013-request-body-expiry-index.js`
+- `src/lib/db/migrations/014-key-access-program.js`
+- `src/lib/db/migrations/015-video-jobs.js`
+- `src/lib/db/migrations/index.js`
+
+## Repository Inventory
+
+Repositories encapsulate domain-specific database operations. Some operations require native SQLite; check the individual implementation before changing its concurrency assumptions.
+
+- `src/lib/db/repos/aliasRepo.js`
+- `src/lib/db/repos/apiKeysRepo.js`
+- `src/lib/db/repos/auditRepo.js`
+- `src/lib/db/repos/budgetLedger.js`
+- `src/lib/db/repos/combosRepo.js`
+- `src/lib/db/repos/connectionsRepo.js`
+- `src/lib/db/repos/disabledModelsRepo.js`
+- `src/lib/db/repos/keyAdmission.js`
+- `src/lib/db/repos/keyConnectionsRepo.js`
+- `src/lib/db/repos/keyRotation.js`
+- `src/lib/db/repos/nodesRepo.js`
+- `src/lib/db/repos/notificationsRepo.js`
+- `src/lib/db/repos/pricingRepo.js`
+- `src/lib/db/repos/providerHealthRepo.js`
+- `src/lib/db/repos/proxyPoolsRepo.js`
+- `src/lib/db/repos/requestDetailsRepo.js`
+- `src/lib/db/repos/requestWindowSql.js`
+- `src/lib/db/repos/settingsRepo.js`
+- `src/lib/db/repos/usageAnalyticsRepo.js`
+- `src/lib/db/repos/usageRepo.js`
+- `src/lib/db/repos/usageReportSql.js`
+- `src/lib/db/repos/videoJobsRepo.js`
+
+## Executor Source Inventory
+
+This is a source-file inventory, including shared executor helpers, not a guarantee that every file is a selectable provider. Provider registration and dispatch determine which executor is used.
+
+- `open-sse/executors/antigravity.js`
+- `open-sse/executors/azure.js`
+- `open-sse/executors/base.js`
+- `open-sse/executors/bedrock.js`
+- `open-sse/executors/browserExecutableCheck.js`
+- `open-sse/executors/chatgpt-web/adapter.js`
+- `open-sse/executors/chatgpt-web/attachments.js`
+- `open-sse/executors/chatgpt-web/browserSession.js`
+- `open-sse/executors/chatgpt-web/chatHttp.js`
+- `open-sse/executors/chatgpt-web/deltaV1.js`
+- `open-sse/executors/chatgpt-web/firstParty.js`
+- `open-sse/executors/chatgpt-web/imageGen.js`
+- `open-sse/executors/chatgpt-web/imageGenHttp.js`
+- `open-sse/executors/chatgpt-web/imageSniff.js`
+- `open-sse/executors/chatgpt-web/sentinel.js`
+- `open-sse/executors/chatgpt-web.js`
+- `open-sse/executors/chatgptWebTools.js`
+- `open-sse/executors/codebuddy-cn.js`
+- `open-sse/executors/codebuddy-intl.js`
+- `open-sse/executors/codex.js`
+- `open-sse/executors/commandcode.js`
+- `open-sse/executors/cursor.js`
+- `open-sse/executors/deepseek-web/pow.js`
+- `open-sse/executors/deepseek-web/stream-format.js`
+- `open-sse/executors/deepseek-web-done-terminator.js`
+- `open-sse/executors/deepseek-web.js`
+- `open-sse/executors/default.js`
+- `open-sse/executors/devin-cli.js`
+- `open-sse/executors/gemini-cli.js`
+- `open-sse/executors/gemini-web/browserLease.js`
+- `open-sse/executors/gemini-web/capabilities.js`
+- `open-sse/executors/gemini-web/domCapture.js`
+- `open-sse/executors/gemini-web/imageGen.js`
+- `open-sse/executors/gemini-web/modeSelection.js`
+- `open-sse/executors/gemini-web.js`
+- `open-sse/executors/github.js`
+- `open-sse/executors/grok-cli.js`
+- `open-sse/executors/grok-web-tools.js`
+- `open-sse/executors/grok-web.js`
+- `open-sse/executors/iflow.js`
+- `open-sse/executors/index.js`
+- `open-sse/executors/kimchi.js`
+- `open-sse/executors/kiro.js`
+- `open-sse/executors/mimo-free.js`
+- `open-sse/executors/minimax-code.js`
+- `open-sse/executors/muse-web/dom.js`
+- `open-sse/executors/muse-web/prompt.js`
+- `open-sse/executors/muse-web/session.js`
+- `open-sse/executors/muse-web.js`
+- `open-sse/executors/ollama-local.js`
+- `open-sse/executors/opencode-go.js`
+- `open-sse/executors/opencode-zen.js`
+- `open-sse/executors/opencode.js`
+- `open-sse/executors/perplexity-web.js`
+- `open-sse/executors/qoder.js`
+- `open-sse/executors/trae.js`
+- `open-sse/executors/uc-web.js`
+- `open-sse/executors/veoaifree-web.js`
+- `open-sse/executors/vertex.js`
+- `open-sse/executors/windsurf.js`
+- `open-sse/executors/xiaomi-mimo.js`
+- `open-sse/executors/xiaomi-tokenplan.js`
+- `open-sse/executors/zed.js`
+
+## Runtime and data lifecycle
+
+A typical process initializes configuration, resolves the data directory and selects an SQLite adapter before handling persistent state. Schema initialization runs migrations and checks gateway encryption material. A failure in required key material is not equivalent to an empty database: replacing the key file would make existing encrypted values unreadable. The application also starts periodic maintenance for retained usage and request details.
+
+For a newly provisioned dashboard without an explicit initial password, the generated initial password is delivered through the data directory. Protect both directory and file permissions and complete the initial password change. Dashboard sessions, provider credentials, gateway bearer keys, notification channel secrets and the encryption key have different purposes; revoking one does not necessarily revoke all the others.
+
+A provider connection may be enabled but unusable due to reauthentication, an active cooldown, lack of quota, or key-level connection restrictions. A model may appear in discovery but still fail for a particular account or policy. Troubleshooting therefore needs both the request context and current connection state, without sending sensitive credentials to an issue tracker.
+
+## Operational separation of concerns
+
+| Concern | Local application responsibility | Deployment responsibility |
+| --- | --- | --- |
+| Dashboard authorization | Session verification, roles and protected handlers | Configure login, identity provider, proxy trust and recovery access. |
+| Gateway authorization | Key verification, access policy and configured admission limits | Issue least-privilege keys and distribute or revoke them securely. |
+| Provider execution | Translate and dispatch through configured adapters | Maintain upstream credentials, account permissions and capacity. |
+| Data persistence | SQLite records, schema migration and retention | Protect persistent storage, key material, backups and restore procedures. |
+| Notifications | Evaluate configured rules and deliver to configured channels | Test channels and run independent monitoring for a stopped gateway. |
+| Release updates | Verify and install using the enterprise scripts when configured | Provision authorized signers, service ownership and rollback processes. |
+| Network boundaries | Validate supported outbound target classes and enforce application guards | Configure TLS, firewall, DNS, ingress limits and network access. |
+
+## Request-format boundaries
+
+- A client can send different compatible request formats; source format is identified and translated for the chosen provider.
+- Translator code operates on request and response representations, while executors own provider-specific transport behavior.
+- Streaming and non-streaming requests use different response handling; an HTTP response header does not mean an SSE body completed.
+- Provider model naming and advertised capabilities do not guarantee identical capabilities for all upstream accounts.
+- A tool-capable or multimodal request is not automatically eligible for a key with the restricted budgeted-text contract.
+- Non-chat modalities have dedicated handlers; do not assume all chat fallback, usage or format rules apply to them.
+
+## Backup and rollback boundary
+
+The live database, SQLite sidecars, gateway encryption key and verifier material must be treated as a coordinated state. The enterprise backup tool provides a supported means to capture a consistent copy; follow its actual options in [operations](OPERATIONS.md). A scrubbed or secrets-excluded backup can require key reissue or provider reconnection. Migration snapshots and arbitrary copies of the live main database alone are not guaranteed complete restores.
+
+A rollback to an application that expects an older schema can require restoring a compatible pre-migration database. That can also restore an earlier security state, including older credentials and sessions. Restore in isolation, verify what was restored, rotate or revoke as needed, then reopen traffic. Keep external copies and client configuration under the same retention and secrecy review as the primary data directory.
+
+## Compatibility and provider-specific behavior
+
+`src/lib/localDb.js` and `src/lib/usageDb.js` are compatibility entry points over the SQLite implementation. The application should not be described as using a JSON file as its active database merely because the migration code recognizes legacy JSON input. `src/app/api/v1/route.js` is also not a substitute for the main model discovery route in `src/app/api/v1/models/route.js`.
+
+Some provider integrations require behavior beyond generic OpenAI-compatible request translation. For example, `open-sse/utils/opencodeFingerprint.js` prepares the OpenCode free-tier tool fingerprint. When caller tool names collide with the fingerprint names, the code either uses a compatible definition or aliases the caller's tool and restores its name on the response path. The bundled fingerprint tool descriptions are fixed captured definitions, so their wording is not a statement about the operating system of the client using the gateway.
+
+Provider credential refresh is also provider-specific. An account can need reauthentication even when its stored connection still exists. Do not assume that reconnecting a gateway client or rotating a gateway key refreshes provider OAuth credentials.
+
+## Debugging a request across layers
+
+1. Verify the client base URL, route and request format.
+2. Identify the gateway key's model, account, expiry and quota policy without exposing the key.
+3. Confirm the selected model resolves to the intended provider or combination.
+4. Review eligible account health, quota observations and cooldowns.
+5. Use the instrumented response's request ID to search authorized usage records.
+6. Distinguish an upstream error from a translation, authentication or local admission error.
+7. For streams, distinguish response headers, first output and clean stream completion.
+8. For a budgeted key, inspect reservation and settlement separately from display estimates.
+9. If reproducing with body debugging, use a short authorized window and follow retention guidance.
+10. Redact credentials, sensitive content and endpoint query strings before sharing findings.
+
+The same process applies to a failed request even if the lightweight health endpoint succeeds. For systematic details see [request correlation](architecture/request-correlation.md), [routing](architecture/routing.md), [budgeted inference](architecture/budget-inference.md), and [log privacy](architecture/log-privacy.md).

@@ -5,19 +5,21 @@ description: Chat / code generation via 9Router using OpenAI /v1/chat/completion
 
 # 9Router — Chat
 
-Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md for setup.
+Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See [setup](../9router/SKILL.md).
 
 ## Endpoints
 
 - `POST $NINEROUTER_URL/v1/chat/completions` — OpenAI format
 - `POST $NINEROUTER_URL/v1/messages` — Anthropic format
 
+Examples are illustrative: substitute model IDs available to your configured provider and gateway key. Provider capabilities and request options may differ. Never send credentials to an untrusted gateway.
+
 ## Discover
 
 ```bash
-curl $NINEROUTER_URL/v1/models | jq '.data[].id'
+curl $NINEROUTER_URL/v1/models -H "Authorization: Bearer $NINEROUTER_KEY" | jq '.data[].id'
 # Per-model metadata (contextWindow, params)
-curl "$NINEROUTER_URL/v1/models/info?id=openai/gpt-4o"
+curl "$NINEROUTER_URL/v1/models/info?id=openai/gpt-4o" -H "Authorization: Bearer $NINEROUTER_KEY"
 ```
 
 Combos (e.g. `vip`, `mycodex`) auto-fallback through multiple providers.
@@ -51,7 +53,7 @@ curl -X POST $NINEROUTER_URL/v1/messages \
   -H "Authorization: Bearer $NINEROUTER_KEY" \
   -H "anthropic-version: 2023-06-01" \
   -H "Content-Type: application/json" \
-  -d '{"model":"cc/claude-opus-4-7","max_tokens":1024,"messages":[{"role":"user","content":"Hi"}]}'
+  -d '{"model":"cc/claude-opus-5-5","max_tokens":1024,"messages":[{"role":"user","content":"Hi"}]}'
 ```
 
 ## Response shape
@@ -67,7 +69,7 @@ Streaming (`stream:true`) emits SSE: `data: {choices:[{delta:{content:"..."}}]}\
 
 Anthropic (`/v1/messages`):
 ```json
-{ "id": "msg_...", "type": "message", "role": "assistant", "model": "cc/claude-opus-4-7",
+{ "id": "msg_...", "type": "message", "role": "assistant", "model": "cc/claude-opus-5-5",
   "content": [{ "type": "text", "text": "Hello!" }],
   "stop_reason": "end_turn", "usage": { "input_tokens": 8, "output_tokens": 2 } }
 ```

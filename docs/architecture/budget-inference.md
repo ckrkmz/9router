@@ -1,21 +1,32 @@
-# Bütçeli inference yolları
+# Budgeted inference
 
-| Yol | Bütçeli anahtar | Mutabakat kaynağı |
-|---|---|---|
-| POST /v1/chat/completions | Metin, açık `max_tokens` | Ham chat JSON `usage`; SSE'de son boş `choices: []` kullanım çerçevesi, ardından `[DONE]` ve temiz akış sonu |
-| POST /v1/messages | Anthropic metin mesajları, isteğe bağlı `system`, açık `max_tokens` | Aynı ham chat kullanımı; istemci Anthropic JSON veya `message_stop` ile biten SSE alır |
-| POST /v1/responses | Metin veya mesaj dizisi olarak `input`, isteğe bağlı `instructions`, açık `max_output_tokens` | Aynı ham chat kullanımı; istemci Responses JSON veya `response.completed` ile biten SSE alır |
-| POST /v1/messages/count_tokens | 403 | Yerel karakter tahmini yapar, sağlayıcıya gitmez; kesin kullanım kaynağı değildir. Bütçeli yol listesine alınmadı |
-| Embeddings, images, audio, videos, search, web/fetch, responses/compact ve diğer inference POST yolları | 403 | Rezervasyon ve sağlayıcı çağrısı yok |
-| GET/HEAD /v1/videos/* ve /v1/audio/* | 403 | Medya sorgusu sağlayıcıya ulaşmaz |
-| GET /v1/models | Anahtarın mevcut keşif izinleri | Inference rezervasyonu yok |
+Budget enforcement uses the admission and ledger repositories in `src/lib/db/repos/keyAdmission.js` and `src/lib/db/repos/budgetLedger.js`, together with `src/sse/handlers/budgetInference.js`. Budgeted inference is restricted to supported text chat, Messages and Responses request shapes. The handler reserves against model limits and pricing before provider execution and reconciles against provider-reported usage when available.
 
-Üç POST yolunun dahili `/api/v1/...` karşılıkları da desteklenir. İzin yalnız tam yol içindir; örneğin `/responses` kısayolu izinli değildir. Bütçe, tek bir OpenAI uyumlu chat düğümüne ve modele bağlıdır. Messages ve Responses **istemci biçimleridir**; yeni sağlayıcı türü veya ayrı fiyat listesi eklenmedi. Metin blokları desteklenir. Araçlar, multimedya, combo genişletme ve relay mevcut bütçeli chat sözleşmesinin dışındadır. Araç isteyen Claude Code veya Codex oturumları bu kapsamda çalışmaz.
+Missing or incomplete usage can leave a reservation charged rather than inventing usage. Budgeted execution has stricter constraints than general inference; unsupported request shapes and routes must not be assumed to work with a budgeted key. See [enterprise operations](../enterprise-operations.md) for administration and [routing](routing.md) for the general request path.
 
-Rezervasyon, sağlayıcının doğrulanmış `inputTokenCeiling` sınırının tamamını ve istekteki çıktı tavanını kullanır. Karakter tahmini kullanılmaz. Tarihli giriş/çıkış tarifesi rezervasyonda saklanır. Native SQLite yazma işleminde geçerli anahtar sürümü, izin listesi, model bütçesi, bakiye, TPM, eşzamanlılık ve UTC dakika/saat/gün/ay kotaları birlikte denetlenir. Yalnız kabul edilen istek dönem sayaçlarını artırır. Yetersiz bakiye 429 döndürür; dönem reddi de 429 ile dolu dönemleri ve `Retry-After` değerini bildirir.
+## Supported routes
 
-Çeviri katmanının ürettiği kullanım değerleri deftere girmez. Geçerli sağlayıcı raporu varsa tek mutabakat yapılır; kullanım geçmişi aynı sunucu `X-Request-Id` ve kesin maliyetle yazılır. İptal, kopma, yarım akış veya eksik kullanımda rezervasyon bakiyeden düşülmüş kalır; açık istek yuvası boşalır. Süreç kaybında yuva kira sonunda açılır, para iade edilmez. Yalnız üretim öncesi açık 401/429 reddi aynı modelin bir sonraki bağlantısında aynı rezervasyonla denenebilir.
+| Request | Requirements |
+| --- | --- |
+| `POST /v1/chat/completions` | Text chat with an explicit positive `max_tokens` |
+| `POST /v1/messages` | Text messages with explicit positive `max_tokens` |
+| `POST /v1/responses` | Text or message input with explicit positive `max_output_tokens` |
+| `GET /v1/models` | Subject to the key's discovery permissions; no inference reservation |
 
-[Route ve yük testleri](../../tests/unit/budget-inference-routes.test.js) iki yolda da JSON/SSE için 3 girdi + 2 çıktı tokenına 7 mikro-USD yazıldığını, iptal ve kopmada 20 mikro-USD tutulduğunu doğrular. Her yol için dört WAL bağlantısından 32 istekte bakiye, saat kotası, TPM ve eşzamanlılık ayrı ayrı bağlayıcıyken sırasıyla 4, 3, 2 ve 1 istek kabul edilir. [Defter testleri](../../tests/unit/budget-reservations.test.js) bağımsız worker yarışını ve yeniden açılışı kapsar.
+The corresponding `/api/v1/` routes are supported. Budgeted keys are not a general authorization for embeddings, image, audio, video, search, fetch or token-counting inference routes. Tool and multimedia requests, combo expansion and relay are outside the supported budgeted text contract. Messages and Responses are client formats, not separate pricing sources. See `src/shared/utils/keyBudget.js` and `src/sse/services/budgetFormats.js`.
 
-**Doğrulama (yerel, Node 24).** Native SQLite ve sahte sağlayıcıyla hedefli 11 dosyada 217 test geçti. Dış TCP erişimi kapalı tam JSON koşumunda 487 dosya: 5079 geçti, 72 başarısız, 113 atlandı, 1 TODO. Başarısız test ve dosya adları önceki yönlendirme raporuyla bire bir aynı: [72 başarısız testin adları ve dosya/hook hataları](routing.md#tam-koşumda-başarısız-test-adları). Değişen JavaScript dosyalarında ESLint temiz.
+## Admission and settlement
+
+- The budget is tied to a configured provider and model. The request must satisfy the text-format and output-limit contract.
+- Admission reserves against the configured input token ceiling and requested output ceiling using the dated rate. It does not rely on an estimated character count as a hard ceiling.
+- Native SQLite admission coordinates policy, balance, request windows, token throughput and concurrency. A denied request does not consume an accepted-request slot.
+- Valid upstream usage is used to reconcile once. An interrupted or unconfirmed stream may remain charged at its reservation rather than receiving an unearned refund.
+- Retry is deliberately narrow: a clearly rejected pre-generation 401 or 429 can move to another eligible connection under the same reservation. Transport errors and partial streams cannot safely be replayed.
+
+Relevant regression coverage includes `tests/unit/budget-inference-routes.test.js` and `tests/unit/budget-reservations.test.js`. Run the project's test command against these files when modifying this contract; historical passing counts are not a guarantee for the present checkout.
+
+## Status and troubleshooting
+
+Insufficient available budget and a full request window return 429. Invalid or expired credentials are an authentication problem, not evidence that a larger budget is needed. A model outside the configured budget cannot be made eligible merely by increasing its output limit. If a request is rejected, inspect the server response and the key's model, format, account and limit configuration without exposing the key itself.
+
+The reserve-and-reconcile path uses the server request ID and the original tariff snapshot. A successful provider-reported usage record can settle the reservation and associate its exact budget cost with usage history. If the provider does not supply valid final usage or the stream is interrupted, the reserved amount remains the conservative accounting basis. Released concurrency capacity and a refunded balance are different outcomes.

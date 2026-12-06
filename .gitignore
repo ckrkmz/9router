@@ -53,6 +53,9 @@ source/*
 docs/*
 !docs/ARCHITECTURE.md
 !docs/OPERATIONS.md
+!docs/INSTALL.md
+!docs/CONFIGURATION.md
+!docs/CODEX_STT.md
 test/*
 open-sse/test/*
 RM.vn.md

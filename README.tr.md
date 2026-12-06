@@ -1,136 +1,150 @@
-<div align="center">
-
 # 9Router Enterprise
 
-**Ekipler için kendi sunucunuzda çalışan yapay zekâ ağ geçidi. Tek OpenAI uyumlu uç nokta, çok sayıda sağlayıcı ve bir şirketin ihtiyaç duyduğu denetimler: anahtar başına bütçe, roller, denetim kaydı, canlı görünürlük.**
+9Router Enterprise, 9Router temel alınarak geliştirilen, kendi sunucunuzda çalıştırabileceğiniz bir yapay zeka yönlendirme ağ geçidi ve yönetim panelidir. Sağlayıcı hesaplarını bağlayabilir, istekleri ortak bir API üzerinden yönlendirebilir, erişimi ve kullanımı yerel olarak yönetebilirsiniz.
 
-[Özellikler](#özellikler) · [Hızlı başlangıç](#hızlı-başlangıç) · [Belgeler](#belgeler) · [English](./README.md)
+![9Router Enterprise paneli](docs/images/readme/dashboard.png)
 
-<img src="./docs/images/readme/dashboard.png" alt="9Router Enterprise paneli" width="900" />
+Claude Code, Codex, Cursor ve Cline gibi istemciler, her sağlayıcı bağlantısını ayrı yönetmek yerine ağ geçidini kullanacak şekilde yapılandırılabilir. Panel hesap sağlığını, erişim politikasını ve kullanımı operatöre gösterir.
 
-</div>
+## İçerik
 
----
-
-## Nedir?
-
-9Router Enterprise, [decolua/9router](https://github.com/decolua/9router) (MIT) projesinin kendi ürünümüz olarak sürdürülen çatalıdır. Üst proje yerel bir yönlendirme ağ geçididir: Claude Code, Codex, Cursor, Cline veya OpenAI uyumlu herhangi bir istemciyi tek bir adrese yöneltirsiniz; trafik 40'tan fazla sağlayıcıya biçim çevirisi, model kombinasyonları ve çoklu hesap yedeklemesiyle dağıtılır.
-
-Bu çatal motoru korur ve birden çok kişi ile CI işi aynı sağlayıcı hesaplarını paylaştığında gereken katmanı ekler:
-
-- kim neyi kullanıyor, şu anda ve geçmişte
-- her kişi ya da anahtar ne kadar harcayabilir
-- ağ geçidini kim değiştirebilir ve ne değiştirdi
-- bir hesap bozulduğunda, kotası bittiğinde ya da tokenı kaybolduğunda ne olur
-
-Her şey kendi sunucunuzda çalışır. Sağlayıcı kimlik bilgileri sunucudan çıkmaz.
+- Sağlayıcı bağlantıları, model yönlendirme ve OpenAI uyumlu `/v1` ağ geçidi.
+- SQLite kalıcılığı, şifrelenmiş ağ geçidi anahtarı saklama ve yedeklerden hassas anahtarları temizleme.
+- Panel kimlik doğrulaması, SSO (OIDC ve SAML), roller, oturum iptali ve CSRF kontrolleri.
+- Anahtar bazında bütçe, hız ve eşzamanlılık sınırları, son kullanma tarihi ve Daybreak Blue erişim anahtarları.
+- Kullanım analizi, canlı rotalar ve bildirimler; üst sağlayıcı URL günlüklerinde sorgu dizgeleri yer almaz.
+- İmzalı sürüm güncellemeleri ve Linux servis güçlendirme araçları.
 
 ## Özellikler
 
 ### Canlı görünürlük
 
-<img src="./docs/images/readme/live-routes.png" alt="Live Routes" width="900" />
+![Canlı rotalar](docs/images/readme/live-routes.png)
 
-- **Live Routes**, uçuş halindeki her isteği hesap → model → istemci → oturum olarak canlı çizer. Çizgiler birbirini kesmeyecek biçimde sıralanır, istemciler ad, sürüm, işletim sistemi ve anahtara göre ayrılır, uzun oturum kimlikleri kısaltılır.
-- Panelde **ağ geçidi sağlığı** göstergesi ve son istekler akışı.
-- Kenar çubuğundaki **sağlayıcı uyarı rozeti**, tokenı süresi dolmuş ya da testi başarısız bağlantıları sayar; ölü bir hesap gizli kalmaz.
-- **İstek ilişkilendirme**: her isteğin kimliği panel satırını, günlük satırını ve yukarı akış denemesini birbirine bağlar.
+- Live Routes, devam eden etkinliği hesap, model, istemci ve oturum üzerinden gösterir.
+- Paneldeki sağlık ve son istek görünümleri başarısız trafiğin belirlenmesine yardımcı olur.
+- Sağlayıcı uyarı rozeti, kimlik bilgileri süresi dolan veya testi başarısız olan bağlantıları vurgular.
+- İstek korelasyonu ağ geçidi etkinliğini günlükler ve üst sağlayıcı denemeleriyle ilişkilendirir. Bkz. [istek korelasyonu](docs/architecture/request-correlation.md).
 
-### Kullanım, maliyet ve analiz
+Live Routes küme genelinde değil, süreç yerelinde çalışır. İstem ve yanıt gövdelerini veya ham ağ geçidi anahtarlarını değil, istek üst verilerini kaydeder. Bkz. [Live Routes](docs/architecture/live-routes.md).
 
-<img src="./docs/images/readme/usage-details.png" alt="Kullanım ayrıntıları" width="900" />
+### Kullanım ve kotalar
 
-- İstek, token ve maliyet grafikleri; gecikme yüzdelikleri ve dışa aktarma.
-- **Fiyatlar [models.dev](https://models.dev) kaynağından** gelir ve her istek önbellek token oranları dahil ayrı fiyatlanır. Değerler tahmindir, fatura değildir.
-- Abonelik tabanlı sağlayıcılar için kota izleyici ve bir sonraki pencereyi zamanında başlatan otomatik ping.
+![Kullanım ayrıntıları](docs/images/readme/usage-details.png)
 
-### Anahtarlar, bütçeler ve sınırlar
+- İstekleri, tokenları, tahmini maliyetleri ve gecikmeleri inceleyin; kullanım analizini CSV veya JSON olarak dışa aktarın.
+- Fiyatlandırma verileri önbelleğe alınmış token ücretlerini ve models.dev kaynaklı bir anlık görüntüyü içerir. Tahminler sağlayıcı faturasının yerine geçmez; bkz. [kullanım analizi](docs/architecture/usage-analytics.md).
+- Abonelik kotalarını izleyebilir ve sağlayıcı kullanım pencereleri için isteğe bağlı otomatik ping kullanabilirsiniz.
 
-<img src="./docs/images/readme/endpoint-keys.png" alt="API anahtarları" width="900" />
+### Anahtarlar ve politikalar
 
-- Sahibi, bitiş tarihi ve dakika, saat, gün, ay bazında istek kotaları olan **kişi başına ağ geçidi anahtarları**.
-- Anahtar başına **token ve maliyet bütçesi**; istek gönderilmeden önce atomik olarak uygulanır (sohbet, `/v1/messages` ve `/v1/responses`). İsteğe bağlı dakikalık token ve eşzamanlı istek sınırı.
-- Anahtarı belirli sağlayıcı hesaplarına **sabitleme** ya da bir sağlayıcının tamamını o anahtar için kapatma.
-- **Diskte şifreli**: anahtarlar şifreli saklanır, HMAC doğrulayıcılarla denetlenir, ham değer bir kez gösterilir. Döndürme atomiktir; panelden ve CLI'dan yapılır.
+![API anahtarları](docs/images/readme/endpoint-keys.png)
 
-### Yönlendirme
+- Anahtara sahip, son kullanma tarihi ve dakika, saat, gün veya ay bazında istek sınırı atayın.
+- Token ve maliyet bütçeleri, dakika başına token ve eşzamanlı istek sınırları yapılandırın. Denetimler `/v1` yollarının yanı sıra ağ geçidi takma yollarını da kapsar.
+- Anahtarları belirli sağlayıcı bağlantılarıyla sınırlayın veya anahtar bazında sağlayıcıları engelleyin.
+- Anahtarlar şifrelenmiş olarak ve HMAC doğrulayıcılarıyla saklanır; panelden ve CLI'dan döndürülebilir. Bkz. [anahtar bağlantıları](docs/architecture/key-connections.md) ve [anahtar döndürme](docs/architecture/key-rotation.md).
+- Daybreak Blue ayrı bir erişim programıdır. Blue anahtarları `[1m]` model varyantlarını isteyemez.
 
-<img src="./docs/images/readme/combos.png" alt="Kombinasyonlar" width="900" />
+### Yönlendirme ve token tasarrufu
 
-- **Combo**: sıralı bir listeden aşağı düşen tek model adı (abonelik → ucuz → ücretsiz).
-- Hesap stratejileri: round-robin, ağırlıklı, en az bağlantı; hız sınırı ve hatada yedekleme.
-- OpenAI, Claude, Gemini ve sağlayıcıya özgü protokoller arasında biçim çevirisi.
-- **RTK token tasarrufu**, gürültülü araç çıktısını (git diff, grep, ls) modele ulaşmadan sıkıştırır.
+![Kombinasyonlar](docs/images/readme/combos.png)
+
+- Kombinasyonlar, yedekleme için sıralı bir model listesini tek ad altında sunar.
+- Hesap seçimi round-robin, ağırlıklı ve en az bağlantı stratejilerini destekler.
+- Ağ geçidi OpenAI, Claude, Gemini ve sağlayıcı biçimleri arasında çeviri yapar; bkz. [yönlendirme](docs/architecture/routing.md).
+- RTK, gürültülü araç çıktılarını azaltabilir. Headroom isteğe bağlı harici bir token tasarrufu servisidir; yan servis kurulumu için [Docker](DOCKER.md) belgesine bakın.
 
 ### Yönetim ve güvenlik
 
-- **Roller**: yönetici ve izleyici; oturum iptali. Sayfalar izleyicinin yetkisine göre uyarlanır.
-- Parola girişinin yanında **SAML tek oturum açma**.
-- Yönetici işlemlerinin **denetim kaydı**. İstek gövdeleri **varsayılan olarak kapalıdır**; bkz. [günlük gizliliği](./docs/architecture/log-privacy.md).
-- Panel zili, webhook ve Telegram'a **uyarılar**: anahtar kotası %80 ve %100, bitmek üzere olan anahtarlar, erişilemeyen ya da yeniden giriş isteyen sağlayıcılar, yüksek hata oranı, başarısız sağlık denetimi, dolan disk ve başarısız yedek. Webhook hedefleri SSRF'ye karşı denetlenir. Bkz. [bildirimler](./docs/architecture/notifications.md).
-- İstemci IP'si TCP soketinden alınır; saldırgan kontrollü `X-Forwarded-For`, loopback proxy'den gelmedikçe atılır.
+- Yönetici ve görüntüleyici rolleri panel yeteneklerini sınırlar. Parolaya ek olarak SAML ve OIDC desteklenir; ilgili SSO ayarları değiştiğinde mevcut oturumlar iptal edilir.
+- Yönetim işlemleri denetlenir. İstek gövdesi kaydı varsayılan olarak kapalıdır ve süreli hata ayıklama oturumu gerektirir; üst sağlayıcı URL günlükleri sorgu dizgelerini değil yalnızca origin ve yolu içerir. Bkz. [günlük gizliliği](docs/architecture/log-privacy.md).
+- Kota, sona erme, sağlayıcı sağlığı ve operasyon uyarıları panel, webhook ve Telegram üzerinden iletilebilir. Bkz. [bildirimler](docs/architecture/notifications.md).
+- İletilen istemci IP başlıklarına yalnızca güvenilir proxy üzerinden geldiklerinde güvenilir. Hassas sağlayıcı ve medya isteklerinde SSRF korumaları bulunur.
+- Panel İngilizce ve Türkçeyi, aranabilir anahtar listesini ve sağlayıcı bağlantı ayarlarını destekler.
 
-### Panel
+![Kota izleyici](docs/images/readme/quota.png)
 
-Günlük kullanım için koyu bir konsol: rozetli kenar çubuğu, aranabilir anahtar listesi, ağırlık ve otomatik ping içeren bağlantı satırları ve arayüzün tamamının Türkçe çevirisi.
+Bildirim kuralları %80 ve %100 anahtar kotası, yaklaşan anahtar sona ermesi, sağlayıcı yeniden kimlik doğrulaması ve erişilebilirliği, yüksek hata oranı, başarısız sağlık kontrolü, kritik disk kullanımı ve başarısız yedekleri kapsar. Teslimat, yapılandırılmış kanallara ve zamanlayıcıya bağlıdır; bağımsız izlemenin yerini almaz.
 
-<img src="./docs/images/readme/quota.png" alt="Kota izleyici" width="900" />
+## Başlangıç
 
-## Hızlı başlangıç
+Yerleşik SQLite sürücüsü için Node.js 22.5 veya üstünü kullanın. Paketin asgari Node.js sürümü 20.18.1'dir; SQLite seçenekleri, imzalı sürüm doğrulaması ve servis kurulumu için [kurulum kılavuzuna](docs/INSTALL.md) bakın.
 
-Gereksinim: Node.js 20.18.1 veya üzeri (22 önerilir).
+1. İmzalı enterprise sürüm arşivini ve sağlama toplamını kurulum kılavuzunda anlatıldığı gibi edinin ve doğrulayın.
+2. Doğrulanmış arşivi kurun: `npm install -g ./9router-<version>.tgz`.
+3. Gizli değerleri ve yazılabilir `DATA_DIR` dizinini yapılandırın, ardından `9router --host 127.0.0.1` komutunu çalıştırın.
+4. `http://localhost:20128/dashboard` adresini açın. Ayarlıysa `INITIAL_PASSWORD`, değilse `DATA_DIR` içindeki oluşturulmuş `initial-password` dosyasını kullanarak giriş yapın; istendiğinde parolanızı değiştirin.
 
-```bash
+Başlatıcı varsayılan olarak tüm ağ arayüzlerini dinler. Servisi erişime açmadan önce erişimi sınırlandırın, güçlü bir `JWT_SECRET` ayarlayın ve [yapılandırmayı](docs/CONFIGURATION.md) inceleyin. Konteyner kurulumu için [Docker](DOCKER.md) belgesine bakın.
+
+### İstemci bağlama
+
+1. Panelde bir sağlayıcı bağlantısı ekleyin.
+2. Bir ağ geçidi anahtarı oluşturun; erişim politikasını ve sınırlarını seçin.
+3. OpenAI uyumlu istemcinizi `http://localhost:20128/v1` adresine yönlendirin ve ağ geçidi anahtarını istemcinin kimlik bilgileri ayarına girin.
+4. Yapılandırılmış bir model veya kombinasyon seçin. Kullanımı ve istek ayrıntılarını panelde inceleyin.
+
+Ağ geçidi anahtarları hassastır; bunları issue, günlük veya kabuk geçmişine yazmayın. Sağlayıcı istekleri yapılandırılmış üst servislere gider; sağlayıcı kimlik bilgilerini ve gözlemlenebilirlik sistemlerini koruyun.
+
+### Kaynaktan derleme
+
+Bu çatalın çalışma kopyasını edinin ve enterprise geliştirme dalını seçin:
+
+```sh
 git clone https://github.com/ckrkmz/9router.git
 cd 9router
-git checkout enterprise/development   # varsayılan dal
+git checkout enterprise/development
+```
 
-cp .env.example .env                  # aşağıdaki gizli değerleri ayarlayın
+Ardından bağımlılıkları kurup derleyin:
+
+```sh
+cp .env.example .env
 npm install
 npm run build
-PORT=20128 HOSTNAME=0.0.0.0 npm run start
+npm start
 ```
 
-`http://localhost:20128/dashboard` adresini açın, bir sağlayıcı ekleyin, anahtar oluşturun ve istemcinizi `http://localhost:20128/v1` adresine yöneltin.
+Başlamadan önce örnek gizli değerleri değiştirin. Kaynak kodun `npm start` komutu açıkça `20127` portunu kullanır; CLI ve konteyner varsayılanı `20128`'dir. Derlenmiş çalışma kopyasından CLI arşivi oluşturmak için `npm run cli:pack` çalıştırın; imzalı sürümler ve doğrulama için [kurulum kılavuzuna](docs/INSTALL.md) bakın.
 
-Sunucuyu dışarı açmadan önce `.env` içinde şunları ayarlayın; varsayılanlar yalnızca yerel deneme içindir:
+### Temel ayarlar
 
-| Değişken | Amaç |
-|---|---|
-| `INITIAL_PASSWORD` | İlk panel parolası. Varsayılan `123456` mutlaka değiştirilmelidir. |
-| `JWT_SECRET` | Oturum çerezini imzalar. |
-| `API_KEY_SECRET` | Ağ geçidi anahtarları için gizli değer. Örnek değeri değiştirin. |
-| `MACHINE_ID_SALT` | Makineye bağlı kimlikler için tuz. |
-| `DATA_DIR` | SQLite veritabanının yeri (varsayılan `~/.9router`). |
+| Ayar | Amaç |
+| --- | --- |
+| `INITIAL_PASSWORD` | İsteğe bağlı ilk panel parolası; yoksa `DATA_DIR` içindeki `initial-password` dosyasını okuyun. |
+| `JWT_SECRET` | Panel oturumlarını imzalar; loopback dışı bağlantı için gereklidir. |
+| `API_KEY_SECRET` | Ağ geçidi anahtar doğrulamasını korur; örnek değeri değiştirin. |
+| `MACHINE_ID_SALT` | Makine kimlikleri için salt; örnek değeri değiştirin. |
+| `DATA_DIR` | Kalıcı veri dizini; Unix kullanıcısının ev dizinindeki `.9router` varsayılandır. |
+| `TRUSTED_PROXIES` | Güvenilir proxy adımları için isteğe bağlı, virgülle ayrılmış IP veya CIDR listesi. |
 
-Sunucuya kurulacak paket üretmek için:
+SQLite ana veritabanını `DATA_DIR/db/data.sqlite` altında tutar; geçişler başlangıçta çalışır. Güncellemeden önce verileri ve eşleşen gizli değerleri yedekleyin. Tutarlı yedekleme ve kurtarma için [operasyonlara](docs/OPERATIONS.md) bakın.
 
-```bash
-npm run cli:pack      # 9router-<sürüm>.tgz üretir
-```
+### Ters proxy kontrol listesi
 
-Durum SQLite'ta tutulur; şema geçişleri açılışta uygulanır. Her yükseltmeden önce `DATA_DIR` yedeklenmelidir.
+1. Uygulamaya doğrudan erişimi sınırlandırın ve TLS bağlantısını güvenilir bir proxy üzerinde sonlandırın.
+2. Loopback dışı proxy adımları için `TRUSTED_PROXIES` ayarlayın; rastgele istemcilere güvenmeyin.
+3. Proxy'nin gözlemlediği istemci adresini `X-Forwarded-For` sonuna eklemesini veya başlığı değiştirmesini sağlayın; yalnız `X-Real-IP` kullanılıyorsa onu da üzerine yazın.
+4. Farklı istemciler için giriş ve hız sınırlama davranışını doğrulayın. Bu sürüm `TRUST_PROXY` okumaz.
+5. Proxy üzerinden panel yönetimine güvenmeden önce `tunnelDashboardAccess` ayarını inceleyin.
+
+İmzalı güncellemeler, host güncelleyicisinin kurulumu ve panelden güncelleme için [kurulum](docs/INSTALL.md) ve [operasyonlar](docs/OPERATIONS.md) belgelerine bakın. Konteynerler ise imaj yeniden derlenip dağıtılarak güncellenir.
 
 ## Belgeler
 
-- [Mimari](./docs/ARCHITECTURE.md) ve [mevcut durum](./docs/architecture/current-state.md)
-- [Live Routes](./docs/architecture/live-routes.md) · [Yönlendirme](./docs/architecture/routing.md) · [Anahtar döndürme](./docs/architecture/key-rotation.md) · [RBAC](./docs/architecture/rbac.md) · [Bildirimler](./docs/architecture/notifications.md) · [Kullanım analizi](./docs/architecture/usage-analytics.md)
-- [İşletim: yedek, geri yükleme, bütçeler](./docs/enterprise-operations.md)
-- [Değişiklik günlüğü](./CHANGELOG.md)
+- [Kurulum](docs/INSTALL.md) ve [yapılandırma](docs/CONFIGURATION.md)
+- [Operasyon ve kurtarma](docs/OPERATIONS.md) ve [enterprise yönetimi](docs/enterprise-operations.md)
+- [Mimari](docs/ARCHITECTURE.md) ve [proje durumu](docs/PROJECT_STATUS.md)
+- [Mevcut istek akışı](docs/architecture/current-state.md), [RBAC](docs/architecture/rbac.md) ve [bütçe çıkarımı](docs/architecture/budget-inference.md)
+- [CLI](cli/README.md) ve [testler](tests/README.md)
+- [Değişiklik günlüğü](CHANGELOG.md), [motor kuralları](open-sse/AGENTS.md) ve [geliştirici rehberi](CLAUDE.md)
+- [English](README.md)
 
-## Dallar ve üst proje
+## Güvenlik bildirimleri
 
-| Dal | Amaç |
-|---|---|
-| `enterprise/development` | Varsayılan. Enterprise ürünün geliştirildiği ve yayımlandığı dal. |
-| `master` | Üst proje `decolua/9router`'ın temiz yansısı; üst proje değişikliklerini almak için tutulur. |
+Güvenlik açıklarını herkese açık issue yerine deponun özel güvenlik bildirimi yoluyla iletin. Sağlayıcı kimlik bilgilerini, ağ geçidi anahtarlarını veya hassas günlükleri yayımlamayın.
 
-Sürümler `0.5.<üst proje>-enterprise.<n>` biçimindedir. Üst proje değişiklikleri bilinçli olarak birleştirilir, otomatik değil.
+## Lisans ve kaynak
 
-## Güvenlik
-
-Açıkları herkese açık issue yerine deponun güvenlik danışma sayfasından özel olarak bildirin. Sağlayıcı tokenlarını, ağ geçidi anahtarlarını ya da bunları içeren günlükleri paylaşmayın.
-
-## Lisans ve emeği geçenler
-
-MIT, bkz. [LICENSE](./LICENSE). [9Router](https://github.com/decolua/9router) (decolua ve katkıda bulunanlar) üzerine kuruludur. Yönlendirme motoru ve sağlayıcı kataloğu onlarındır; yukarıdaki ekip özellikleri bu çatala aittir.
+MIT; [LICENSE](LICENSE) dosyasına bakın. [9Router](https://github.com/decolua/9router) ve katkıda bulunanların çalışmaları temel alınmıştır. Enterprise sürümleri `0.5.<upstream>-enterprise.<n>` biçimini kullanır.

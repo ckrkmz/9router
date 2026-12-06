@@ -1,26 +1,84 @@
-# İstek ve denetim kayıtları (#3160, #5794)
+# Log privacy
 
-- Yeni kurulumda SQLite `requestDetails` yalnız sunucu istek kimliği, UTC zaman, sağlayıcı, model, bağlantı kimliği, durum, sayısal gecikme/token ölçümleri ve hata kategorisi saklar. Açıkça kapalı meta veri ayarı korunur. `ENABLE_REQUEST_LOGS` yalnız meta veri için panel ayarını geçersiz kılar. Eski ham `logs/` yazıcısı kapalıdır; eski dosyaları veya harici yedekleri bu değişiklik silmez.
-- Profil → **Gövde kaydı (debug)**, doğrulanmış admin oturumu veya geçerli CLI kimliği gerektirir. `POST /api/settings/debug-logging` gövdesi `{"minutes":15}`; 1–1440 arası tamsayı. Yanıt `debugBodyLoggingUntil` (UTC ISO); `DELETE` bu değeri null yapar. Mod, meta veri anahtarından bağımsızdır. Genel ayar PATCH'i, JSON yedeği veya ortam değişkeni bu izni veremez. Viewer API'de 403 alır, paneli görmez.
-- Kuyruğa yalnız izinli ve maskelenmiş gövde alınır. Yazma işleminde güncel SQLite ayarı ve zaman tekrar kontrol edilir. Maskeleme kırpmadan öncedir: iç içe nesneler, diziler, başlıklar, JSON metinleri ve hata mesajları aynı fonksiyondan geçer. Debug kaydı kişisel bilgi içerebilir. Mevcut liste API'si debug açıkken de istem ve yanıt içeriğini göstermez.
-- Gövde saklama sonu ilgili pencerenin bitişi + 24 saattir. Erken durdurma/yenileme önceki canlı pencerenin saklama süresini kısaltır. DB açılışında ve açıkken dakikada bir süre dolan gövdeler temizlenir; meta veri mevcut kayıt sayısı sınırına tabidir (yeni kurulumda 200). Temizlik satır düzeyindedir, disk blokları veya harici kopyalar için güvenli silme garantisi vermez. Migration 008, izinsiz eski gövdeleri meta veriye indirger.
-- `auditLog` giriş sonucunu (parola, OIDC, SAML), çıkışı, toplu oturum sonlandırmayı, parola değişimini/sıfırlamayı, anahtar ve sağlayıcı bağlantısı yönetimini, ayar değişimini, debug aç/kapa ve DB aktarımını kaydeder. SSO kimliği maskelidir. Ayarlar için alan adları kaydedilir, değerler kaydedilmez. Denetim yazılamazsa sabit eylem adı ile uyarı üretilir; asıl işlem sonucu değişmez.
-- `GET /api/audit-log?startDate=2026-11-01T00:00:00Z&endDate=2026-12-01T00:00:00Z&action=key.rotate&page=1&pageSize=25`: doğrulanmış admin, iki sınır dahil, yeniden eskiye, aynı zamanda id azalan. Sayfa boyu 1–100. JSON DB dışa aktarımı denetim geçmişini taşımaz; içe aktarım yerel geçmişi korur.
-- `auditRetentionDays`, kullanım geçmişi ve günlük toplamları, istek ayrıntılarını ve denetim kayıtlarını kapsar. Varsayılan 90 gündür; Profil veya ayar PATCH'i üzerinden 1–90 gün. Üst sınır `LOG_RETENTION_MAX_DAYS` ile değiştirilebilir (1–3650; geçersiz değerde uyarı verilir ve 90 kullanılır). Sınır yükseltilse de ayarlanmamış saklama süresi 90 gün kalır; sınır 90'ın altına indirilirse varsayılan ve kayıtlı değerler bu sınıra çekilir. Temizlik her dakika sınırlı sayıda satır siler; bütçe rezervasyonlarına ve kota sayaçlarına dokunmaz.
-- Yönetici paneli, boş alan %15 veya 2 GiB altına indiğinde uyarır. %5 veya 512 MiB altında temizlik görevi, kayıt gövdelerini süreleri dolmadan kaldırır. `GET /api/settings/database/disk-space` doğrulanmış yöneticiye boş alanı ve SQLite dosyalarının toplam boyutunu döndürür. Silinen verilerin sayfalarını SQLite yeniden kullanabilir; dosya boyutu hemen küçülmeyebilir.
-- IP yalnız custom-server tarafından doğrulama damgasıyla aktarılan TCP eş adresidir. Yerel proxy arkasında proxy'nin adresi, damgasız Next.js çalıştırmasında NULL kaydedilir. X-Forwarded-For denetim IP'si olarak kullanılmaz.
+`src/lib/observability/logPrivacy.js` provides redaction helpers used by `src/sse/utils/logger.js` and other logging paths. `open-sse/utils/logUrl.js` provides a URL logging helper that retains origin and path while omitting query and fragment data; sensitive values and structured fields receive additional redaction where those helpers are used.
 
-Konsol araması, düzey ve requestId filtresi mevcut maskeli akış üzerinde çalışır. Görünümü temizlemek sunucu tamponunu değiştirmez. Bildirimlerin kanal sırları denetim girişine veya konsola yazılmaz; [kapsam ve teslimat davranışı](notifications.md).
+Redaction is a defense in depth, not a guarantee that all logs or stored request details are safe to publish. Restrict access, follow retention policy, and review diagnostics before sharing them. See [operations](../OPERATIONS.md).
 
-## Yerel doğrulama
+## Request detail capture
 
-Geçici HOME/DATA_DIR, Node 24 ve sentetik kimliklerle 10 dosyada 174 hedefli test geçti. Ham SQLite satırlarında sır taraması; 24 saat sınırı, açılış ve boşta temizlik, kuyrukta kapatma/yenileme, admin/viewer JWT, CLI ve SSO aktörü, sahte forwarding başlığı, filtreleme, retention ve yazmayı reddeden audit trigger'ı kapsandı. Native SQLite ve sql.js eski şema testleri geçti.
+Request metadata and optional body capture are separate controls. The default is metadata-only; body capture is a privileged, temporary debug operation. Redaction does not make arbitrary prompt or response content suitable for public distribution. Treat the database, exports and backups as sensitive and apply an explicit retention policy.
 
-Değişen JavaScript dosyalarında ESLint temiz. Ayrı proje kopyasında yerel Inter ile Next.js webpack compile geçti; tarayıcıda görsel kabul ve standalone dağıtım denenmedi.
+The `redactLogValue` helper masks common secret-like fields and values. `redactDetails` replaces body fields in ordinary detail responses; `detailMetadata` selects a narrower metadata representation. These functions cannot guarantee that a secret in an unexpected format will be detected. `open-sse/utils/logUrl.js` avoids URL query and fragment disclosure when callers use it.
 
-Tam Vitest JSON: 490 dosya, 5119 geçti, 72 başarısız, 113 atlandı, 1 TODO. Başarısız adları önceki analiz JSON raporuyla birebir aynı. Koleksiyon/hook hataları da aşağıda belirtilmiştir. Golden snapshot indeks içeriğine döndürüldü.
+## Operational practice
 
-## Tam koşumda başarısız adlar
+- Restrict administrative access to logs and request details.
+- Use the shortest practical debug window and inspect output before sharing.
+- Do not paste bearer tokens, provider credentials, prompts or raw upstream error bodies into issue reports.
+- Consider database backups and older client configuration when rotating or deleting a secret.
+- Correlate safe metadata by request ID; it is not a substitute for access control.
+
+See [request correlation](request-correlation.md) and [operations](../OPERATIONS.md).
+
+## Debug capture and retention
+
+An authenticated administrator or authorized CLI can request a time-limited body-debug window through `POST /api/settings/debug-logging`:
+
+```json
+{"minutes":15}
+```
+
+The accepted duration is an integer from 1 to 1440 minutes. `DELETE /api/settings/debug-logging` ends the window. The general settings API, environment variable and JSON import do not grant this debug permission. `ENABLE_REQUEST_LOGS` controls metadata collection rather than enabling body capture.
+
+Captured bodies pass redaction before they enter the write queue, and the database setting and expiry are checked again at write time. Redaction is best effort and personal information may remain. The ordinary request-detail list does not reveal captured bodies. Expired body data is cleaned at startup and periodically; clearing a row is not forensic erasure of SQLite pages or external copies.
+
+`auditRetentionDays` controls retention for usage history, daily aggregates, request details and audit records. The default is 90 days. `LOG_RETENTION_MAX_DAYS` can change the permitted upper bound; the cleanup job is bounded and does not delete budget reservations or quota counters. Review `src/lib/db/logRetention.js` before changing retention.
+
+## Audit trail and disk pressure
+
+Audit records cover authentication and session actions, key and provider management, settings, debug mode and data transfer. Settings events record field names rather than their values. The administrator-only `GET /api/audit-log` supports time, action and pagination filters. Audit history is not included in JSON export.
+
+Disk-space monitoring can warn administrators and remove captured bodies early under severe pressure. Deleting records does not necessarily shrink the SQLite file immediately. Ensure adequate capacity and back up securely; do not rely on cleanup as a substitute for capacity monitoring.
+
+## Metadata and queue behavior
+
+New request-detail records use `detailMetadata` to select the request ID, UTC timestamp, provider, model, connection ID, status, numeric token and latency measurements, and an error category. The application does not treat a caller-provided free-form object as an automatically safe log record. A deliberately disabled observability setting remains disabled unless the metadata-only environment override is set.
+
+The request-detail repository defaults to 200 records, batches 20 records or flushes after 5 seconds, and limits individual JSON fields to 5 KiB before its truncation representation is used. These are repository defaults, not a guarantee that every deployment uses them: the observability settings and environment variables can override them. Redaction occurs before truncation, including for nested arrays, structured values and JSON-encoded strings.
+
+The debug endpoint returns `debugBodyLoggingUntil` in UTC. Queued body data is written only if its captured window is still the active window at transaction time. The body expiration is the active window's end plus 24 hours; stopping or changing a window changes the applicable expiry. Metadata retention and body retention are separate. Migration 008 strips unauthorized legacy bodies, but does not delete old log files, snapshots, exports or external backups.
+
+## Retention configuration
+
+| Setting | Behavior |
+| --- | --- |
+| `auditRetentionDays` | Applies to usage history, daily usage totals, request details and audit records. |
+| Default | 90 days, subject to a lower configured ceiling. |
+| `LOG_RETENTION_MAX_DAYS` | Sets the permitted maximum from 1 through 3650 days; invalid input falls back to 90. |
+| Background cleanup | Runs in bounded batches; budget reservations and request quota counters are outside this cleanup. |
+| Request-detail record cap | Defaults to 200 unless observability configuration overrides it. |
+
+Raising the ceiling does not automatically extend the default retention. Reducing it below 90 limits both the default and existing effective setting. Cleanup at database initialization and periodically thereafter is row-level deletion or redaction, not secure physical erasure.
+
+## Disk pressure and audit access
+
+The administrator disk-space endpoint is `GET /api/settings/database/disk-space`. The warning level is below 15% available or 2 GiB available; critical is below 5% or 512 MiB. At critical level the maintenance job removes stored debug bodies even if their normal expiry has not yet passed. SQLite may reuse pages without shrinking its file immediately.
+
+An authorized administrator can filter the audit trail by action, dates and page. Example request target:
+
+```text
+/api/audit-log?startDate=2026-11-01T00:00:00Z&endDate=2026-12-01T00:00:00Z&action=key.rotate&page=1&pageSize=25
+```
+
+The date boundaries are inclusive; results are ordered newest first with the ID as a tie-breaker. Page size is 1–100. JSON configuration export does not carry the audit history, and import preserves the local history. If an audit insert fails, the application emits a warning rather than changing the underlying action's result. Review the response and protection of the audit store independently of the action itself.
+
+The audit IP uses the verified TCP peer supplied by `custom-server.js`; it does not blindly trust an `X-Forwarded-For` header as the audit address. Behind a local reverse proxy the recorded peer can therefore be the proxy. A request lacking the server's authenticated peer metadata has no verified peer address.
+
+## Historical Test Failures
+
+The original report described 174 targeted passes across 10 files and a full run with 5,119 passes, 72 failures, 113 skips and one TODO. It reported testing synthetic credentials, retention, body expiry, access control and SQLite migration. It did not report browser visual acceptance or a standalone deployment. These figures are retained from the old report and were not independently reproduced in this documentation pass.
+
+The previous project report recorded the following full-suite failures. This is historical evidence, not the result of a new run or a claim about the current checkout. Test names are retained to make comparison with future test reports possible. The previous report also noted collection or hook failures; consult a fresh run for their current status.
 
 `translator/golden-url-header.test.js`
 

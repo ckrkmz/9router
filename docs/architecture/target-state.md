@@ -1,18 +1,29 @@
-# Hedef mimari ve kabul sözleşmeleri
+# Architecture direction
 
-Tek Next.js uygulaması ve mevcut open-sse sağlayıcı adaptörleri korunur. İlk geliştirme sunucusu geliştirici bilgisayarında 127.0.0.1:21128'dir. Üretimde global npm paketi yerine bir fork dağıtılması bakım modelini değiştirir; paket kaynağı, güncelleme ve rollback kararlaştırılmadan canlıya geçilmez.
+The implemented architecture is described in [current state](current-state.md) and [architecture](../ARCHITECTURE.md). This file does not represent a deployment plan or promise future functionality. Evaluate changes against the actual code, migrations and operational procedures before adopting them.
 
-| Katman | Sözleşme ve kabul koşulu |
-|---|---|
-| Anahtar ve erişim (A,F) | Yönetim API'si politika yazar; public inference girişinde kimlik, süre, model/provider izni ve kota değerlendirilir. GET/OPTIONS kota tüketmez. Anahtarlı POST denemesi upstream sonucu ne olursa olsun bir kez sayılır. Yerel anahtarsız çağrılar için mevcut güven sınırı korunur. |
-| Kota muhasebesi (A) | Dakika, saat, gün ve takvim ayı sabit UTC dönemleridir. Aynı SQLite satırında koşullu UPDATE tüm etkin istek sayaçlarını birlikte artırır; kota reddinde hiçbiri değişmez. Sınırsız anahtarda yazım yok. Tek modelli bütçeli chat için requestId ile rezervasyon ve JSON/SSE mutabakatı yerelde var. Bütçeli chat, kabul dakikasına ait token toplamını ve açık istekleri aynı SQLite işleminde sınırlar. Diğer inference yollarına bütçe eklerken token için girdi ve sınırlandırılmış çıktı, maliyet için tarihli tarife üst sınırı. Güvenilir üst sınır yoksa sert bütçe ile kabul etme. Bitiş/iptal/timeout işlemleri idempotent olmalı. |
-| Bağlantı ve yönlendirme (B,C) | İzinli modeller → etkin/sağlıklı bağlantılar → kota ve ortak cooldown → kullanıcı stratejisi. Provider kotası bilinmiyorsa null. Hesap değiştirerek provider kısıtını aşma. İlk çıktıdan sonra retry yok. Rotalar sentetik provider ile test edilir. |
-| Analiz ve log (D,E) | requestId, keyId, connectionId birbirinden farklıdır. Özetler yalnız sayısal kullanım ve güvenli kimlik taşır. Fiyat bilinmiyorsa sıfır maliyet gibi gösterme. Gecikme yüzdelikleri örneklem büyüklüğü ve aralıkla döner. Gövdeler varsayılan kapalı; içerik debug modu ayrıca rol ve TTL gerektirir. |
-| Yönetim ve bildirim (F,G,H) | Administrator yazar; Viewer yalnız yetkili proje özetini okur. Anahtar rotasyonu ve veri aktarımı ayrıca denetlenir. TR/EN mevcut UI ile geliştirilir. Bildirim olay kimliği, eşik, susturma ve tekrar aralığına sahip olur. Harici kanal varsayılan kapalı. |
-| Operasyon (I) | Güncelleme yöntemi server tarafında belirlenmeli; yönetilen kurulumda update ve update-shutdown istekleri süreç işlemlerinden önce reddedilmeli. Arayüz doğru işlemi bildirir; HTTP üzerinden root shell yoktur. |
+## Change acceptance principles
 
-İlk sözleşme: POST /api/keys veya PUT /api/keys/:id için rpmLimit, hourlyRequestLimit, dailyRequestLimit ve monthlyRequestLimit pozitif tamsayı veya null, expiresAt UTC ISO tarih veya null. Örneğin {"name":"ci","rpmLimit":20,"expiresAt":"2027-01-01T00:00:00Z"}. PUT üzerinde verilmeyen alan korunur. Kota dolunca 429, engelleyen dönemler ve en geç açılacak dönem için saniye cinsinden Retry-After, geçersiz/duraklatılmış/süresi bitmiş anahtarda 401. Eski anahtarlar sınırsız ve süresiz kalır. İstek sayısına dayalı sabit pencere kayan pencere değildir. Ardışık iki dakika sınırında çift tepe mümkündür.
+The existing implementation should be evaluated rather than assuming a proposed design has already shipped. In particular:
 
-Hedef tablo uzantıları: keyPolicies (sahip/proje, sınırlar, izinler); quotaReservations (requestId UNIQUE, keyId, state, deadline, ayrılmış ve gerçekleşen kullanım); usageEvents (requestId, policy/priceRevision); auditEvents (actor, action, target, time); notificationState (ruleId, subject, lastSentAt). Mevcut veri modeli yeterli olduğunda ayrı tablo açılmaz. Anahtar hash geçişi ve legacy kayıtların temizlenmesi, geri yükleme provası ve CLI/dashboard uyumluluğu gerektirir.
+- Validate identity, expiry, key scope and quotas before dispatch.
+- Enforce request windows and budget reservations atomically where required; avoid refunding unconfirmed consumption.
+- Keep key, connection and request identifiers distinct in reports and audit events.
+- Apply account eligibility and access restrictions to fallbacks as well as first attempts.
+- Keep administrative writes and sensitive details behind the appropriate dashboard role.
+- Test backup and restore, including matching encryption material, before a deployment or migration.
+- Verify managed-update and rollback procedures for the actual host; a dashboard is not a privileged shell.
 
-Dağıtım kapıları: doğrulanmış tam backup ve restore, kilitlenmiş sürüm, sentetik HTTP/stream testleri, rol matrisi, maliyet ve token eşzamanlılık testleri, uzun çalışma testi ve açık kullanıcı onayı.
+These principles do not replace a version-specific review of routes, migrations and tests. See [current state](current-state.md), [RBAC](rbac.md), and [enterprise operations](../enterprise-operations.md).
+
+## Gateway key policy contracts
+
+The key-management API supports optional request limits and an expiration timestamp. For example, an administrator can provide the following fields in a key creation request:
+
+```json
+{"name":"ci","rpmLimit":20,"expiresAt":"2027-01-01T00:00:00Z"}
+```
+
+The request limits `rpmLimit`, `hourlyRequestLimit`, `dailyRequestLimit` and `monthlyRequestLimit` accept positive integers or `null`; `expiresAt` accepts a UTC timestamp or `null`. On update, omitting a field preserves its existing value. Existing unrestricted keys remain unrestricted until policy is configured. See the key API handlers and `src/lib/db/repos/keyAdmission.js` for validation and admission behavior.
+
+Request limits use fixed UTC calendar windows, not a sliding window. Traffic immediately before and after a boundary can therefore have a higher short-term peak than a sliding-window policy would permit. A quota rejection returns 429 with retry information; expired, disabled or invalid keys are not accepted. Budgeted traffic has additional requirements described in [budgeted inference](budget-inference.md).

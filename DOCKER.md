@@ -1,187 +1,187 @@
-# Docker
+# Docker deployment
 
-Run 9Router in a container. Published image: [`decolua/9router`](https://hub.docker.com/r/decolua/9router) — multi-platform `linux/amd64` + `linux/arm64`.
+The repository Dockerfile builds the application in a Node 22 Alpine builder and copies the standalone build into a runtime image. The image listens on port `20128`, binds `0.0.0.0`, uses `/app/data` for `DATA_DIR`, and starts as root only to adjust data-directory ownership before switching to the `node` user. It includes `ffmpeg` and the lazy runtime dependencies.
 
----
+## Build this fork
 
-# 👤 For Users
-
-## Quick start
-
-```bash
-docker run -d \
-  -p 20128:20128 \
-  -v "$HOME/.9router:/app/data" \
-  -e DATA_DIR=/app/data \
-  --name 9router \
-  decolua/9router:latest
+```sh
+docker build -t 9router-enterprise .
 ```
 
-App listens on port `20128`. Open: http://localhost:20128
+Create a private environment file with strong, unique values for `JWT_SECRET`, `API_KEY_SECRET`, and `MACHINE_ID_SALT`; optionally set `INITIAL_PASSWORD`. See [configuration](docs/CONFIGURATION.md) before starting. Do not publish the file or its values.
 
-## Manage container
-
-```bash
-docker logs -f 9router        # view logs
-docker stop 9router           # stop
-docker start 9router          # start again
-docker rm -f 9router          # remove
+```sh
+docker volume create 9router-data
+docker run -d --name 9router --restart unless-stopped \
+  --env-file .env -p 127.0.0.1:20128:20128 \
+  -v 9router-data:/app/data 9router-enterprise
 ```
 
-## Data persistence
+Ensure `.env` does not override `DATA_DIR` to a location outside the mounted volume. Open `http://localhost:20128/dashboard`; if `INITIAL_PASSWORD` was not set, read the generated password inside the container:
 
-```bash
--v "$HOME/.9router:/app/data" \
--e DATA_DIR=/app/data
+```sh
+docker exec 9router cat /app/data/initial-password
 ```
 
-Without `DATA_DIR`, the app falls back to `~/.9router/` (macOS/Linux) or `%APPDATA%\9router\` (Windows). In the container, `DATA_DIR=/app/data` makes the bind mount work.
+Change the password when prompted. Check health with `curl http://localhost:20128/api/health` and logs with `docker logs 9router`.
 
-Data layout under `$DATA_DIR/`:
+## Compose
+
+The supplied `docker-compose.yml` references `decolua/9router:latest`, not the locally built enterprise image. To deploy this fork, change its `image` to the locally built image or add an appropriate `build` configuration. Compose reads `.env`, mounts the named `9router-data` volume at `/app/data`, publishes `20128:20128` on all host interfaces, and starts a separate Headroom service bound to host loopback on port `8787`. Restrict the published dashboard port as appropriate before deployment.
+
+```sh
+docker compose up -d
+docker compose logs -f 9router
+```
+
+For a local enterprise build, change the image in a deployment copy of the Compose configuration to `9router-enterprise`. Change the existing port mapping to `127.0.0.1:20128:20128` to restrict it to host loopback. Do not assume adding a second loopback mapping removes the original all-interface mapping.
+
+The host systemd updater is not a container update mechanism. Rebuild and redeploy the image for updates. Preserve the data volume and matching secrets, and follow [operations](docs/OPERATIONS.md) for backups and recovery. See [installation](docs/INSTALL.md) for reverse-proxy and initial-access guidance.
+
+## Container lifecycle
+
+```sh
+docker logs -f 9router
+docker stop 9router
+docker start 9router
+```
+
+To replace a container after building a new image, stop and remove the old container, then repeat the `docker run` command with the same environment file and data volume:
+
+```sh
+docker stop 9router
+docker rm 9router
+docker build -t 9router-enterprise .
+```
+
+Removing a container does not remove its named volume unless requested separately. Do not remove the volume until you have verified a recoverable backup. A previous image alone does not roll back database migrations; follow the restore guidance in [operations](docs/OPERATIONS.md).
+
+For Compose after changing the image or configuration:
+
+```sh
+docker compose up -d
+docker compose ps
+docker compose logs -f 9router
+```
+
+Review the output of `docker compose config` before deploying. Take care: it can contain interpolated environment values and should not be published.
+
+## Persistence and recovery
+
+The main SQLite file is `/app/data/db/data.sqlite`; migration backups are under `/app/data/db/backups`. Other state, including the initial password file before it is changed, lives under `DATA_DIR`. Legacy JSON files may exist for migration; they are not the current primary database.
+
+The named volume in the example persists across container replacement. A bind mount is also possible:
+
+```sh
+docker run -d --name 9router --restart unless-stopped \
+  --env-file .env -p 127.0.0.1:20128:20128 \
+  -v "$HOME/.9router:/app/data" 9router-enterprise
+```
+
+Use either this command or the named-volume example, not both with the same container name. The entrypoint attempts to change ownership of `/app/data` and `/app/data-home` to `node`; check host filesystem permissions and platform volume behavior if startup fails. The image also uses `/app/data-home` internally; persist `/app/data` for application state.
+
+Back up the complete data directory and matching environment secrets using a SQLite-consistent method; do not copy a live SQLite file in isolation or mix it with stale WAL/SHM files. Scrubbed update backups are not a substitute for a full recovery backup. Test recovery separately before exposing restored traffic. See [operations](docs/OPERATIONS.md).
+
+## Network and configuration
+
+| Setting | Image default | Notes |
+| --- | --- | --- |
+| `DATA_DIR` | `/app/data` | Keep it aligned with the persistent mount. |
+| `PORT` | `20128` | Container port; adjust the published mapping if changed. |
+| `HOSTNAME` | `0.0.0.0` | Bind inside the container; publishing to host loopback limits host exposure. |
+| `NODE_ENV` | `production` | Set by the image. |
+| `JWT_SECRET` | Not set by image | Configure a strong value for the image's non-loopback bind. |
+| `INITIAL_PASSWORD` | Not set by image | If unset on first run, retrieve the generated password from the data volume. |
+
+Set unique `API_KEY_SECRET` and `MACHINE_ID_SALT` too. Keep the env file protected and outside source control. Existing database settings persist across container replacement, so changing `INITIAL_PASSWORD` is not a general password reset. For recovery, see [enterprise administration](docs/enterprise-operations.md).
+
+Docker port publishing, reverse proxies and firewall rules are separate controls. When a reverse proxy is used, configure `TRUSTED_PROXIES` only for the proxy hops that should supply client addresses; ensure forwarding headers are overwritten or appended safely. Disabling `tunnelDashboardAccess` blocks dashboard traffic through a proxy except the health endpoint. See [installation](docs/INSTALL.md) and [configuration](docs/CONFIGURATION.md).
+
+## Headroom sidecar
+
+The provided Compose file starts Headroom separately and sets `HEADROOM_URL=http://headroom:8787` for 9Router. The image does not bundle Headroom. The Compose network resolves `headroom` to the sidecar; its host port is bound to loopback. In the dashboard's Endpoint, Token Saver and Headroom settings, verify the URL, recheck the service and enable it if desired.
+
+When Headroom runs on the Docker host rather than the Compose network, `host.docker.internal` may be used on supported Docker installations. On Linux, Docker's `--add-host=host.docker.internal:host-gateway` can provide that name. Use the reachable Headroom URL in the dashboard and validate connectivity; `localhost` inside the 9Router container refers to that container, not the host.
+
+## Image build options
+
+The multistage Dockerfile accepts these build arguments:
+
+| Argument | Default | Purpose |
+| --- | --- | --- |
+| `NODE_IMAGE` | `node:22.23.4-alpine` | Base image for builder and runtime. |
+| `ALPINE_MIRROR` | `dl-cdn.alpinelinux.org` | Alpine package mirror. |
+| `NPM_REGISTRY` | `https://registry.npmjs.org/` | npm registry for build dependencies. |
+| `APP_VERSION` | `unknown` | OCI image version label. |
+
+For example, substitute an approved version label:
+
+```sh
+docker build --build-arg 'APP_VERSION=<version>' -t 9router-enterprise .
+```
+
+The builder installs build tools, application dependencies and lazy runtime dependencies; the runner contains the standalone app, Node runtime, `ffmpeg`, and `su-exec`. Browser binaries are separate from `playwright-core`. An image built from a trusted checkout is distinct from the signed npm release archive; the archive signature does not authenticate a separately built image.
+
+## Image publishing workflow
+
+The repository contains `.github/workflows/docker-publish.yml` for tag-driven or manually dispatched image builds. Its behavior is separate from the enterprise SSH-signed npm updater:
+
+- It validates a Docker-compatible `v`-prefixed semver tag against both package versions; build metadata using `+` is rejected.
+- It builds `linux/amd64` and `linux/arm64`, tests `/api/health` on each, inspects the multi-platform manifest and tests the resolved image before promotion.
+- Stable tag pushes can promote `latest`; prereleases do not promote it automatically. Manual runs use `release_tag` and an explicit `promote_latest` option, defaulting to false.
+- The workflow publishes GHCR images for the repository and restricts Docker Hub publishing to the upstream repository. Docker Hub publication requires `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`; GHCR uses `GITHUB_TOKEN` with package write permission.
+- Repository variables `ALPINE_MIRROR` and `NPM_REGISTRY` override build mirrors. The workflow uses the selected tag for application source and the workflow revision's Dockerfile for recovery builds.
+- A tag push does not itself create a GitHub Release. Image tags may be republished; pin an independently verified digest when immutability matters.
+
+For a manual workflow run, provide an existing release tag and choose whether to promote it. For example, these are workflow inputs, not shell commands:
 
 ```text
-$DATA_DIR/
-├── db/
-│   ├── data.sqlite       # main SQLite database
-│   └── backups/          # auto backups
-└── ...                   # certs, logs, runtime configs
+release_tag: v<version>
+promote_latest: false
 ```
 
-Host path: `$HOME/.9router/db/data.sqlite`
-Container path: `/app/data/db/data.sqlite`
+The workflow uses the tag's version without `v` for the image tag. A deliberate `promote_latest: true` can move `latest` to the selected version; it is not required for a normal numbered-image republish. Inspect the resulting manifest and health before deploying it. A digest pin identifies an exact published manifest, whereas a mutable tag can later refer to a different one.
 
-## Optional env vars
+## First-run checklist
 
-```bash
-docker run -d \
-  -p 20128:20128 \
-  -v "$HOME/.9router:/app/data" \
-  -e DATA_DIR=/app/data \
-  -e PORT=20128 \
-  -e HOSTNAME=0.0.0.0 \
-  -e DEBUG=true \
-  --name 9router \
-  decolua/9router:latest
+1. Confirm the image is built from the intended fork and version.
+2. Set the three distinct secrets described in [configuration](docs/CONFIGURATION.md).
+3. Protect `.env` and ensure `DATA_DIR` resolves to the mounted data volume.
+4. Bind the published port to the intended interface and set up TLS before remote use.
+5. Retrieve the initial password securely and change it after signing in.
+6. Add a provider, create a gateway key and test a request from an authorized client.
+7. Set up a protected off-host backup and test a restore.
+
+## Inspect the deployment
+
+```sh
+docker ps --filter name=9router
+docker inspect 9router
+docker volume inspect 9router-data
+curl http://localhost:20128/api/health
 ```
 
-## Optional Headroom sidecar
+Inspection output may expose environment values or mount paths. Treat it as sensitive and redact it before sharing. The health endpoint reports application liveness; it does not by itself prove that provider credentials, a gateway key or an upstream model work.
 
-The 9Router image does not bundle Python or Headroom. To use Headroom in Docker, run it as a separate service and point 9Router at that proxy:
+## Before replacing an image
 
-```yaml
-services:
-  9router:
-    image: decolua/9router:latest
-    ports:
-      - "20128:20128"
-    volumes:
-      - "$HOME/.9router:/app/data"
-    environment:
-      DATA_DIR: /app/data
-      HEADROOM_URL: http://headroom:8787
-    depends_on:
-      - headroom
+1. Record the deployed image identity and configuration without publishing secrets.
+2. Check that the intended new image comes from a source you trust.
+3. Back up the data volume and the matching environment and identity material.
+4. Keep the previous image and a tested restore procedure available.
+5. Rebuild or acquire the replacement image and recreate the container with the same persistent data mount.
+6. Check `/api/health`, inspect logs, then test authenticated gateway access.
 
-  headroom:
-    image: ghcr.io/chopratejas/headroom:latest
-    ports:
-      - "8787:8787"
-```
+The image replacement process and the signed host updater are separate. A successful host updater check does not verify that a container image has been replaced. For a database migration failure or incompatible rollback, restore the matching backup rather than assuming that reinstalling the older image is sufficient.
 
-In the dashboard, open `Endpoint` → `Token Saver` → `Headroom`, confirm the URL is `http://headroom:8787`, recheck status, then enable Headroom.
+## Troubleshooting
 
-If Headroom runs on the Docker host instead of as a sidecar, use `http://host.docker.internal:8787` on macOS/Windows. On Linux, add `--add-host=host.docker.internal:host-gateway` or the equivalent compose `extra_hosts` entry.
-
-## Update to latest
-
-```bash
-docker pull decolua/9router:latest
-docker rm -f 9router
-# re-run the quick start command
-```
-
-To pin a specific version instead of following `latest`, use a numbered image tag:
-
-```bash
-docker pull decolua/9router:0.5.81
-```
-
----
-
-# 🛠 For Developers
-
-## Build image locally (test)
-
-```bash
-docker build -t 9router .
-
-docker run --rm -p 20128:20128 \
-  -v "$HOME/.9router:/app/data" \
-  -e DATA_DIR=/app/data \
-  9router
-```
-
-The Dockerfile uses the official Alpine and npm registries by default. Regional mirrors can be supplied when needed:
-
-```bash
-docker build \
-  --build-arg ALPINE_MIRROR=mirrors.aliyun.com \
-  --build-arg NPM_REGISTRY=https://registry.npmmirror.com/ \
-  -t 9router .
-```
-
-## Publish (automatic via CI)
-
-Push a Docker-safe semver git tag `vX.Y.Z` (or a prerelease such as `vX.Y.Z-rc.1`) → GitHub Actions builds `linux/amd64` and `linux/arm64` on native runners, health-checks each platform image, verifies the resulting manifest and `/api/health`, then publishes:
-
-- `ghcr.io/decolua/9router:X.Y.Z` + `:latest`
-- `decolua/9router:X.Y.Z` + `:latest`
-
-The `v` prefix is used only for the git tag; image tags omit it. A stable tag push promotes `latest`, but a prerelease tag such as `vX.Y.Z-rc.1` publishes only its numbered image by default. Prereleases require an explicit manual `promote_latest` opt-in. Promotion happens only after both native platform builds, both platform health checks, manifest inspection, and the resolved-manifest smoke test succeed. A failed or timed-out platform build therefore cannot move `latest`.
-
-The workflow rejects SemVer build metadata such as `v1.2.3+build.7` because the `+` form is not a valid Docker image tag. The git tag and both `package.json` versions must match exactly.
-
-```bash
-# Use scripts/release.js (recommended)
-node scripts/release.js "Release title" "Notes"
-
-# Or manually
-git tag v0.5.81 && git push origin v0.5.81
-```
-
-To republish an existing tag, run the `Build and Push Docker Image` workflow manually and provide the exact tag, for example `v0.5.81`, in the `release_tag` input. Manual runs publish the numbered tag but leave `latest` unchanged by default:
-
-```text
-release_tag:     v0.5.81
-promote_latest:  false
-```
-
-The `promote_latest` checkbox is an explicit opt-in for changing `latest`. Use it when a deliberate rollback or recovery should make that version the current default:
-
-```text
-release_tag:     v0.5.75
-promote_latest:  true
-```
-
-Numbered image tags are mutable because a republish can replace their manifest. For a deployment that must be immutable, pin the image digest instead:
-
-```bash
-docker pull decolua/9router@sha256:<verified-digest>
-```
-
-The release workflow runs `/api/health` on each native `amd64` and `arm64` platform image before it uploads the digest artifact or assembles the multi-platform manifest. It then runs a second health check against the resolved version manifest before any requested `latest` promotion.
-
-During recovery, the selected tag remains the application source while the Dockerfile from the workflow revision is used, so an older tag can be rebuilt with the current publishing fixes.
-
-The workflow is tag-driven. Creating a git tag does not automatically create a GitHub Release, so the Releases page and the published package/image tags can be at different versions unless a maintainer creates a release separately.
-
-The upstream repository needs these repository secrets for Docker Hub publishing:
-
-- `DOCKERHUB_USERNAME`
-- `DOCKERHUB_TOKEN`
-
-GHCR publishing uses the workflow's `GITHUB_TOKEN` with package write permission. Forks can publish to their own GHCR namespace, but Docker Hub publication is restricted to the upstream `decolua/9router` repository.
-
-The optional repository variables `ALPINE_MIRROR` and `NPM_REGISTRY` can override the default package mirrors used by the CI Docker build.
-
-Workflow: `.github/workflows/docker-publish.yml`
+| Symptom | What to check |
+| --- | --- |
+| Container exits at startup | Inspect `docker logs 9router`; check `JWT_SECRET`, port conflicts and data-directory permissions. |
+| Dashboard is unreachable | Check `docker ps`, published ports, bind address, host firewall and proxy routing. |
+| Initial password missing | Confirm the mounted volume and whether `INITIAL_PASSWORD` was supplied or a password was already configured. |
+| State disappears after replacement | Confirm `DATA_DIR=/app/data` and reuse the original named volume or bind mount. |
+| Headroom is unavailable | Check `docker compose ps`, the dashboard URL and whether the services share a network. |
+| Proxy requests receive 403 | Check `tunnelDashboardAccess`, trusted hops and the forwarded headers. |
+| Update appears absent | The host `update` script does not replace container images; rebuild and redeploy. |

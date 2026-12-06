@@ -5,14 +5,16 @@ description: Generate images via 9Router /v1/images/generations using OpenAI / G
 
 # 9Router — Image Generation
 
-Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md for setup.
+Requires `NINEROUTER_URL` (and `NINEROUTER_KEY` if auth enabled). See [setup](../9router/SKILL.md).
+
+Examples are illustrative: substitute model IDs available to your configured provider and gateway key. Provider capabilities and request options may differ. Never send credentials to an untrusted gateway.
 
 ## Discover
 
 ```bash
-curl $NINEROUTER_URL/v1/models/image | jq '.data[].id'
+curl $NINEROUTER_URL/v1/models/image -H "Authorization: Bearer $NINEROUTER_KEY" | jq '.data[].id'
 # Per-model params/options (size enum, quality enum, capabilities like edit)
-curl "$NINEROUTER_URL/v1/models/info?id=openai/dall-e-3"
+curl "$NINEROUTER_URL/v1/models/info?id=openai/dall-e-3" -H "Authorization: Bearer $NINEROUTER_KEY"
 ```
 
 ## Endpoint
@@ -70,7 +72,7 @@ Query `?response_format=binary` returns raw image bytes (Content-Type `image/png
 
 ## Provider quirks
 
-Common fields above work everywhere. These add/override:
+Supported fields vary by provider. Examples of provider-specific behavior:
 
 | Provider | Extra/changed fields | Notes |
 |---|---|---|

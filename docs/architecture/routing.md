@@ -1,45 +1,74 @@
-# Hesap ve combo yönlendirmesi
+# Inference routing
 
-## Değişiklik öncesi denetim
+The gateway accepts compatible inference requests under `src/app/api/v1/`. Chat requests enter `src/sse/handlers/chat.js`, which resolves the requested model and provider connections before invoking `open-sse/handlers/chatCore.js`. The shared engine uses translators and provider-specific executors in `open-sse/translator/` and `open-sse/executors/`.
 
-Satırlar `280ac73` sürümüne aittir. #2597 kapalı: sticky round-robin zaten var. #2429 açık: aynı sağlayıcının diğer hesabını deneme döngüsü zaten var.
+Routing can use configured models, combinations and eligible provider connections. Key access and connection restrictions affect eligibility; budgeted requests follow additional restrictions and accounting. Streaming and non-streaming responses use the relevant translation paths. Other modalities use their own handlers under `src/sse/handlers/`.
 
-| Ölçüt | Durum | Kod kanıtı ve test (tests/unit) |
-|---|---|---|
-| a. Aynı sağlayıcıda hesap değiştirme | Kısmen | `src/sse/handlers/chat.js:284,404` denenen hesabı dışlar. `open-sse/services/accountFallback.js:34,69` 401/429/5xx ve ağ hatasını geçirir; olağan 400 geçmez. HTTP 408 ise istemci hatasına düşer; “improperly formed request” yanlışlıkla hesabı kilitler. `account-fallback-4xx.test.js`, `inference-correlation.test.js`. |
-| b. Reset ve kilit kapsamı | Kısmen | `open-sse/utils/error.js:73,93` başlıkları gözleme verir; yönlendirme yalnız executor gövde süresini alır. `src/sse/services/auth.js:253,275` GitHub aylık kotasını tüm modellere, olağan hatayı tek modele yazar. `open-sse/services/accountFallback.js:147` süresi bitmiş model kilidiyle etkin ortak kilidi maskeleyebilir. `github-monthly-usage-lock.test.js`, `inference-health.test.js`. |
-| c. İlk istemci baytından sonra kopma | Karşılanıyor | `src/sse/handlers/chat.js:375` başarılı Response ile hesap döngüsünden çıkar. `open-sse/services/combo.js:526` içerik kontrolden geçince stream'i döndürür; sonraki okuma hatasında döngüye dönüş yok. `combo-empty-failover.test.js`; bayt sonrası deneme sayısı için yeni entegrasyon testi aşağıda. |
-| d. Combo kotası ve izinler | Kısmen | `src/sse/handlers/chat.js:104,122` combo iznini genişletmeden önce denetler, dış adaptörleri süzer. İzinli combo kendi üyelerine dolaylı erişim verir; üyeyi doğrudan çağırma izni vermez. Fusion hakemi ve smart sınıflandırıcı bu filtreden geçmiyordu (`chat.js:140,167,233,262`). `combo-credit-fallback.test.js`, `key-access-handlers.test.js`. |
-| e. Bütçe rezervasyonu | Karşılanıyor (tek deneme); güvenli ret sonrası fallback yok | `src/sse/handlers/budgetChat.js:78,90,106` bir rezervasyon, idempotent mutabakat, tek POST. Belirsiz tüketimde rezervasyon tutulur. `budget-reservations.test.js`, `inference-correlation.test.js`. |
-| f. Seçilemeyen hesaplar | Kısmen | `src/sse/services/auth.js:74,87` devre dışı hesapları ve model kilidini eler; `rateLimitedUntil`, `unavailableUntil` ve `providerHealth.js:32` tarafından türetilen needs_reauth seçimde yok. `github-monthly-usage-lock.test.js`, `inference-health.test.js`. |
+See [key connections](key-connections.md), [budgeted inference](budget-inference.md), and [request correlation](request-correlation.md).
 
-## Son davranış ve kabul kanıtı
+## Selection and fallback
 
-| Ölçüt | Durum | Doğrulama |
-|---|---|---|
-| a | Karşılanıyor | `src/sse/handlers/chat.js:290`: 401 (refresh sonuçsuz), 408, 503 ve ağ zaman aşımında ikinci hesap; sıradan 400'de tek hesap. `tests/unit/inference-correlation.test.js:143`. Sağlayıcıya özel kota/kredi bildiren 400 istisnaları korunur; bazı executor'lar hesap değişmeden önce kendi tekrarlarını yapar. |
-| b | Karşılanıyor | `open-sse/utils/error.js:69`, `open-sse/services/accountFallback.js:150`, `src/sse/services/auth.js:88`. 429 + Retry-After=30 aynı hesabın diğer modellerini de yaklaşık 30 saniye kilitler. `tests/unit/inference-correlation.test.js:191`, `account-fallback-4xx.test.js` (reset başlıkları), `github-monthly-usage-lock.test.js` (aylık), `antigravity-quota-routing.test.js` (model ailesinin ortak kotası). |
-| c | Karşılanıyor | `src/sse/handlers/chat.js:388`, `open-sse/services/combo.js:526`. Gerçek Response okuyucusu ilk baytı aldıktan sonra sahte upstream kopar; tek modelde ve iki üyeli combo'da bir executor çağrısı, attempts=1, fallbacks=0, bekleyen sayaç=0. `tests/unit/inference-correlation.test.js:106`. |
-| d | Karşılanıyor | `src/sse/handlers/chat.js:39,120,156,180`. İzinli combo üyeleri arasında kota geçişi çalışır. Dış adaptör için ayrı izin gerekir; izinsiz hakem yerine panelin ilk üyesi kullanılır, izinsiz smart sınıflandırıcı atlanır. İç içe çağrılar aynı anahtar bağlamını taşır. `tests/unit/key-access-handlers.test.js:145`, `tests/unit/key-access-handlers.test.js:153`, `key-access.test.js`. |
-| e | Karşılanıyor | `src/sse/handlers/budgetChat.js:80,94,128`. Aynı model/tarife, istek kimliği, rezervasyon ve son süre korunur. Yalnız açık 401/429 reddi ikinci bağlantıya izin verir. 503, taşıma hatası veya yarım stream'de yeniden gönderim yok; kesinleşmeyen tüketim iade edilmez. 429 ardından başarıda iki deneme, tek defter satırı ve 7 µ$; 503'te tek deneme ve unconfirmed rezervasyon. `tests/unit/inference-correlation.test.js:128`, `tests/unit/inference-correlation.test.js:160`. |
-| f | Karşılanıyor | `src/sse/services/auth.js:76,88` ağırlık, öncelik ve sabitlemeden önce uygunluğu belirler. Devre dışı, needs_reauth, model/hesap kilidi veya geçerli kota engeli olan hesap seçilmez. Başarılı yeniden yetkilendirme kalıcı kimlik hatasını temizler. `tests/unit/inference-correlation.test.js:81`, `inference-health.test.js`. |
+1. Resolve the requested model or combination and the key's permitted scope.
+2. Filter provider connections by configured restrictions, active state, health and applicable quota or cooldown.
+3. Apply the configured selection strategy among eligible accounts.
+4. Execute through the provider adapter and translate the response.
+5. Where a failure is eligible for fallback, try another eligible account or combination member according to the relevant policy.
 
-**Kilit kapsamı.** Başlıksız olağan 429 için model bazlı artan bekleme korunur. Genel 429'da geçerli Retry-After (saniye veya HTTP tarihi) veya sağlayıcı reset başlığı bağlantının paylaşılan kotası olarak yorumlanır. 503 başlığı model bazlıdır. Antigravity'nin model/aile kota verisi ve GitHub'ın bilinen aylık hesap limiti korunur. Executor'ın gövdeden çıkardığı özel reset öncelikle kendi kapsamındadır; eski 30 dakika tavanı yalnız gövdeden gelen, Antigravity dışı sürelere uygulanır. Bağlantı için geçerli kilitlerin en geç biteni, uygun bağlantılar arasında en erken tekrar zamanı esas alınır. Paralel kısa hata uzun kilidi kısaltmaz; eski başarı yeni hata durumunu temizleyemez. Ayrı bağlantı kayıtlarının aynı kuruluş kotasını paylaştığını çıkarmak için güvenilir kimlik yoktur; bağlantılar bu varsayımla topluca kilitlenmez.
+Rate limits can impose a shared connection cooldown when an upstream supplies a meaningful reset or `Retry-After`; model-specific limits are not necessarily shared across every model. The router cannot infer that independent connection records share a provider organization quota. Some executors perform provider-specific retries. No universal retry promise applies to all error codes.
 
-**Hesap stratejileri.** Varsayılan fill-first ve sticky round-robin korunur. Sağlayıcı ayarı genel ayarı geçersiz kılar. `src/sse/services/accountLoad.js:8` seçim kilidinden dispatch'e kadar hesabı tutar. Least-connections bekleyen istekleri tüm modeller üzerinden toplar; eşitlikte mevcut öncelik sırası kazanır. JSON gövdesi okunana veya SSE tamamlanıp/kopana kadar chatCore sayacı tutulur; açık stream 60 saniyede sıfırlanmaz. Weighted her seçimde uygun hesaplara ağırlığını ekler ve kazananın puanından toplamı düşer. İki algoritmanın yük/puan durumu süreç içidir; worker'lar arasında adil dağılım garantisi yoktur. Model dışı yollarda yük bilgisi mevcut chat sayacıyla sınırlıdır.
+## Account strategies
 
-**Panel ve veri.** Sağlayıcı ve medya sağlayıcısı sayfalarında admin rolü için seçim ve bağlantı ağırlığı bulunur. 1–100 tamsayı girişleri sunucuda da doğrulanır. Ağırlık `providerConnections.data.weight` alanında kalır; olmayan veya geçersiz tarihsel değer 1 okunur, migration gerekmez. Sağlayıcı stratejisi SQLite işlemi içinde yalnız ilgili kaydı değiştirir. Viewer yazma yasağı `src/dashboardGuard.js:67` ve `tests/unit/dashboard-rbac.test.js:126` ile kapsanır. İngilizce kaynak etiketleri ve Türkçe dahil 34 dilin literal dosyaları kullanılır. Strateji seçiminde 3 eşzamanlı istek 3 ayrı hesaba gitti; 3:1 ağırlıkta 400 seçimde 300/100, her kayan dört seçimde bir düşük ağırlıklı hesap: `tests/unit/inference-correlation.test.js:59,81`. Ayarların API üzerinden doğrulanması: aynı dosyada satır 172.
+The account selection implementation supports fill-first, sticky round-robin, least-connections and weighted selection. Provider-specific settings can override general settings. Least-connections and weighted state are process-local, so multiple workers do not provide a global fairness guarantee. Connection weights are stored with provider connection data and are validated by the application.
 
-## Yerel doğrulama
+For streaming requests, a request remains active until completion or disconnect; retrying after output has reached the client risks duplication. Budgeted inference has a stricter retry and settlement contract; see [budgeted inference](budget-inference.md). Model and connection restrictions must also apply to fallback and nested routing.
 
-Node 24, dört Vitest worker, boş HOME ve geçici DATA_DIR. Dış TCP bağlantıları test sürecinde engellendi; kabul testleri sahte executor/transport ve geçici SQLite kullandı. Dashboard tarayıcıda uçtan uca çalıştırılmadı.
+## Investigating failures
 
-- Hedefli: 31 dosyada 481 geçti, 3 başarısız. Üçü de önceki koşumda mevcut: `detectRequiredCapabilities web_search tool -> search`, `reorderByCapabilities keeps order when no model matches`, `combo credit fallback routes a 400 response correctly: Bad request`. Son test combo'nun 400'de durmasını beklerken mevcut request-scoped combo fallback üye değiştiriyor. Aynı sağlayıcının hesapları arasında sıradan 400'de geçiş yapılmaması ayrı entegrasyon testiyle doğrulandı.
-- Tam JSON: 485 dosya, 5031 geçti, 72 başarısız, 113 atlandı, 1 TODO. Başarısız testlerin ve başarısız dosyaların ad kümeleri [önceki dal raporuyla](request-correlation.md) aynı. Aşağıdaki liste JSON çıktısından üretildi.
-- Değişen JavaScript dosyalarına ESLint uygulandı. İki panel dosyasındaki 4 hook hatası ve 1 bağımlılık uyarısı aynı dosyaların HEAD içeriğinde de mevcut; yeni bulgu yok. Çeviri dosyaları JSON olarak doğrulandı.
-- Snapshot için istenen checkout, salt okunur Git indeksinde kilit oluşturamadı. İndeksteki blob çalışma dosyasına geri yazıldı; snapshot diff'i boş. Kök AGENTS.md değiştirilmedi, commit yok.
+Check the requested model and key permissions first, then eligible account status, upstream response and cooldown. Do not publish provider credentials or complete upstream request bodies. A request ID from an instrumented response can correlate metadata with logs and usage. Relevant tests include `tests/unit/inference-correlation.test.js` and `tests/unit/key-connections.test.js`.
 
-## Tam koşumda başarısız test adları
+## Strategy details
+
+| Strategy | Selection behavior |
+| --- | --- |
+| Fill-first | Uses the configured priority order among eligible connections. |
+| Sticky round-robin | Reuses a connection for the configured sticky count before advancing. |
+| Least-connections | Prefers the eligible connection with the fewest tracked active requests. |
+| Weighted | Distributes selections according to configured connection weights. |
+
+Provider overrides take precedence over the general strategy. Connection weight is validated as an integer from 1 to 100; older records without a valid weight are interpreted using the default. Active request counts and weighted scheduling state are not shared between separate processes. A successful reauthentication can clear a persistent authentication failure, but does not make an otherwise restricted connection eligible for a key.
+
+## Cooldown and stream boundaries
+
+A rate-limited connection can have a provider-wide or model-specific cooldown depending on the upstream signal. `Retry-After` can represent a delay or a date; provider reset headers and provider-specific quota information can also affect scheduling. A later short failure must not be assumed to shorten an existing longer lock. Ordinary client errors, quota errors, transport errors and authentication errors are not interchangeable fallback signals.
+
+When a streaming response has already delivered data, switching providers would risk combining two independent outputs. For budgeted calls, unconfirmed provider consumption cannot safely be refunded simply because a stream ended unexpectedly. Consult the implementation and tests before changing either behavior.
+
+## Eligibility, reset and fallback details
+
+The selector excludes disabled accounts and accounts blocked by applicable model locks, account cooldown, provider quota or persistent authentication state before applying priority, sticky choice or weighted scheduling. Provider-specific state such as known monthly account limits or model-family quotas can have a broader scope than one model. Unknown shared-organization quota is not inferred across independent connection records.
+
+Ordinary malformed-request 400 responses generally do not justify trying another account; provider-specific credit or quota errors can have distinct handling. Where refresh fails, authentication errors, timeout and availability failures may be eligible for another connection. `Retry-After` and provider reset headers inform cooldown; a 503 need not have the same lock scope as a 429. Executor-specific behavior can retry before control returns to the account selector.
+
+An allowed combination can route to its permitted members without granting an API key direct use of every member model outside that combination. Nested execution carries the original request's authorization context. Fusion and smart routing can invoke additional models, so their selection and cost are not equivalent to a single direct-model call. Review the current key access implementation when adding another nested path.
+
+## Operational examples
+
+| Observation | First checks |
+| --- | --- |
+| All accounts unavailable | Account enablement, cooldown, health and the key's allowed-connections selection. |
+| One account repeatedly selected | Strategy, priority, sticky count and process-local state. |
+| Requests uneven across workers | Each worker has its own load and weighted-selection state. |
+| A model cannot be used through a key | Key model or combination permissions, provider restrictions and account eligibility. |
+| Stream disconnects after output | Treat the response as incomplete; do not assume transparent retry or zero provider consumption. |
+| Budgeted request rejected | Supported route and body shape, model binding, token ceiling, available balance and request windows. |
+
+Connection weights are stored in `providerConnections.data.weight`; invalid or missing older weights use the default. Least-connections ties use the available priority order. The active count is held through response body consumption or stream completion/disconnect, not simply until response headers arrive. Test changes with synthetic provider responses as well as real stream readers; a health endpoint alone does not validate fallback.
+
+## Historical Test Failures
+
+The original report described 481 targeted passes and three targeted failures across 31 files; its full run reported 5,031 passes, 72 failures, 113 skips and one TODO. Tests used temporary data and simulated provider transport; the report did not describe an end-to-end dashboard browser run. These figures are retained from the old report and were not independently reproduced in this documentation pass.
+
+The previous project report recorded the following full-suite failures. This is historical evidence, not the result of a new run or a claim about the current checkout. Test names are retained to make comparison with future test reports possible. The previous report also noted collection or hook failures; consult a fresh run for their current status.
 
 `translator/golden-url-header.test.js`
 

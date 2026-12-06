@@ -1,21 +1,37 @@
-# Headroom sahipliği, sıkıştırma profilleri ve model limitleri
+# Headroom and model catalog
 
-Başlatma, ayarlardaki `headroomUrl` üzerinde önce `GET /health` çağırır. Başarılı HTTP yanıtı ve bu gateway'in başlattığı çocuk süreç birlikte varsa durum `running`; yalnızca sağlık varsa `external`. Sağlıksız yerel adreste çocuk yoksa `stopped`; sağlıksız dış adres veya sağlıksız yönetilen çocukta `unreachable`. Eşzamanlı start/stop/restart işlemleri sıraya alınır. Başarı için yeni çocuğun sağlık kontrolünü geçmesi gerekir; erken çıkış `EARLY_EXIT` döner. Gateway yeniden başlatılırsa kalan süreç harici sayılır. Eski PID dosyası durdurma yetkisi vermez.
+Headroom is an optional compression integration. Its process and transport code lives in `src/lib/headroom/`, with management endpoints under `src/app/api/headroom/`. A healthy external service and a gateway-managed child are distinct states; management of a child depends on process ownership. The transport validates destinations rather than accepting arbitrary network targets.
 
-Durum, sıkıştırma ve dashboard proxy aynı adres politikasını kullanır. Yerel istisna HTTP(S) ile `localhost`, `127.0.0.1`, `[::1]`; diğer hedefler yönetici ayarından gelir. Sokete verilen DNS sonuçlarının **tamamı** ortak SSRF denetiminden geçer. Yönlendirme izlenmez, özel Docker IP'leri ve metadata hedefleri kabul edilmez. Başlatma, durdurma, yeniden başlatma, extras ve dashboard proxy yerel yönetici/CLI korumasındadır; viewer 403 alır.
+Model metadata comes from the catalog and capability resolution code under `src/lib/modelCatalog/` and `open-sse/providers/`. Model discovery, connection eligibility and key access are separate concerns; a listed model is not proof that an inference request will succeed.
 
-| Yönetici profili | Girdi sıkıştırması |
-|---|---|
-| off | Headroom, RTK ve PXPIPE kapalı. |
-| chat | Headroom açık; kullanıcı metinleri dahil. |
-| agent | RTK araç çıktılarında, Headroom geçmişte açık; kullanıcı mesajı sıkıştırma seçeneği kapalı. |
-| dev | Yalnızca asistanın tek satırlık yalın düzyazısı, çeviriden önce Headroom'a gönderilir. Kod, diff, yollar, kullanıcı mesajları ve araç sonuçları seçime girmez. Uygun metin yoksa istek sıkıştırılmaz. |
-| özel (custom) | Saklı elle ayarlara döner; eski kurulumların varsayılanıdır. |
+## Lifecycle and address validation
 
-Hazır profiller 3000 ms kullanır; proxy URL'si değişmez. Yeni sıkıştırma algoritması yoktur. Bu dalda `open-sse/services/compact.js` combo fallback içerir. İstemcinin açıkça çağırdığı `/v1/responses/compact` ayrı bir sağlayıcı işlemidir; otomatik profil seçimi bunu açmaz veya kapatmaz.
+The management layer checks the configured Headroom health endpoint and distinguishes a gateway-owned child process from an external service. A remaining process after a gateway restart is not automatically a child the new process owns. Start, stop and restart operations are coordinated, and starting a child is not considered successful merely because a process exists; it must become healthy.
 
-`/api/models` ve `/v1/models` aynı sağlayıcı kimliğini ve limit çözümleyicisini kullanır: geçerli özel alan, katalog satırındaki açık değer, ardından sağlayıcı/model yetenekleri. Yalnız canlı listede bulunan modeller kendi bildirilen limitlerini korur. Genel API'de `context_length` ve `max_completion_tokens` iç içe `capabilities.contextWindow` ve `capabilities.maxOutput` ile aynıdır. Uçların bağlantı, servis türü ve anahtar erişim filtreleri ayrı kalır.
+Headroom URLs pass the transport's destination policy. The local exception is limited to loopback names and addresses; external destinations are subject to SSRF checks. Do not infer that an arbitrary private network destination is allowed.
 
-Yerel kabul: gerçek Headroom veya üretim erişimi olmadan, sahte çocuk süreç ve HTTP ile sahiplik ve erken çıkış; gerçek JWT/SQLite ile viewer ve profil geçişi; aynı istekte düzyazının kısalması ve kod baytlarının korunması; gerçek katalogda bağlantısız ve bağlı GET eşitliği sınandı. Üç upstream issue için istenen `gh issue view … --comments` çağrıları GitHub API'sine ulaşamadı. Doğrulama görev tarifi ve dalın [önceki keşfi](current-state.md) ile sınırlı.
+## Compression profiles
 
-Hedefli Vitest: 49 dosya, **645 geçti, 1 başarısız, 31 atlandı**. Tek başarısız ad: `compressWithHeadroom openai-responses format (#1998) skips Responses tool/reasoning history instead of collapsing it into a message (#2132)`. Bu test önceki dal raporunda da başarısızdı. Tam JSON: 495 dosya, **5203 geçti, 72 başarısız, 113 atlandı, 1 TODO**. Dosya ve tam test adı karşılaştırmasında [önceki 72 ad ve beş dosya/hook hatası](log-privacy.md#tam-koşumda-başarısız-adlar) ile fark yok. Değişen JS dosyalarında ESLint temiz. Golden snapshot indeksle bayt düzeyinde aynı.
+| Profile | Intent |
+| --- | --- |
+| `off` | Disable configured compression components |
+| `chat` | Enable Headroom for conversational input |
+| `agent` | Use tool-output compression and history compression |
+| `dev` | Select eligible assistant prose while preserving code and tool content |
+| `custom` | Use saved manual settings |
+
+The profile does not create a new compression algorithm or change a configured proxy URL. The explicit Responses compact endpoint is separate from automatic profile selection. Consult `src/lib/headroom/` and `open-sse/services/compact.js` before relying on specific content-selection behavior.
+
+## Model metadata
+
+Catalog limits and capabilities can come from a valid override, catalog data or provider/model capabilities. The public and dashboard model APIs also apply their own access and connection filters. A model's advertised context or output limit is not an assurance that a provider account has quota.
+
+## Operational checks
+
+1. Inspect the configured Headroom URL and the service's health before enabling a profile.
+2. Determine whether the gateway owns the process or is connecting to an external instance.
+3. Confirm that the selected profile is appropriate for the client and content type.
+4. Test representative requests, including tool and code-bearing messages if relevant.
+5. Check model limits and account access independently; compression does not grant provider quota.
+
+A failed or inaccessible health endpoint does not establish ownership. Gateway-managed child processes and external services have different lifecycle responsibilities. The application does not claim that the catalog lists every model available to every account.

@@ -1,22 +1,55 @@
-# Request ID ve sağlayıcı bağlantı sağlığı
+# Request correlation
 
-Sunucu her inference POST için UUID v4 üretir. Yanıtın `X-Request-Id` değeriyle `/api/usage/history?requestId=…` sorgulanır; ayrıntı kaydı açıksa `/api/usage/request-details?requestId=…` da aynı değeri kullanır. İstemci başlığı yalnız desen denetimini geçerse `meta.clientRequestId` olarak saklanır. Admission reddinde kimlik yalnız yanıta gider; usageHistory oluşmaz.
+`src/lib/observability/requestContext.js` creates a server-side request ID and tracks request lifecycle metadata. `src/lib/observability/inferenceRoute.js` attaches `X-Request-Id` to instrumented inference responses. Usage tracing and [live routes](live-routes.md) use request context to correlate execution and recorded metadata.
 
-Migration 007, `usageHistory.requestId` ve indeksini ekler; tarihsel satırların kimliği NULL kalır. Sık aranan kimlik ayrı sütundur. Deneme/geçiş sayısı, son bağlantı, gecikme ve hata kategorisi mevcut JSON `meta` içinde tutulur. Bütçeli isteğin kimliği rezervasyonun birincil anahtarıdır; kesin maliyet rezervasyon tarifesindeki `actualMicros` üzerinden yazılır. Eksik kullanımda rezervasyonun mevcut mutabakat politikası korunur.
+A response ID is useful for troubleshooting but does not imply provider-side correlation or successful persistence. Avoid including credentials or prompt contents in support reports; see [log privacy](log-privacy.md).
 
-Chat, Responses, Messages, embeddings, görsel, video oluşturma/düzenleme/uzatma, STT, TTS, arama, web fetch, SystemOne, Ollama ve Gemini POST yolları ortak kapsamı kullanır. SSE gövdesi önceden tüketilmez. Model/ses listeleme ve video işi durum sorgusu inference değildir. Chat hesap/kombo hedef değişimleri ve ortak executor tekrarları sayılır; özel taşıyıcıların iç ağ tekrarları ayrı ayrı görünmeyebilir. Fusion birden çok ücretli üye çalıştırabilir; ortak kimlik altındaki ayrı kullanım kayıtları ek maliyeti korur. Token bildirmeyen medya işlemlerinde kesin token maliyeti çıkarılamaz.
+## IDs and lifecycle
 
-`GET /api/providers/health` admin denetiminden geçer. Her bağlantı için tanımlayıcı etiket sağlayıcı ve kısa bağlantı kimliğinden üretilir; kullanıcı tarafından girilmiş ad e-posta veya anahtar içerebileceğinden kullanılmaz. Hata metni ve kimlik bilgileri yanıta girmez. Kalıcı OAuth hatası yeniden yetkilendirme ihtiyacını işaretler; bağlantıyı pasifleştirmez. Kota/limit zamanları sağlayıcı gözleminden gelir. Yerel cooldown ve Antigravity strike engeli kota ölçümü değildir. Kota hakkında kanıt yoksa `known: false` döner; sağlık sorgusu sağlayıcıya gitmez.
+The server always creates its own request ID. A valid client-supplied `x-request-id` can be retained separately as client metadata; it does not replace the server ID. Attempt count, fallback count, selected connection and latency are recorded in request context when available. These identifiers are different from key IDs, connection IDs and provider-side IDs.
 
-`stats24h` SQLite'ta zaman aralığıyla hesaplanır. `successRate` 0–1 oranıdır. Ortalama ve en yakın sıra p95 yalnız ölçülen gecikmelerden gelir. Örneksiz oran veya gecikme NULL'dır. Hesap değişimiyle sonuçlanan isteğin kullanım satırı son hesaba yazılır; ilk hesaptaki 429 ayrıca o hesabın son hata gözleminde tutulur. Panel, sağlık isteğinden önce rolü denetler; viewer rozet görmez. Tarayıcı ve üretim derlemesi bu çalışma kapsamında doğrulanmadı.
+The response header applies to instrumented inference handlers, not necessarily every management route. Usage persistence or an upstream response can fail even when an ID was assigned. A streaming response can remain active after response headers are sent, so a header alone does not prove successful completion.
 
-## Yerel test kanıtı
+## Connection health
 
-Geçici HOME/DATA_DIR, Node 24, dört Vitest worker; gerçek sağlayıcı kimlik bilgileri kullanılmadı. Kabul testleri giriş noktasından sahte executor'a, gerçek SQLite'a ve HTTP/SSE yanıtına kadar gider. JSON/SSE, paralel kimlik, istemci başlığı, iki hesaplı fallback, bütçe mutabakatı, OAuth refresh, sır sızıntısı, viewer, 24 saatlik pencere ve v6 geçişi doğrulandı. GitHub erişimi kapalı olduğundan kabul kriteri PROJECT_STATUS'tan alındı.
+Provider health tracks conditions such as unavailable, rate-limited and reauthentication-required, informing later account selection. Retry and cooldown behavior is provider and error dependent. See [routing](routing.md), `src/lib/db/repos/providerHealthRepo.js`, and `tests/unit/inference-correlation.test.js`.
 
-Hedefli: 64 dosyada 715 geçti, 3 bilinen combo testi başarısız. Tam JSON koşumu: 485 dosyada 5006 geçti, 72 başarısız, 113 atlandı, 1 TODO. Başarısız test adları [önceki tam koşumla](rbac-test-results.md) birebir aynı. Rotasyon testindeki rastgele şifreli metnin regex olarak yorumlanması düzeltildi. Snapshot indeks içeriğine döndürüldü. Değişen JavaScript dosyalarında ESLint, HEAD sürümlerinde de bulunan üç hook hatası ve bir bağımlılık uyarısı dışında bulgu vermedi. Tüm literal dosyaları JSON olarak ayrıştırıldı.
+## Finding associated records
 
-## Tam pakette başarısız dosya ve testler
+The server response ID can be used with `/api/usage/history?requestId=<request-id>` and, when details were recorded, `/api/usage/request-details?requestId=<request-id>`. Instrumented handlers attempt to record usage for responses even when they fail; persistence can still fail. Historical rows from before the request-ID migration may have no ID.
+
+The trace can include a validated client request ID, attempt and fallback counts, final connection, elapsed time and error category. Correlation data must not be treated as proof of a provider-side request ID or as a complete request body.
+
+## Scope and interpretation
+
+The common inference wrapper covers chat, Messages, Responses, embeddings, image and video generation, speech, search, fetch and other instrumented inference routes. Model and voice discovery, and a video job's status request, are not equivalent to a new inference generation. The wrapper tracks a streaming body as it is consumed and does not first buffer the entire SSE response.
+
+Attempts refer to observable dispatches and fallbacks in the request context. An executor's internal transport retries need not appear as separate attempts. Fusion can produce multiple billable member requests that share a request context; aggregate costs accordingly rather than assuming one server ID means one upstream charge. Media providers may not report token usage, so token cost cannot always be derived.
+
+Migration 007 added an indexed request ID column to usage history. Earlier rows may have `NULL` in that column. Attempts, fallbacks, final connection, latency and failure category are carried in trace metadata. Budget reservations correlate by request ID and preserve the tariff used for settlement. When usage is not confirmed, the conservative budget reservation policy still applies.
+
+## Provider connection health
+
+`GET /api/providers/health` requires dashboard administrator access and returns `Cache-Control: no-store`. It reports health from recorded state; it does not perform a fresh upstream provider probe merely because the endpoint is read. The safe connection label uses provider identity and a shortened connection identifier rather than an arbitrary user-entered name. Credentials and free-form error text are not intended for this summary.
+
+A persistent OAuth failure can mark a connection as needing reauthentication without deleting the connection. A known provider quota and a local cooldown are different signals; lack of observed quota is represented as unknown rather than as unlimited. The 24-hour statistics come from recorded usage. Success rates are fractions, and average and nearest-rank p95 latency use measured samples only; a missing sample does not imply zero latency. Usage for a request that falls back can be attributed to the final connection, while earlier error observations remain connection health information.
+
+## Investigation steps
+
+1. Record the `X-Request-Id` without copying the request's credentials or body.
+2. Search authorized usage history by that ID; absence may mean the request did not produce the expected usage record.
+3. If detail capture was enabled, inspect the corresponding authorized request metadata.
+4. Compare the final connection and the attempt/fallback counts with the provider health view.
+5. Inspect upstream status and reset information using the logging privacy guidance.
+6. For budgeted inference, distinguish a settled reservation from unconfirmed consumption before taking corrective action.
+
+These views are aids for correlation, not a complete distributed trace across all upstream systems. See [log privacy](log-privacy.md), [routing](routing.md), and [budgeted inference](budget-inference.md).
+
+## Historical Test Failures
+
+The original report described 715 targeted passes and three targeted failures across 64 files; its full run reported 5,006 passes, 72 failures, 113 skips and one TODO. It described Node 24, temporary data, synthetic providers and SQLite-backed JSON/SSE checks; it did not establish production behavior. These figures are retained from the old report and were not independently reproduced in this documentation pass.
+
+The previous project report recorded the following full-suite failures. This is historical evidence, not the result of a new run or a claim about the current checkout. Test names are retained to make comparison with future test reports possible. The previous report also noted collection or hook failures; consult a fresh run for their current status.
 
 `translator/golden-url-header.test.js`
 

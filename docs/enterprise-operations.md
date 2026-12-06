@@ -1,8 +1,117 @@
-# Yerel geliştirme ve kurtarma
+# Enterprise administration
 
-Üretim uygulamasına bağlanmadan repo kökünden çalışın. Geliştirme dalı enterprise/development; upstream yalnız kaynak takibi için. Yerelde Node 24.22.1 kullanıldı. Üretimde Node 22.23.5 kullanılıyor; dağıtım öncesi bu çalışma zamanında ayrıca doğrulanmalı.
+This guide covers gateway key policy and recovery. For signed updates, backups, service hardening and reverse-proxy deployment, see [operations](OPERATIONS.md). For configuration, see [configuration](CONFIGURATION.md).
 
-```bash
+## Gateway API keys
+
+Create and manage keys in the dashboard. Keys can be activated or revoked and may carry an expiration, model access restrictions, request quotas and an optional budget. Treat displayed key material as a secret. Configure API-key enforcement in dashboard settings when inference clients must authenticate.
+
+Request quotas can limit requests per minute, hour, day and month. Limits and expiration are per key; an absent limit leaves that period unrestricted. Use native SQLite for limited requests: the SQL.js fallback cannot provide the required multi-process atomicity. See [key connections](architecture/key-connections.md) and [key rotation](architecture/key-rotation.md).
+
+## Budgets and concurrency
+
+Optional per-key total token and cost budgets reserve estimated usage before dispatch and record the outcome locally. Total budgets do not reset with time. Policy removal and re-enabling does not erase the key's previous ledger; usage while the policy is absent is not added to that ledger. Budgeted requests have supported-path and model restrictions: consult [budget inference](architecture/budget-inference.md) before rollout.
+
+A budget can also include positive integer `tpmLimit` and `concurrencyLimit` values. An unset or null value imposes no corresponding limit. TPM capacity is reserved per minute; a request exceeding the entire minute's limit is rejected rather than delayed. Concurrency slots are released after completion, errors, cancellation or interrupted streams; crash recovery uses a timeout. `GET /api/keys/:id/budget` reports usage, remaining capacity and active slots. Insufficient budget, minute capacity or concurrency returns a policy error; clients should handle the response and retry guidance rather than blindly retrying.
+
+## Daybreak Blue
+
+A key can be assigned the `daybreak_blue` access program. This is a restricted path for Codex chat requests using `cx/gpt-6-sol` or `cx/gpt-6-luna`, not a general-purpose routing option. Unsupported requests fail rather than silently falling back to an ordinary key. Verify model and account availability before deploying it. Ordinary keys retain normal routing behavior.
+
+## Local recovery and rollback
+
+If the initial dashboard password was not supplied, read `DATA_DIR/initial-password` on the host, sign in locally and change it. The CLI **Reset Password** action creates a new initial password and revokes existing sessions. Restrict access to the data directory and the environment file.
+
+Schema migrations create local backups, but these omit request details and are not substitutes for tested full backups. Settings JSON export does not contain the budget ledger; import is rejected when budgeted keys or ledger entries exist. Restore the full matching SQLite backup and encryption material for accounting recovery. Older binaries may not understand the encrypted database or enforce current policies, so rolling back a package alone is not a safe policy rollback. Restoring an older backup can resurrect revoked keys and lose later usage; reconcile revocations and accounting before reopening traffic. Follow the [backup and restore procedure](OPERATIONS.md#backup-and-restore).
+
+## Creating and changing keys
+
+In **Endpoint → API Keys**, create a key with a name. Minute, hour, day and month request quotas and an expiration time are optional. Empty quota fields mean unlimited; an empty expiration means no expiration. A key created with a past expiration is rejected on use without consuming its quota. If a browser cannot confirm a creation response, inspect the key list before retrying to avoid inadvertently creating another key.
+
+Model/combo restrictions can be selected during creation. An enabled restriction with an empty allow list grants no targets. A combo permission permits its members through that combo; direct access to a member requires separately allowing that model. The management API accepts an access object such as:
+
+```json
+{"name":"team","monthlyRequestLimit":500,"access":{"restricted":true,"allow":["TeamChat"]}}
+```
+
+Invalid access policy is rejected with HTTP 400. Omitting the access restriction retains unrestricted model access for a new key. Check the actual configured model and combo identifiers before using the example.
+
+The dashboard displays and edits expiration in the browser's local time zone; the API stores the instant in UTC. Ambiguous or nonexistent local times around clock transitions are rejected. To specify a particular repeated instant, use an explicit UTC value in the management API. Clearing expiration removes the expiry but does not change activation, model restrictions or quotas.
+
+## Request quotas
+
+Create with `POST /api/keys`, or change a key with `PUT /api/keys/:id`. For example:
+
+```json
+{
+  "rpmLimit": 10,
+  "hourlyRequestLimit": 100,
+  "dailyRequestLimit": 500,
+  "monthlyRequestLimit": 5000
+}
+```
+
+Each limit must be a positive safe integer or `null`. In a partial update, an omitted field is retained and `null` removes that limit. Changing a policy does not reset its existing counter; requests are not counted for a period while its limit is disabled. The dashboard can display and edit limits and refresh remaining capacity.
+
+Windows are fixed UTC calendar minutes, hours, days and months. Enabled counters increment together when an inference POST is admitted. For an unbudgeted key, subsequent body validation failure can still consume a request; for a budgeted key, admission and reservation occur in one transaction. Internal provider retries do not re-enter admission, but a new client POST does. GET and OPTIONS do not consume request quotas.
+
+When any window is exhausted, no window is incremented. HTTP 429 identifies exhausted `windows`, and `Retry-After` indicates the time until all blocking windows clear. `GET /api/keys/:id/request-quotas` reports each window's `limit`, `used`, `remaining` and UTC `resetsAt`; `remaining` is null for an unlimited window.
+
+## Configuring a total budget
+
+Budget policy is optional and uses an explicitly configured provider/model and tariff. The example values illustrate units; they are not a provider price:
+
+```json
+{
+  "budget": {
+    "provider": "openai-compatible-chat-example",
+    "model": "example-model",
+    "tokenLimit": 500000,
+    "costLimitMicros": 2000000,
+    "inputTokenCeiling": 32000,
+    "inputRate": 1000000,
+    "outputRate": 2000000,
+    "tariffDate": "2026-11-23",
+    "tpmLimit": 100000,
+    "concurrencyLimit": 3
+  }
+}
+```
+
+Set `provider` to the actual OpenAI-compatible chat node ID and `model` to its upstream model name. One USD is one million micro-USD; input and output rates are micro-USD per million tokens. This is a local two-rate estimate, not an invoice: discounts, tool fees and variable tariffs are not represented. `inputTokenCeiling` must be the provider's real enforced input ceiling, not an average prompt size or client estimate.
+
+A budgeted key supports single-model text requests on `/v1/chat/completions`, `/v1/messages` and `/v1/responses`. Supply an explicit output limit: `max_output_tokens` for Responses and `max_tokens` for the other two. Combo, tool/multimedia and relay requests are not supported in this path; the normal chat translation and prompt-transformation pipeline is bypassed. Unbudgeted keys retain ordinary routing. See [budget inference](architecture/budget-inference.md) for scope and reconciliation details.
+
+Before dispatch, the server atomically reserves the input ceiling plus the requested output ceiling and their estimated cost, rounding per request. A different connection may be tried with the same reservation after an explicit 401 or 429 provider rejection. Each accepted request has its own `X-Request-Id`; a fresh POST after a network failure is a new request, not an automatic replay of that admission.
+
+A complete JSON usage report or complete streaming usage and `[DONE]` permits one reconciliation against actual usage. Missing or incomplete responses, cancellations, timeouts and ambiguous failures do not turn the reservation into certain spend; reserved capacity remains unavailable. A crash can leave an entry pending, with no automatic timeout refund. There is no operator reconciliation interface based on provider confirmation. If reported usage exceeds the configured ceilings, actual usage is recorded and subsequent requests under that policy fail with 503; an incorrect upstream ceiling cannot undo a cost already incurred.
+
+`GET /api/keys/:id/budget` separates pending and settled tokens and micro-USD, request counts, and remaining budget. If either total limit cannot cover the reservation, admission returns 429 before provider dispatch. Total limits do not renew over time. Removing and re-enabling the policy preserves the key's existing ledger; requests while the policy is disabled do not enter it.
+
+## TPM and concurrency details
+
+Optional `tpmLimit` and `concurrencyLimit` belong to the complete budget object and must be positive integers. Omission or `null` disables the relevant limit.
+
+| Condition | Response | Operator or client action |
+| --- | --- | --- |
+| Remaining minute capacity is insufficient | HTTP 429, `key_tpm_limit`, `Retry-After` until the next UTC minute | Wait or change policy. |
+| One reservation exceeds the entire minute limit | HTTP 422, `request_exceeds_tpm_limit` | Reduce the output ceiling or raise the policy limit. |
+| All concurrency slots are occupied | HTTP 429, `key_concurrency_limit`, `Retry-After: 1` | Retry according to application policy. |
+| Total budget is insufficient | HTTP 429, `insufficient_key_budget` | Review the budget rather than waiting for the minute to reset. |
+
+The fixed UTC minute is the minute when the reservation starts. A stream continuing into the next minute is not charged a second time to that next minute. Unknown usage holds the original minute's capacity; the total reservation does not disappear when the minute changes. Active slots are released on completion, error, cancellation or incomplete stream. Following a process crash, the five-minute gateway timeout plus a 30-second grace period permits slot recovery; it does not count upstream background work or refund money. The budget endpoint includes `minuteTokens`, `remainingMinuteTokens`, `minuteResetsAt`, `activeRequests` and `availableSlots`; null remaining capacity indicates an absent limit.
+
+## Migration and recovery planning
+
+Older keys migrate with unlimited request policies and no expiration or budget. Request quota migrations preserve the minute counter while adding longer windows. Settings JSON export includes request policies and counters but not the budget ledger. Importing older JSON without counters starts those counters from zero; JSON import is deliberately rejected when budgeted keys or a ledger exist. Use a complete SQLite image and its matching encryption material to recover accounting state.
+
+Before a migration, verify the exact package artifact, a full backup and separately managed unit/proxy configuration. Rehearse the [restore procedure](OPERATIONS.md#restore-checklist) in an isolated environment without production provider credentials. Determine how usage and revocations after the backup will be reconciled. A downgrade to an older binary alone does not restore enforcement of policies that binary does not understand.
+
+## Local development and regression checks
+
+The enterprise scripts support a local, isolated standalone build and synthetic HTTP smoke test. Use a separate checkout and never import production provider credentials into it:
+
+```sh
 npm install --ignore-scripts --no-audit --no-fund
 npm --prefix tests install --ignore-scripts --legacy-peer-deps --no-audit --no-fund
 scripts/enterprise/check.sh
@@ -11,137 +120,29 @@ python3 scripts/enterprise/http-smoke.py
 python3 scripts/enterprise/local-dev.py
 ```
 
-Adres http://127.0.0.1:21128/dashboard. Dashboard başlangıç parolası yalnızca yerel kullanıcıya açık .scratch/gateway/local-secrets.json içindeki INITIAL_PASSWORD alanındadır. Dosyayı paylaşmayın. Başlatıcı üretim ortam değişkenlerini devralmaz; ayrı HOME ve DATA_DIR kullanır. Üretim sağlayıcıları eklenmemelidir. Geliştirme süreci ön planda çalışır, oturumdan bağımsız bir systemd servisi kurulmaz. Değişiklikten sonra yalnız yerel süreci kapatıp yeniden derleyin. Tekrar üretilebilir streaming testi ayrı geçici portlar, HOME, SQLite ve taklit SSE sağlayıcı kullanır; bitince yalnız kendi sürecini kapatır.
+The local launcher runs the built standalone server in the foreground with separate data and home directories at port `21128`. It generates local secrets under `.scratch/gateway/local-secrets.json`; protect that file and do not share it. It does not inherit the production environment. The smoke test uses a temporary home, SQLite data and a mock local SSE provider, and cleans up its own process. Rebuild and restart the local process after changes. Test results and dependency audit results are point-in-time evidence, not a substitute for a current regression run, Node compatibility check or security review.
 
-## Reverse proxy arkasında çalıştırma
+## CLI-tool credential preservation
 
-9Router normalde istemci IP adresi olarak TCP bağlantısının karşı ucunu kullanır. Loopback her zaman güvenilirdir; diğer güvenilir proxy'leri `TRUSTED_PROXIES` içinde virgülle ayrılmış IPv4/IPv6 adresleri veya CIDR aralıkları olarak belirtin:
+Several dashboard CLI-tool cards offer **Keep the key for this endpoint**. Select a key during first setup. For a model-only edit, keeping the same destination and leaving that selection in place preserves its existing key; changing the destination without explicitly selecting a key is rejected. Support varies by tool card. Codex reset removes managed TOML settings without deleting its separate session file. Before changing a Claude configuration's destination, review any independently configured key, custom authentication headers or credential provider.
 
-```bash
-TRUSTED_PROXIES=198.51.100.10,2001:db8::/32
-```
+## Dashboard access and SSO
 
-Güvenilir bir eşten gelen `X-Forwarded-For` sağdan sola taranır ve ilk güvenilmeyen geçiş istemci kabul edilir. `X-Real-IP` yalnızca `X-Forwarded-For` hiç yoksa kullanılır. Yönlendirme başlığı var ama kullanılabilir bir istemci IP'si bulunamazsa sonuç bilinmez (`null`); yönlendirme başlığı yoksa TCP eşi kullanılır. Güvenilmeyen eşlerin yönlendirme başlıkları istemci IP'si belirlemek için kullanılmaz.
+Local-password access, OIDC and SAML are dashboard authentication methods; gateway API keys are separate inference credentials. Protect both independently. Dashboard sessions carry either the `admin` or `viewer` role. SSO administrators are selected by configured email or group membership; other SSO users receive the viewer role. Review role mappings before relying on SSO for administration. A local password recovery route is especially important when the identity provider or its configuration is unavailable.
 
-Öncelikle 9Router'a doğrudan bağlanan proxy'nin adresini (son geçişi) ekleyin. Önünde CDN varsa proxy gerçek istemci IP'sini kendisi çözümlemeli veya zincirin güvenilir CDN aralıkları da listeye eklenmelidir. Yalnızca kontrol ettiğiniz veya güvendiğiniz geçişlere güvenin; aksi halde istemci IP'si taklit edilebilir. Non-loopback proxy listeye eklenmezse tüm istemciler proxy IP'si olarak görünür; IP başına hız sınırı, giriş kilidi ve IP tabanlı kullanım ilişkilendirmesi tek adreste birleşir. Yönetim denetim günlüğü ise bilinçli olarak `x-9r-socket-ip` üzerinden TCP eşini kaydeder; proxy arkasında burada proxy IP'sinin görünmesi beklenir.
+OIDC hosts normally require public HTTPS. `OIDC_ALLOWED_HOSTS` permits exact configured internal hosts over HTTP or HTTPS, but does not permit loopback, link-local or unspecified addresses. Configure only hosts you trust. SAML uses `/api/auth/saml/acs` as the assertion endpoint; see [proxy trust details](OPERATIONS.md#proxy-trust-details) for TLS and process-affinity requirements. Dashboard session-authenticated writes are subject to origin checks, so correct the proxy's public host and protocol headers rather than disabling security checks.
 
-- **nginx:** `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` gözlenen eşi zincire ekler; güvenilir geçiş listesiyle kullanılabilir.
-- **Caddy:** `reverse_proxy` varsayılan olarak `X-Forwarded-For` ayarlar; proxy zincirindeki güven sınırlarını ayrıca yapılandırın.
-- **Zoraxy 3.3.x:** Gelen `X-Forwarded-For` sonuna gerçek eşi ekler (`sahte, gerçek`) ve `X-Forwarded-Proto`/`X-Forwarded-Host` ayarlar. İstemcinin `X-Real-IP` değerini değiştirmeden geçirse de XFF bulunduğunda 9Router bunu kullanmaz.
-- Yalnız `X-Real-IP` gönderen bir proxy, gelen değeri mutlaka gözlediği istemci IP'siyle değiştirmelidir; istemciden gelen değeri aynen geçirmeyin.
+## Policy troubleshooting
 
-**Doğrulama:** İki farklı istemciden, kontrollü bir test ortamında IP başına hız sınırını veya giriş kilidini deneyin; bir istemcinin sınırı diğerini etkilememelidir. Gerekirse 9Router sunucusuna ulaşan TCP eşini ve yönlendirme başlıklarını inceleyin; denetim günlüğündeki proxy IP'sini gerçek istemci IP'siyle karıştırmayın.
+| Symptom | Check |
+| --- | --- |
+| A new or existing key returns 401 | Confirm it is active, has not expired, and is presented correctly; avoid printing the key. |
+| A restricted key cannot use a model | Check the model's allow-list entry. A combo permission does not automatically grant direct access to its members. |
+| A limited request returns 503 on a fallback database | Use an available native SQLite driver instead of relying on SQL.js for atomic limited-request admission. |
+| A quota returns 429 | Inspect `GET /api/keys/:id/request-quotas`, exhausted windows and `Retry-After`. |
+| A budget request is rejected before reaching the provider | Check supported route and request shape, model/provider, output ceiling, total budget, TPM and concurrency. |
+| A budget remains reserved after a failed stream | Inspect pending amounts; incomplete or ambiguous usage is deliberately not automatically refunded. |
+| An old key works after recovery | The restored snapshot may predate revocation; close traffic and reapply the revocation before reopening. |
+| Sign-in fails after restore | Check matching database, encryption material, environment secrets and service permissions. |
 
-**Geçiş:** Eski `TRUST_PROXY=true` kaldırıldı ve artık okunmaz; bunun yerine güvenilir geçişleri `TRUSTED_PROXIES` ile açıkça belirtin. `startup-config.cjs` bu eski ayar için uyarı üretmez.
-
-## Servisi ayrı kullanıcıyla çalıştırma
-
-`scripts/enterprise/harden-service.sh --dry-run` (varsayılan) yapılacak değişiklikleri gösterir; `--apply` sistem kullanıcısı oluşturur, `.env` dosyasını root sahipliğinde `0600` bırakarak `DATA_DIR` sahipliğini değiştirir, `NoNewPrivileges` ve `ProtectSystem=strict` gibi ayarlarla systemd drop-in yazar ve sağlık kontrolü başarısız olursa otomatik geri alır. `--revert` değişiklikleri geri alır. MITM ve sunucunun kullanıcı dotfile dosyalarına yazan "CLI tools" sayfaları bu kısıtlı kullanıcı altında çalışmaz; bunlar sunucular değil masaüstü kullanımı içindir.
-
-## Migration ve geri dönüş
-
-Migration #2 (backupSchemaVersion 3) apiKeys tablosuna rpmLimit, rpmMinute, rpmUsed ve expiresAt ekler. Eski anahtar maddeleri sınırsız ve süresizdir. SQL.js çok süreçli atomiklik sağlamadığından sınırlı POST için 503 verir; gerçek SQLite kullanılmalıdır. Migration #4 (backupSchemaVersion 5) saat, gün ve ay sayaçlarını ekler; mevcut dakika sayacını korur. Yeni JSON çıktısı limitleri ve dört dönem sayacını taşır. Sayaçsız eski JSON içe aktarılırsa sayaçlar sıfırdan başlar. JSON, bütçe defterini içermez; canlı muhasebe kurtarması için tam SQLite görüntüsü gerekir. Önceki binary yeni politikaları uygulamaz; eski binary'ye tek başına dönüş güvenli bir politika geri alımı değildir.
-
-Canlıya yazma ve veri taşıma izni yoktur. Aşağıdaki prosedür bakım penceresi ve ayrı onay içindir:
-
-1. Paket sürümünü ve tekrar kurulabilecek **aynı paket artefaktını** doğrula; LXC snapshot/yedek durumunu Proxmox'ta ayrıca doğrula. Üretim güncelleyicisini veya dashboard kapatma uçlarını deneme amaçlı kullanma.
-2. `scripts/enterprise/backup.py`, SQLite online backup API’siyle WAL içindeki commit’ler dahil tam DB’yi kopyalar ve `integrity_check` çalıştırır. Bu yedek LXC imajı değildir; aynı diskte tutulursa disk kaybına karşı korumaz. Özel unit drop-in’lerini ve harici proxy yapılandırmasını ayrıca envantere al.
-3. [Yedekten geri yükleme](#yedekten-geri-yükleme) adımlarını önce internetten ve sağlayıcılardan yalıtılmış kurtarma alanında prova et. Üretim OAuth bilgisini geliştirme ortamına aktarma. Yedek zamanından sonraki kullanımların nasıl muhasebeleştirileceğini önceden kararlaştır.
-4. Community Scripts'te normal upstream paketinin güncellemesi LXC içindeki update ile yapılır; dashboard'dan yapılmaz. Özel fork yayınlandığında aynı komut resmi npm paketini tekrar kurabilir: fork için güncelleme kaynağı henüz seçilmedi. Otomatik yayın veya rollback yapılandırılmadı.
-
-## Yedekten geri yükleme
-
-`backup.py` çıktısında dosyalar tek dizindedir. Yalnızca `COMPLETE` işareti bulunan yedeği kullanın; bu dosya paket sürümünü içerir. Paket artefaktını ayrı temin edin. Community Scripts yerleşiminde hedefler:
-
-| Yedekte | Geri yükleme hedefi |
-|---|---|
-| `data.sqlite` | `DATA_DIR/db/data.sqlite` |
-| `key-encryption-key` | `DATA_DIR/key-encryption-key`. Şifreli veri için aynı yedekteki KEK zorunludur. |
-| `.env`, `machine-id` | Aynı adlarla `DATA_DIR/` altına |
-| `key-verifier-pepper`, `model-catalog.json`, `model-catalog-raw.json` | Yedekte varsa aynı adlarla `DATA_DIR/` altına |
-| systemd unit dosyası | Özgün unit yoluna; varsayılan `/etc/systemd/system/9router.service` |
-
-1. Trafiği kapatın. Unit’teki gerçek `DATA_DIR`, servis hesabı ve dinleme portunu doğrulayın. Servisi durdurun (`systemctl stop 9router.service`); sürecin ve dinleyicinin kapandığını doğrulayın.
-2. Mevcut `DATA_DIR` dizinini, WAL/SHM dahil, erişimi kısıtlı ayrı bir konuma bütün olarak taşıyın. Yeni DB’yi eski WAL/SHM ile birleştirmeyin. Yedekte salt okunur `PRAGMA integrity_check` sonucu `ok`, `PRAGMA foreign_key_check` sonucu boş olmalıdır.
-3. `umask 077` ile boş `DATA_DIR` ve `DATA_DIR/db` dizinlerini servis hesabına ait ve `0700` olarak oluşturun. Tablodaki veri dosyalarını servis hesabına ait ve `0600` olarak yerleştirin. `COMPLETE` sürümüyle eşleşen paketi, root sahipli unit’i ve gereken drop-in’leri geri yükleyin. Unit veya drop-in değiştiyse `systemctl daemon-reload` çalıştırın.
-4. Trafik kapalıyken `systemctl start 9router.service` ile başlatın. Şifreli DB’nin KEK’i eksik veya yanlışsa production süreci nedenini kaydeder ve kod 1 ile çıkar. Bu bilinçli korumadır; yeni KEK üretmeyin. Servisi durdurup aynı yedekteki eşleşen dosyayı geri koyun.
-5. PID/cgroup ve dinleyiciyi doğrulayın. Yerel servis adresinde `GET /api/health` için 200; `GET /v1/models` için bilinen geçerli bir bearer ile 200, yanlış bearer ile 401 bekleyin. Sırrı komut geçmişine veya günlüğe yazmayın. Hesap ve anahtar sayılarını değerleri göstermeden karşılaştırın.
-6. **Rotasyon veya iptal öncesine dönüş, eski anahtarları yeniden geçerli kılabilir.** Trafiği açmadan önce yedek tarihinden sonraki rotasyon ve iptalleri yeniden uygulayın; iptal edilen anahtarların 401 aldığını doğrulayın. **Şifrelemeye geçişten önceki migration yedekleri ham sır içerir** (`DATA_DIR/db/backups/schema-*/data.sqlite`); erişim ve saklama süresini buna göre sınırlayın.
-
-**24 Kasım 2026 — yerel prova, üretimde yapılmadı.** Gerçek yerel geliştirme DB’sinin şema 4 kopyası `NODE_ENV=production node custom-server.js` ile açıldı; 5–10 numaralı migration’lar uygulandı. Eski anahtar 200 aldı; çalışan DB’de ham anahtar baytları bulunmadı ve FK denetimi temizdi. `backup.py` yedeği alınıp yerel veri silindikten sonra yalnız `data.sqlite` geri konduğunda uygulama eksik KEK’i bildirdi ve yenisini oluşturmadı. Prova sırasında süreç ayakta kalıp 500 döndürüyordu. KEK ve diğer dosyalar geri konduğunda health ve geçerli anahtar 200, yanlış anahtar 401 aldı.
-
-## Test kapsamı
-
-Başlangıçta beş upstream dosyada 56 test geçti. Güncel yerel kontrol 13 dosyada 177 testi kapsar. Sentetik stream'de ilk istek tamamlandı, ikinci istek sağlayıcıya ulaşmadan 429 aldı; managed update ve shutdown 409 döndü ve servis yaşamaya devam etti. İlk geniş koşuda 200 detay kaydını sınayan test, çalıştırıcı ortamı kayıtları zorla kapattığı için başarısız oldu; sentetik testler kendi ayarlarını belirleyecek şekilde çalıştırıcı düzeltildi, uygulamada içerik kaydı açılmadı. npm 9'un test paketinin peer çözümlemesinde verdiği edgesOut hatası yalnız test kurulumu için legacy-peer-deps ile aşıldı.
-
-npm audit --omit=dev, bu oturumda çözümlenen npm bağımlılık ağacında 0 bilinen bulgu bildirdi. Sonuç, GitHub danışmalarının uygulama sürümüne eşlenmesi veya kapsamlı güvenlik incelemesi değildir. Upstream varsayılanı lockfile izlemiyor; dağıtım için kilitli bağımlılıklar, Node 22 doğrulaması, tam regresyon ve geri dönüş provası bekliyor.
-
-## Kota ve süre ile anahtar oluşturma
-
-Endpoint → API Keys → **Anahtar oluştur** formunda ad zorunludur. Dakika, saat, gün ve ay kotaları ile yerel son kullanma zamanı isteğe bağlıdır. Boş bırakılan dönem sınırsız, boş bırakılan süre süresizdir. Doldurulan alanlar ilk POST içinde aynı anahtar kaydıyla yazılır. Geçmiş bir bitiş girilmişse ilk çağrı 401 alır ve kota tüketmez. Tarayıcı oluşturma sonucunu doğrulayamazsa tekrar denemeden önce anahtar listesini kontrol edin.
-
-**Model ve combo erişimini kısıtla** seçiliyse **Combo veya model ekle** ile izinleri anahtarı oluşturmadan seçin. Kısıtlama açık ve liste boşsa hiçbir hedefe izin verilmez. Combo izni, üyelerini ancak o combo üzerinden çağırmaya izin verir. Üyeye doğrudan erişim için modeli ayrıca ekleyin. API örneği: `{"name":"ekip","monthlyRequestLimit":500,"access":{"restricted":true,"allow":["TeamChat"]}}`. Hatalı erişim nesnesi HTTP 400 döndürür ve anahtar oluşturulmaz. Alan gönderilmezse önceki sınırsız model erişimi korunur.
-
-## Panelden anahtar süresi
-
-Endpoint → API Keys altında **Anahtarın son kullanma zamanı** alanı, kayıtlı bitişi tarayıcının yerel saatinde gösterir. Formda kullanılan saat dilimi yazılıdır. Örneğin İstanbul’da 1 Ocak 2030 01:30, API’de `2029-12-31T22:30:00.000Z` olarak saklanır. Son kullanma anından itibaren anahtarlı istek 401 alır. Saat geçişlerinde atlanan veya iki kez yaşanan yeni bir saat reddedilir. Belirli bir tekrar anını seçmek gerekiyorsa yönetim API’sine UTC gönderin. **Süre sınırını kaldır** yalnızca `expiresAt` alanını temizler; duraklatma, erişim ve kota ayarları korunur.
-
-## Anahtar başına istek kotaları
-
-`POST /api/keys` veya `PUT /api/keys/:id` ile her dönem için bağımsız limit verilebilir:
-
-```json
-{"rpmLimit": 10, "hourlyRequestLimit": 100, "dailyRequestLimit": 500, "monthlyRequestLimit": 5000}
-```
-
-Aynı limitler panelde Endpoint → API Keys altında, ilgili anahtarın **İstek kotaları** bölümünden düzenlenir. Boş alan sınırsızdır. Kalan kapasite bölümü açıldığında ve kaydedildiğinde sunucudan yenilenir.
-
-Her değer pozitif güvenli tamsayı veya `null` olmalıdır. PUT isteğinde eksik alan korunur; `null` o limiti kapatır. Politika değişikliği mevcut sayacı sıfırlamaz. Kapalı olduğu sürede o dönem için istek sayılmaz.
-
-Dönemler sabit UTC dakikası, saati, günü ve takvim ayıdır. Anahtarlı inference POST isteği kabul edildiğinde etkin sayaçlar birlikte artar. Bütçesiz anahtarda sonraki gövde doğrulaması başarısız olsa da bu deneme sayılır. Bütçeli anahtarda sayaçlar rezervasyonla aynı işlemde artar; kabul reddedilirse sayaçlar değişmez. Sağlayıcı tarafına yapılan dahili tekrarlar aynı kabul noktasına dönmez; istemcinin gönderdiği yeni POST ayrı sayılır. GET ve OPTIONS istek sayacını tüketmez.
-
-Bir dönem dolduğunda hiçbir sayaç artmaz. HTTP 429 gövdesindeki `windows` dolu dönemleri, `Retry-After` tüm engellerin kalkması için gereken saniyeyi bildirir. Yönetim ucu `GET /api/keys/:id/request-quotas`, her dönem için `limit`, `used`, `remaining` ve UTC `resetsAt` döndürür. Sınırsız dönemde `remaining` değeri `null` olur.
-
-## Toplam token ve maliyet bütçesi (yerel, isteğe bağlı)
-
-POST /api/keys veya PUT /api/keys/:id isteğine aşağıdaki gibi bir budget nesnesi eklenir. provider, yönetim ekranındaki OpenAI uyumlu **chat düğümünün gerçek kimliği**; model ise upstream model adıdır. Buradaki sayılar örnektir, bir sağlayıcı tarifesi değildir.
-
-```json
-{
-  "budget": {
-    "provider": "openai-compatible-chat-ornek",
-    "model": "ornek-model",
-    "tokenLimit": 500000,
-    "costLimitMicros": 2000000,
-    "inputTokenCeiling": 32000,
-    "inputRate": 1000000,
-    "outputRate": 2000000,
-    "tariffDate": "2026-11-23"
-  }
-}
-```
-
-1 USD = 1.000.000 mikro-USD. Tarife alanları **milyon token başına mikro-USD** cinsindendir; örnekte girdi 1 USD/milyon, çıktı 2 USD/milyon. Bu yerel, iki kalemli tahmini tarifedir; indirim, araç ücreti ve değişken tarife içeren bir faturayı doğrulamaz. Sabit bir üst sınırı ve tarifesi bilinen sağlayıcıda etkinleştirin. inputTokenCeiling, sağlayıcının gerçekten uyguladığı model girdi tavanıdır; ortalama prompt uzunluğu veya istemcinin tahmini değildir.
-
-Bütçeli anahtar /v1/chat/completions, /v1/messages ve /v1/responses üzerinde tek modele metin isteği gönderir. Açık çıktı tavanı Responses için max_output_tokens, diğer ikisi için max_tokens alanıdır. [Yol kapsamı ve mutabakat kaynakları](architecture/budget-inference.md). Girdi tavanı + max_tokens ve bu miktarın tahmini maliyeti SQLite içinde tek yazımla ayrılır. Birim yuvarlama istek başına yukarı doğrudur. Yalnız açık 401/429 sağlayıcı reddinde aynı rezervasyonla diğer bağlantı denenebilir. Combo, araç/multimedya ve relay desteklenmez. Bu anahtar tipinde normal chatCore çeviri ve prompt dönüştürme hattı çalışmaz. Sıradan anahtarların yönlendirmesi aynı kalır. Sunucu her kabul için ayrı X-Request-Id üretir; ağ kesintisinden sonra istemcinin yeni POST göndermesi yeni istektir.
-
-JSON kullanım raporu veya eksiksiz SSE kullanım çerçevesi ve [DONE] geldikten sonra ayrılan tutar gerçek tokenlarla bir kez uzlaştırılır. Eksik yanıt, iptal, timeout veya belirsiz hata tutarı kesin harcama olarak göstermez; rezervasyon kullanılabilir bütçeden düşmeye devam eder. İşlem çökerse kayıt pending kalır. Otomatik süre aşımıyla bütçe iadesi yapılmaz. Sağlayıcı teyidiyle operasyonel mutabakat arayüzü henüz yoktur. Sağlayıcı bildirimi tanımlanan girdi/çıktı sınırını aşarsa gerçek kullanım kaydedilir ve aynı politika ile sonraki çağrılar 503 alır. Harici sağlayıcının hatalı üst sınır bildirmesi daha önce gönderilmiş çağrının maliyetini geri alamaz.
-
-GET /api/keys/:id/budget yönetim ucunda kesinleşmiş ve bekleyen token/mikro-USD, istek sayısı ve kalan bütçe ayrı alanlardır. İki bütçeden biri rezervasyona yetmezse sağlayıcıya gönderim yapılmadan 429 döner; toplam bütçe zamana bağlı yenilenmez. Politika kaldırılıp tekrar etkinleştirilse bile eski kullanım anahtar kimliğinde kalır. Bütçesiz dönemdeki istekler bu deftere yazılmaz.
-
-Migration #3 (backupSchemaVersion 4) eski anahtarları budget=NULL ile korur. Hesap ayarlarının JSON çıktısı muhasebe defterini içermez; bütçeli anahtar veya defter bulunan durumda JSON import bilinçli reddedilir. Yedek ve geri dönüş için tam SQLite görüntüsü gerekir. Önceki bir binary bütçeyi uygulayamaz.
-
-### Dakikalık token ve eşzamanlı istek sınırları
-
-Bütçeli sohbet anahtarının tam `budget` nesnesine isteğe bağlı `tpmLimit` ve `concurrencyLimit` ekleyin. Örneğin `"tpmLimit": 100000, "concurrencyLimit": 3`. Alan verilmezse veya null ise o sınır uygulanmaz. İki alan da pozitif tamsayı kabul eder. Bu özellik için yeni şema veya ayrı sayaç servisi gerekmez.
-
-- Dakika, rezervasyonun başladığı sabit UTC takvim dakikasıdır. Kabulde girdi tavanı + max_tokens ayrılır. Kesinleşen kullanım rezervasyonun yerini **aynı dakikada** alır. Sonraki dakikaya geçen stream o dakikadan ikinci kez token düşmez. Bilinmeyen kullanım ilk dakikanın kapasitesini dolu tutar; toplam maliyet rezervasyonu ise dakika değişince silinmez.
-- O dakikadaki kapasite yetersizse HTTP 429, `code: key_tpm_limit` ve sonraki dakika sınırına kadar saniye cinsinden Retry-After döner. İstek tek başına tüm dakika limitini aşıyorsa beklemek işe yaramaz: HTTP 422, `request_exceeds_tpm_limit`. Bu durumda max_tokens değerini düşürün veya key politikasını değiştirin.
-- Açık istek sayısı dolduğunda HTTP 429, `key_concurrency_limit` ve Retry-After: 1 döner. Başarılı bitiş, hata, iptal ve eksik stream bağlantı yuvasını serbest bırakır. Süreç çökerse beş dakikalık gateway istek zaman aşımı ve 30 saniye ek süreden sonra yuva yeniden kullanılabilir. Bu koruma upstream sağlayıcının arka plan işlerini saymaz ve para iadesi yapmaz.
-- GET /api/keys/:id/budget yanıtında `minuteTokens`, `remainingMinuteTokens`, `minuteResetsAt`, `activeRequests` ve `availableSlots` bulunur. Kalan kapasite alanı null ise ilgili sınır tanımlı değildir. Toplam bütçe yetersizse geçici pencere hataları yerine `insufficient_key_budget` döner.
-
-## Panelde araç anahtarını koruma
-
-Cline, Kilo, Claude Code, Codex, OpenCode, Copilot, DeepSeek TUI, Grok Build, Pi, Oh My Pi, Crush, Forge, Smelt ve CodeWhale için varsayılan seçim **Bu adres için kayıtlı anahtarı koru** olur. İlk kurulumda anahtar seçin. Model ayarını değiştirirken aynı hedef adresi ve boş seçimi kullanabilirsiniz. Hedef adresi değiştirirken yeni hedef için açıkça anahtar seçilmezse kayıt reddedilir. Bu davranış diğer özel araç kartlarına henüz taşınmadı.
-
-Codex panel sıfırlaması yalnızca yönetilen TOML ayarlarını kaldırır; ayrı oturum dosyasına dokunmaz. Claude yapılandırmasında başka API anahtarı, özel kimlik başlıkları veya bir kimlik bilgisi sağlayıcısı varsa adresi değiştirmeden önce bu ayarları gözden geçirin.
+Keep test credentials and synthetic providers separate from production. The focused test script and HTTP smoke test are useful regression checks, but they do not replace a restore rehearsal or provider-specific validation.
