@@ -5,6 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { DATA_DIR } from "@/lib/dataDir";
 import { getSettings } from "@/lib/localDb";
+import { isDashboardSessionRevoked, revokeDashboardSessionId } from "@/lib/db/repos/revokedSessionsRepo.js";
 
 import { ADMIN, VIEWER, sessionEpoch } from "./dashboardRoles.js";
 import { matchesDashboardPassword, usesDefaultPassword } from "./dashboardPassword.js";
@@ -34,6 +35,7 @@ export async function createDashboardAuthToken(claims, settings = null) {
   return new SignJWT({ ...claims, authenticated: true, sessionEpoch: sessionEpoch(settings ?? await getSettings()) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
+    .setJti(crypto.randomUUID())
     .setExpirationTime("24h")
     .sign(SECRET);
 }
@@ -74,8 +76,9 @@ export async function verifyProviderCallbackProof(request, proof, flow) {
 export async function getDashboardAuthSession(token) {
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, SECRET, { algorithms: ["HS256"], requiredClaims: ["exp"] });
+    const { payload } = await jwtVerify(token, SECRET, { algorithms: ["HS256"], requiredClaims: ["exp", "jti"] });
     if (payload.authenticated !== true || ![ADMIN, VIEWER].includes(payload.role)) return null;
+    if (await isDashboardSessionRevoked(payload.jti)) return null;
     const settings = await getSettings();
     if (payload.sessionEpoch !== sessionEpoch(settings)) return null;
     if (payload.role === ADMIN && !payload.oidc && !payload.saml) {
@@ -103,6 +106,18 @@ export async function setDashboardAuthCookie(cookieStore, request, claims, setti
 
 export function clearDashboardAuthCookie(cookieStore) {
   cookieStore.delete("auth_token");
+}
+
+// Sign out this one session server-side, so a copied cookie stops working too.
+export async function revokeDashboardAuthToken(token) {
+  if (!token) return false;
+  try {
+    const { payload } = await jwtVerify(token, SECRET, { algorithms: ["HS256"], requiredClaims: ["exp", "jti"] });
+    await revokeDashboardSessionId(payload.jti, payload.exp);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Verify the current dashboard password (re-auth for sensitive actions).
