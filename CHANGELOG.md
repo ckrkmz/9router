@@ -1,4 +1,4 @@
-# Unreleased
+# v0.5.123-enterprise.42 (2026-12-14)
 
 ## Added
 - **Automatic model discovery**: every 6 hours 9Router reads the live model catalog of each provider it has an active connection to and adds new chat models as custom models, so new upstream models (for example `cx/gpt-6.3-astra`) are usable without a release. Each run that adds models raises one dashboard notification and writes a `system` audit entry per model. **Pricing → Model discovery** shows recent additions and has **Run discovery now** (admin only).
