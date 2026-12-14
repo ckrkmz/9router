@@ -1,3 +1,32 @@
+# v0.5.123-enterprise.46 (2026-12-14)
+
+## Security
+- **Sign-out revokes the dashboard session on the server.** Each session token now carries its own id, and logout records it until the token would expire, so a copied cookie stops working at sign-out instead of staying valid for up to 24 hours.
+- **OAuth code exchanges require the callback proof.** A pasted callback URL without `state`, or an exchange call without the proof, used to skip the check that binds the code to the login attempt this dashboard session started (login fixation with someone else's authorization code). Pasted callbacks must now carry the attempt's `state`, and the server verifies the proof on every authorization-code exchange. Explicit token imports and the Zed proxy session keep working.
+- **Forwarded scheme and host headers are trusted only from trusted proxies.** `Forwarded`, `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-Port` are now dropped unless the TCP peer is loopback or listed in `TRUSTED_PROXIES`, like `X-Forwarded-For` already was. They drive the session cookie's `Secure` flag and, when `BASE_URL` is unset, the OIDC origin.
+- **Keyless CORS preflights reach gateway routes.** Browsers send `OPTIONS` preflights without credentials; they were answered with 401 and no CORS headers, which blocked web clients from `/v1`. Preflights now get static CORS headers only; `GET` and `POST` still require an API key.
+- **The CLI only stops its own server when freeing the port.** The launcher matched the port loosely and killed the first PID it found. It now looks for TCP listeners on the exact port and stops one only when it runs from this install's app directory; another program on the port is reported and left running.
+
+## Fixed
+- **Usage is recorded for streams that end early.** A stream cut short by a client disconnect, the stall watchdog or an upstream reset never logged its tokens, and the request detail stayed "in progress". It is now finalized from the partial content.
+- **Responses clients get a Responses body from Claude- and Gemini-format providers** with `stream: false`, instead of the intermediate `chat.completion`. Claude clients behind a Gemini provider are fixed the same way.
+- **Error classification by status**: a 4xx whose message only mentions "capacity" or "overloaded" no longer puts the account into rate-limit backoff (429 and server errors still do). A 429 with `insufficient_quota` / "exceeded your current quota" keeps the account out of rotation for the long rate-limit cooldown instead of being retried every few minutes.
+- **Codex catalog, usage and reset-credit calls send the CLI identity** (version, `User-Agent`, workspace binding) that inference uses, through one shared header builder.
+- **Auto-import explains where it searched.** Cursor, Kiro, MiMo and Zed auto-import read the machine running 9Router; from a remote dashboard, a miss now says so instead of suggesting the app is missing on the browser's computer.
+- **Turkish translation of the model discovery panel** and its server-side errors.
+
+## Database
+- Migration `016` adds the revoked-session table used by sign-out. It runs on the first start.
+
+## Build
+- Admin-only sidebar helpers moved out of the viewer frame, so the viewer shell audit no longer counts their endpoints as viewer calls.
+- Stale test suites updated to current routing and translation behaviour; the golden URL/header snapshot is stable across releases and machines.
+
+## Upgrade notes
+- **Every dashboard user is signed out once.** Sessions issued before this version carry no session id and need a fresh sign-in.
+- **Behind Docker or a reverse proxy without `TRUSTED_PROXIES`**, `X-Forwarded-Proto` and `X-Forwarded-Host` are now ignored. Set `BASE_URL` to the dashboard's public URL (or list the proxy in `TRUSTED_PROXIES`) so the session cookie and SSO use the right scheme and origin.
+- **OAuth callbacks pasted by hand must contain `state`.** External scripts that post an authorization code to `/api/oauth/<provider>/exchange` without the callback proof now receive 400.
+
 # v0.5.123-enterprise.45 (2026-12-14)
 
 ## Security
