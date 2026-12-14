@@ -317,6 +317,9 @@ export async function proxy(request) {
 
   const apiPath = llmApiPath(pathname);
   if (apiPath) {
+    // Browsers send CORS preflights without credentials. The gateway routes answer
+    // OPTIONS with static CORS headers only, so the real request is still keyed.
+    if (request.method === "OPTIONS") return NextResponse.next();
     const key = extractApiKey(request);
     if (key) {
       const post = request.method === "POST";

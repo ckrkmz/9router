@@ -451,3 +451,33 @@ describe("dashboard guard helpers", () => {
     expect(__test__.extractApiKey(apiRequest)).toBe("header-key");
   });
 });
+
+describe("dashboard guard CORS preflight on the public LLM API", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+    mocks.getSettings.mockResolvedValue({ requireLogin: true });
+    mocks.validateApiKey.mockResolvedValue(false);
+    mocks.getDashboardAuthSession.mockResolvedValue(null);
+  });
+
+  it.each(["/v1/chat/completions", "/api/v1/messages", "/v1beta/models", "/responses", "/codex/x"])(
+    "lets a remote keyless OPTIONS preflight for %s reach the route's CORS handler", async pathname => {
+      const response = await proxy({
+        ...request(pathname, { host: "router.example.com", origin: "https://app.example.com", "access-control-request-method": "POST" }),
+        method: "OPTIONS",
+      });
+      expect(response).toBe(mocks.nextResponse);
+      expect(mocks.admitApiKey).not.toHaveBeenCalled();
+    });
+
+  it.each(["GET", "POST"])("still requires a key for a remote keyless %s", async method => {
+    const response = await proxy({ ...request("/v1/chat/completions", { host: "router.example.com" }), method });
+    expect(response).toMatchObject({ status: 401, body: { error: "API key required for remote API access" } });
+  });
+
+  it("does not treat OPTIONS on dashboard APIs as a public preflight", async () => {
+    const response = await proxy({ ...request("/api/settings", { host: "router.example.com" }), method: "OPTIONS" });
+    expect(response).not.toBe(mocks.nextResponse);
+  });
+});
