@@ -6,8 +6,8 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("Codex identity", () => {
   it.each([
-    [undefined, "0.172.0"], ["0.169.0", "0.169.0"], ["v0.169.0", "0.172.0"],
-    ["0.169.0\r\nextra: bad", "0.172.0"], ["0.169", "0.172.0"],
+    [undefined, "0.177.4"], ["0.169.0", "0.169.0"], ["v0.169.0", "0.177.4"],
+    ["0.169.0\r\nextra: bad", "0.177.4"], ["0.169", "0.177.4"],
   ])("uses validated CODEX_CLI_VERSION (%j)", async (value, expected) => {
     vi.stubEnv("CODEX_CLI_VERSION", value);
     vi.resetModules();

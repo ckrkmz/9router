@@ -208,11 +208,11 @@
     "format": "openai-responses",
     "forceStream": true,
     "stallTimeoutMs": 120000,
-    "cliVersion": "0.172.0",
+    "cliVersion": "0.177.4",
     "headers": {
       "originator": "codex_cli_rs",
-      "User-Agent": "codex_cli_rs/0.172.0",
-      "version": "0.172.0"
+      "User-Agent": "codex_cli_rs/0.177.4",
+      "version": "0.177.4"
     },
     "usage": {
       "url": "https://chatgpt.com/backend-api/wham/usage",
