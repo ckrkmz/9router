@@ -1,3 +1,14 @@
+# v0.5.123-enterprise.44 (2026-12-14)
+
+## Fixed
+- **Codex `gpt-6.3-astra` is back**, with `gpt-6.3-astra[1m]`. The cause of the rejection removed in .43 was 9Router's outdated Codex client identity: Codex refuses the model (`model_not_in_accessible_catalog`) for clients older than the current CLI. 9Router now identifies as Codex CLI **0.177.4** (`User-Agent: codex_cli_rs/0.177.4`, `version: 0.177.4`).
+- **Plain-language connection errors**: account rows on a provider page now show one short sentence for common upstream errors (model not available on this account, expired sign-in, usage limit, refused key, provider not responding). The raw error is still shown in the tooltip.
+
+## Upgrade notes
+- If Codex accounts are still locked for `gpt-6.3-astra` from earlier attempts, clear the cooldown from the model availability badge on the Codex provider page, or wait for it to expire.
+- `CODEX_CLI_VERSION` still overrides the default. If you set it to an older version, remove it or raise it to `0.177.4`.
+- A Codex **Custom headers** override saved with an old `User-Agent` or `version` value still takes precedence. Use **Reset** to return to the default.
+
 # v0.5.123-enterprise.43 (2026-12-14)
 
 ## Removed
