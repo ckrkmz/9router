@@ -1,3 +1,22 @@
+# v0.5.123-enterprise.40 (2026-12-14)
+
+## Security
+- **Outbound URL checks**: provider, model-discovery, media and proxy-pool deploy URLs are validated against the SSRF policy, including redirects and literal IPs.
+- **HTTP(S) proxy DNS pinning**: guarded requests through an HTTP(S) forward proxy CONNECT to the validated IP while keeping the original TLS name and `Host`. SOCKS proxies resolve names themselves; use an HTTP(S) proxy where pinning is required.
+- **Signed relays**: relay requests are signed. Pools deployed without a relay secret are flagged in the dashboard and rejected for guarded custom upstreams.
+- **Secret masking**: URL credentials and custom header values are masked in settings, provider, Headroom and proxy-pool responses. Saving a masked value keeps the stored one; changing the URL requires re-entering its credentials.
+- **Request body limits**: JSON inference routes have byte limits (`NINEROUTER_<ROUTE>_MAX_BODY_SIZE`) and return an OpenAI-style 413 when exceeded.
+- **MITM server launch**: the privileged child verifies and runs the same server bytes, so the file cannot be swapped between check and launch. The sudo password no longer uses a guessable fallback key.
+- **Dashboard and login**: tighter dashboard guard, login limiter and settings validation; enterprise backup and service hardening scripts handle more edge cases.
+
+## Upgrade notes
+- Redeploy relay pools created before this version, move their connections to the new pool and delete the old deployment.
+- Re-enter the MITM sudo password once after upgrading.
+- With dashboard login disabled, set `BASE_URL` to reach the dashboard from the LAN.
+- `NINEROUTER_H2C_MAX_BODY_SIZE` defaults to 1 MiB.
+- Gemini CLI ignores a client-supplied project.
+- After restoring a `--no-secrets` backup, re-enter stored passwords.
+
 # v0.5.123-enterprise.39 (2026-12-04)
 
 ## Security
