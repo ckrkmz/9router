@@ -1,3 +1,11 @@
+# v0.5.123-enterprise.41 (2026-12-14)
+
+## Fixed
+- **Gateway key backup cleanup**: the release now ships `sql.js`'s `sql-wasm.wasm`. Before this, cleanup of migration backups failed on every start (`[DB][migrate] Gateway key backup cleanup failed`) and logged an `unhandledRejection`. sql.js now loads its wasm up front, so a missing file is a normal, logged error.
+
+## Upgrade notes
+- No action needed. On the first start, older migration backups under `db/backups/` are scrubbed of gateway key material once.
+
 # v0.5.123-enterprise.40 (2026-12-14)
 
 ## Security
