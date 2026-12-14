@@ -2,20 +2,23 @@ import codexProvider from "open-sse/providers/registry/codex.js";
 import { refreshCodexToken, updateProviderCredentials } from "@/sse/services/tokenRefresh";
 import { withCodexReviewModels } from "open-sse/providers/models/helpers.js";
 
+// Prevent recursive /models requests between connected 9router instances.
+export const INTERNAL_MODELS_FETCH_HEADER = "x-9r-internal-models-fetch";
+
 export const parseOpenAIStyleModels = (data, fallback = []) => {
   if (Array.isArray(data)) return data;
   return data?.data || data?.models || data?.results || fallback;
 };
 
 // Generic custom resolver for OAuth providers that need refresh-on-401 + token persist.
-export const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) => async (connection) => {
+export const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) => async (connection, options = {}) => {
   const { accessToken, refreshToken } = connection;
   if (!accessToken) {
     return { error: "No valid token found", status: 401 };
   }
   let warning;
   try {
-    let response = await fetchFn(accessToken, connection);
+    let response = await fetchFn(accessToken, connection, options);
     if (!response.ok && (response.status === 401 || response.status === 403) && refreshToken) {
       const refreshed = await refreshFn(connection);
       if (refreshed?.accessToken) {
@@ -26,21 +29,22 @@ export const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) 
         });
         connection.accessToken = refreshed.accessToken;
         if (refreshed.refreshToken) connection.refreshToken = refreshed.refreshToken;
-        response = await fetchFn(refreshed.accessToken, connection);
+        options.signal?.throwIfAborted();
+        response = await fetchFn(refreshed.accessToken, connection, options);
       }
     }
     if (response.ok) {
       const data = await response.json();
-      const models = parseFn(data);
+      const models = parseFn(data, options);
       return { models };
     } else {
       const errorText = await response.text();
       warning = `${errorLabel}: ${response.status} ${errorText}`;
-      console.log(`${errorLabel} (falling back to static):`, errorText);
+      console.warn("[provider models]", connection.provider, response.status);
     }
   } catch (error) {
     warning = `${errorLabel}: ${error.message}`;
-    console.log(`${errorLabel} (falling back to static):`, error.message);
+    console.warn("[provider models]", connection.provider, 500);
   }
   return { models: [], warning };
 };
@@ -61,11 +65,11 @@ function parseCodexModels(data) {
 }
 
 const fetchCodexModels = buildOAuthResolver({
-  refreshFn: (conn) => refreshCodexToken(conn.refreshToken),
-  fetchFn: (token) => fetch(CODEX_MODELS_URL, {
+  refreshFn: (conn) => refreshCodexToken(conn.refreshToken, null),
+  fetchFn: (token, _connection, { signal }) => fetch(CODEX_MODELS_URL, {
     method: "GET",
     cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
     headers: {
       "Content-Type": "application/json",
       "Accept": "application/json",
@@ -80,9 +84,9 @@ const fetchCodexModels = buildOAuthResolver({
 // Both route bundles can request the same account at once. Share the fetch,
 // including the 401 retry, so only one request rotates its refresh token.
 const pending = globalThis.__nineRouterCodexCatalogRequests ??= new Map();
-export function resolveCodexModels(connection) {
+export function resolveCodexModels(connection, options) {
   if (!pending.has(connection.id)) {
-    pending.set(connection.id, fetchCodexModels(connection).finally(() => pending.delete(connection.id)));
+    pending.set(connection.id, fetchCodexModels(connection, options).finally(() => pending.delete(connection.id)));
   }
   return pending.get(connection.id);
 }

@@ -65,6 +65,7 @@ export async function GET() {
     const seenRouted = new Set(models.map((m) => m.routedModel));
     const customModels = customRows.filter((m) => {
       if (!modelLabel(m?.id, "") || !modelLabel(m?.providerAlias, "") || (m.kind || m.type || "llm") !== "llm") return false;
+      if (Array.isArray(disabled[m.providerAlias]) && disabled[m.providerAlias].includes(m.id)) return false;
       if (seenRouted.has(`${m.providerAlias}/${m.id}`)) return false;
       return !seenFull.has(`${m.providerAlias}/${m.id}`);
     });

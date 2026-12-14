@@ -10,6 +10,8 @@ import ProviderIcon from "@/shared/components/ProviderIcon";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
 import { cn } from "@/shared/utils/cn";
 import { useTf } from "@/i18n/runtime";
+import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
+import ModelDiscoveryPanel from "./ModelDiscoveryPanel";
 
 const FIELDS = [
   { key: "input", label: "Input", hint: "per 1M prompt tokens" },
@@ -186,6 +188,7 @@ EditPricingModal.propTypes = { row: PropTypes.object.isRequired, onClose: PropTy
 
 export default function PricingPage() {
   const tf = useTf();
+  const isAdmin = useDashboardRole()?.role === "admin";
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState("all");
@@ -291,6 +294,8 @@ export default function PricingPage() {
           </Button>
         </div>
       </div>
+
+      {isAdmin && <ModelDiscoveryPanel />}
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi label="Models in use" value={stats.inUse} sub={tf("last {days} days", { days: data?.days ?? 30 })} />

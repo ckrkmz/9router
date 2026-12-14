@@ -103,8 +103,10 @@ export default function NotificationBell({ admin }) {
           <ul className="divide-y divide-border-subtle">
             {page.notifications.map((n) => (
               <li key={n.id} className="border-b border-border-subtle px-4 py-2.5 text-[13px] last:border-0 hover:bg-surface-2/50">
-                <strong className="font-medium">{translate(eventLabels[n.type])}</strong> ·{" "}
-                <span>{translate(n.state === "open" ? "Open incident" : "Resolved")}</span>
+                <strong className="font-medium">{translate(eventLabels[n.type])}</strong>
+                {n.state !== "info" && (
+                  <> · <span>{translate(n.state === "open" ? "Open incident" : "Resolved")}</span></>
+                )}
                 <div className="break-words text-text-muted">
                   {n.label} {n.target}
                 </div>

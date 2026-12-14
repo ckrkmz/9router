@@ -1,3 +1,19 @@
+# Unreleased
+
+## Added
+- **Automatic model discovery**: every 6 hours 9Router reads the live model catalog of each provider it has an active connection to and adds new chat models as custom models, so new upstream models (for example `cx/gpt-6.3-astra`) are usable without a release. Each run that adds models raises one dashboard notification and writes a `system` audit entry per model. **Pricing → Model discovery** shows recent additions and has **Run discovery now** (admin only).
+- **Codex `gpt-6.3-astra`** and its extended-context variant `gpt-6.3-astra[1m]`.
+
+## Security
+- Gateway keys with an explicit model allowlist gain no access to discovered models.
+- A deleted discovered model is never re-added; a disabled model is skipped.
+- Catalogs that yield more than `MODEL_DISCOVERY_MAX_NEW` (default 25) new models in one run (typical for aggregators) are not added; a notification points to the provider page instead.
+- Discovery logs only provider and status, never upstream bodies or credentials. Gemini's API key moved from the URL query to the `x-goog-api-key` header.
+- Disabled custom models no longer appear in `/v1/models` or `/api/models`.
+
+## Upgrade notes
+- New env: `MODEL_DISCOVERY=off` disables the schedule, `MODEL_DISCOVERY_INTERVAL_HOURS` (1–168, default 6), `MODEL_DISCOVERY_MAX_NEW` (default 25).
+
 # v0.5.123-enterprise.41 (2026-12-14)
 
 ## Fixed

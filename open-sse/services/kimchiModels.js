@@ -112,7 +112,7 @@ async function fetchKimchiCatalogRaw(token, endpoint, options = {}) {
     : controller.signal;
 
   try {
-    const response = await proxyAwareFetch(url, {
+    const response = await (options.fetchImpl ?? proxyAwareFetch)(url, {
       method: "GET",
       headers: {
         "Accept": "application/json",

@@ -34,6 +34,7 @@ export default defineConfig({
   resolve: {
     // Use array form so subpath aliases (e.g. "@/lib/db/index.js") resolve correctly.
     alias: [
+      { find: "server-only", replacement: resolve(__dirname, "../node_modules/next/dist/compiled/server-only/empty.js") },
       { find: /^open-sse\//, replacement: resolve(__dirname, "../open-sse") + "/" },
       { find: "open-sse", replacement: resolve(__dirname, "../open-sse") },
       { find: /^@\//, replacement: resolve(__dirname, "../src") + "/" },

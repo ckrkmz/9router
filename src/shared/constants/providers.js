@@ -132,6 +132,13 @@ export function getProviderAlias(providerId) {
   return provider?.alias || providerId;
 }
 
+// Custom model and disabled model rows use the node ID for compatible providers.
+export function getProviderStorageAlias(providerId) {
+  return isOpenAICompatibleProvider(providerId) || isAnthropicCompatibleProvider(providerId)
+    ? providerId
+    : getProviderAlias(providerId);
+}
+
 // Alias to ID mapping (for quick lookup)
 export const ALIAS_TO_ID = Object.values(AI_PROVIDERS).reduce((acc, p) => {
   acc[p.alias] = p.id;

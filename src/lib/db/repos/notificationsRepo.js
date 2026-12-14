@@ -11,6 +11,13 @@ function inbox(db, before = null) {
     unread: db.get("SELECT count(*) AS n FROM notifications WHERE readAt IS NULL").n };
 }
 
+// One-time inbox notices do not participate in incident reconciliation
+// or fan out to webhooks and other delivery channels.
+export function writeInboxNotice(db, { type, target, label, at }) {
+  db.run(`INSERT INTO notifications(type,target,subject,label,severity,state,firstAt,lastAt)
+    VALUES(?,?,?,?,'info','info',?,?)`, [type, target, type, label, at, at]);
+}
+
 const muted = (db, type, target, now) => db.get(`SELECT 1 FROM notificationMutes WHERE untilAt>?
   AND (type IS NULL OR type=?) AND (target IS NULL OR target=?) LIMIT 1`, [now, type, target]);
 

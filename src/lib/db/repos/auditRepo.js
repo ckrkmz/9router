@@ -3,10 +3,13 @@ async function auditDatabase() {
   return getAdapter();
 }
 
-export async function insertAuditEntry({ actorRole, actor, action, target, result, ip, detail }) {
-  const db = await auditDatabase();
+export function writeAuditEntry(db, { actorRole, actor, action, target, result, ip, detail }) {
   db.run("INSERT INTO auditLog(timestamp,actorRole,actor,action,target,result,ip,detail) VALUES(?,?,?,?,?,?,?,?)",
     [new Date().toISOString(), actorRole, actor, action, target, result, ip, JSON.stringify(detail)]);
+}
+
+export async function insertAuditEntry(entry) {
+  writeAuditEntry(await auditDatabase(), entry);
 }
 
 export async function listAuditEntries({ startDate, endDate, action, page, pageSize }) {

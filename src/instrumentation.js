@@ -33,6 +33,8 @@ export async function register() {
       const { ensureInitialPassword } = await import("@/lib/auth/dashboardPassword");
       await ensureInitialPassword();
       startNotifications();
+      const { startModelDiscovery } = await import("@/lib/modelDiscovery/sync.js");
+      startModelDiscovery();
     }
 
     // Server-only: lets capabilities.js read the synced catalog without pulling

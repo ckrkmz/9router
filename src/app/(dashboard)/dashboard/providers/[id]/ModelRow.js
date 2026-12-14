@@ -61,7 +61,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
               {copied === `model-${model.id}` ? "Copied!" : "Copy"}
             </span>
           </div>
-          {isCustom ? (
+          {isCustom && (
             <button
               onClick={onDeleteAlias}
               className="rounded-[8px] p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-danger/10 hover:text-danger sm:opacity-0 sm:group-hover:opacity-100"
@@ -69,15 +69,16 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
             >
               <span className="material-symbols-outlined text-[13px]">close</span>
             </button>
-          ) : onDisable ? (
+          )}
+          {onDisable && (
             <button
               onClick={onDisable}
               className="rounded-[8px] p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-danger/10 hover:text-danger sm:opacity-0 sm:group-hover:opacity-100"
               title="Disable this model"
             >
-              <span className="material-symbols-outlined text-[13px]">close</span>
+              <span className="material-symbols-outlined text-[13px]">{isCustom ? "block" : "close"}</span>
             </button>
-          ) : null}
+          )}
         </div>
       </div>
     </div>

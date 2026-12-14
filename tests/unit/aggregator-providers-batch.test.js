@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -7,6 +7,7 @@ import REGISTRY from "../../open-sse/providers/registry/index.js";
 import { PROVIDERS } from "../../open-sse/providers/index.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
+import { listConnectionModels } from "@/lib/modelDiscovery/listConnectionModels.js";
 
 /**
  * OpenAI-compatible aggregator providers. Each was verified by probing the
@@ -95,26 +96,17 @@ describe("provider icons", () => {
 });
 
 describe("authenticated model discovery", () => {
-  const ROUTE = join(
-    dirname(fileURLToPath(import.meta.url)), "..", "..",
-    "src", "app", "api", "providers", "[id]", "models", "route.js"
-  );
-  const source = readFileSync(ROUTE, "utf8");
-
-  it("registers every batch provider in the /models resolver", () => {
-    // Without an entry here the route answers
-    // 400 "Provider X does not support models listing" and live discovery
-    // silently fails once a key is saved.
-    for (const p of BATCH.map((x) => x.id)) {
-      expect(source).toContain(`${p}: createOpenAIModelsConfig(`);
-    }
-  });
-
-  it("points each entry at that provider's own /models URL", () => {
-    for (const p of BATCH) {
-      const line = source.split("\n").find((l) => l.trim().startsWith(`${p.id}: createOpenAIModelsConfig(`));
-      expect(line, `no models entry for ${p.id}`).toBeTruthy();
-      expect(line).toContain(p.modelsUrl);
+  it.each(BATCH)("$id lists models at its authenticated upstream endpoint", async ({ id, modelsUrl }) => {
+    const models = [{ id: "vendor/chat" }];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ data: models }));
+    try {
+      expect(await listConnectionModels({ provider: id, apiKey: "example-key" })).toEqual({ models });
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(modelsUrl, expect.objectContaining({
+        method: "GET",
+        headers: expect.objectContaining({ Authorization: "Bearer example-key" }),
+      }));
+    } finally {
+      fetchMock.mockRestore();
     }
   });
 });

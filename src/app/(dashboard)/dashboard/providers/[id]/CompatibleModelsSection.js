@@ -4,7 +4,7 @@ import { useState } from "react";
 import PropTypes from "prop-types";
 import { Button } from "@/shared/components";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, testStatus, isTesting }) {
+function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, testStatus, isTesting, disabled, onToggleDisabled }) {
   const borderColor = testStatus === "ok"
     ? "border-green-500/40"
     : testStatus === "error"
@@ -60,6 +60,16 @@ function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias,
           )}
         </div>
       </div>
+      {onToggleDisabled && (
+        <button
+          type="button"
+          onClick={onToggleDisabled}
+          className="rounded-[8px] p-1 text-text-muted hover:bg-bg-alt hover:text-primary"
+          title={disabled ? "Restore model" : "Disable model"}
+        >
+          <span className="material-symbols-outlined text-[13px]">{disabled ? "restart_alt" : "block"}</span>
+        </button>
+      )}
       <button
         onClick={onDeleteAlias}
         className="p-1 hover:bg-rose-500/12 rounded-[8px] text-danger"
@@ -71,7 +81,7 @@ function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias,
   );
 }
 
-export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, customModels, copied, onCopy, onDeleteAlias, onAddCustomModel, onDeleteCustomModel, connections, isAnthropic }) {
+export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, customModels, copied, onCopy, onDeleteAlias, onAddCustomModel, onDeleteCustomModel, connections, isAnthropic, disabledModelIds = [], onDisable, onEnable }) {
   const [newModel, setNewModel] = useState("");
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -203,7 +213,9 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
               copied={copied}
               onCopy={onCopy}
               onDeleteAlias={() => source === "custom" ? onDeleteCustomModel(id) : onDeleteAlias(alias)}
-              onTest={connections.length > 0 ? () => handleTestModel(id) : undefined}
+              onTest={connections.length > 0 && !disabledModelIds.includes(id) ? () => handleTestModel(id) : undefined}
+              disabled={disabledModelIds.includes(id)}
+              onToggleDisabled={source === "custom" ? () => (disabledModelIds.includes(id) ? onEnable(id) : onDisable(id)) : undefined}
               testStatus={modelTestResults[id]}
               isTesting={testingModelId === id}
             />
@@ -224,6 +236,9 @@ CompatibleModelsSection.propTypes = {
   onDeleteAlias: PropTypes.func.isRequired,
   onAddCustomModel: PropTypes.func.isRequired,
   onDeleteCustomModel: PropTypes.func.isRequired,
+  disabledModelIds: PropTypes.arrayOf(PropTypes.string),
+  onDisable: PropTypes.func.isRequired,
+  onEnable: PropTypes.func.isRequired,
   connections: PropTypes.arrayOf(PropTypes.shape({
     id: PropTypes.string,
     isActive: PropTypes.bool,

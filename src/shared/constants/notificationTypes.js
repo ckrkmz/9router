@@ -5,6 +5,7 @@ export const severity = Object.freeze({
 });
 export const EVENT_TYPES = Object.keys(severity);
 export const eventLabels = {
+  "model.discovery": "Model discovery",
   "key.quota.80": "Key quota at 80%", "key.quota.100": "Key quota exhausted", "key.expiring": "Key expires within 72 hours",
   "provider.unavailable": "Provider unavailable for 15 minutes", "provider.needs_reauth": "Provider sign-in required",
   "errors.high": "High request error rate", "health.failed": "Gateway health check failed",

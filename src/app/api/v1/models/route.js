@@ -1,5 +1,6 @@
 import { codexListingFilter } from "@/lib/codexListingCatalog";
-import { parseOpenAIStyleModels } from "@/lib/providerModelResolvers";
+import { INTERNAL_MODELS_FETCH_HEADER, parseOpenAIStyleModels } from "@/lib/providerModelResolvers";
+import { isSelectableOpenCodeFreeModel } from "@/lib/providerCatalogFilters.js";
 import { catalogCapsResolver, catalogProviderId } from "@/lib/modelCatalogCaps";
 import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS, getModelKind } from "@/shared/constants/models";
 import {
@@ -74,15 +75,8 @@ const LIVE_MODEL_RESOLVERS = {
       if (!res.ok) return null;
       const data = await res.json();
       const raw = Array.isArray(data?.models) ? data.models : Array.isArray(data?.data) ? data.data : [];
-      const KNOWN_FREE = new Set(["big-pickle"]);
-      const DEAD = new Set(["deepseek-v4-flash-free"]);
       const models = raw
-        .filter((m) => {
-          const id = m?.id || m?.name;
-          if (typeof id !== "string") return false;
-          return id.endsWith("-free") || KNOWN_FREE.has(id);
-        })
-        .filter((m) => !DEAD.has(m?.id || m?.name))
+        .filter((m) => isSelectableOpenCodeFreeModel(m?.id || m?.name))
         .map((m) => {
           const id = m.id || m.name;
           const caps = {};
@@ -219,10 +213,6 @@ function discoverModels(connection, kind, resolve) {
   discoveryCache.set(key, entry);
   return entry.result;
 }
-
-// Header sent by fetchCompatibleModelIds to detect cross-instance /models fetches
-// and break recursive loops between 9router instances connected to each other.
-const INTERNAL_MODELS_FETCH_HEADER = "x-9r-internal-models-fetch";
 
 // LLM kind sentinel — combos/models with no explicit kind default to LLM
 const LLM_KIND = "llm";
@@ -499,6 +489,7 @@ export async function buildModelsList(kindFilter, options = {}) {
 
       const modelId = String(customModel.id).trim();
       if (!modelId) continue;
+      if (isDisabled(providerAlias, modelId)) continue;
 
       const caps = resolveCaps(providerAlias, modelId);
       models.push({
