@@ -846,3 +846,64 @@ export async function refreshNousToken(refreshToken, log) {
     }
   }, log);
 }
+
+// GitLab instances can be self-hosted, so the token endpoint comes from the baseUrl
+// stored at login. Only http(s) URLs without embedded credentials are accepted.
+export function resolveGitLabTokenUrl(providerSpecificData) {
+  const oauth = PROVIDER_OAUTH.gitlab || {};
+  const raw = providerSpecificData?.baseUrl || oauth.defaultBaseUrl;
+  if (!raw || !oauth.tokenUrlPath) return null;
+  let base;
+  try { base = new URL(raw); } catch { return null; }
+  if (!["https:", "http:"].includes(base.protocol) || base.username || base.password) return null;
+  const path = base.pathname.replace(/\/+$/, "");
+  return `${base.origin}${path}${oauth.tokenUrlPath}`;
+}
+
+export async function refreshGitLabToken(credentials, log) {
+  const refreshToken = credentials?.refreshToken;
+  if (!refreshToken) return null;
+  const data = credentials.providerSpecificData || {};
+  const url = resolveGitLabTokenUrl(data);
+  if (!url || !data.clientId) {
+    log?.warn?.("TOKEN_REFRESH", "GitLab refresh needs a valid baseUrl and clientId; reconnect the account");
+    return null;
+  }
+
+  return dedupRefresh("gitlab", refreshToken, async () => {
+    try {
+      const body = new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+        client_id: data.clientId,
+      });
+      if (data.clientSecret) body.set("client_secret", data.clientSecret);
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body,
+        signal: AbortSignal.timeout(30000),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => "");
+        const failure = classifyOAuthRefreshError(errorText, response.status);
+        log?.error?.("TOKEN_REFRESH", "Failed to refresh GitLab token", { status: response.status, code: failure.code });
+        return failure.permanent
+          ? { error: "invalid_grant", status: response.status, error_description: failure.description }
+          : null;
+      }
+
+      const tokens = await response.json();
+      if (!tokens?.access_token) return null;
+      return {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token || refreshToken,
+        expiresIn: tokens.expires_in,
+      };
+    } catch (error) {
+      log?.error?.("TOKEN_REFRESH", `Error refreshing GitLab token: ${error.message}`);
+      return null;
+    }
+  }, log);
+}
