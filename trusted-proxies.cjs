@@ -68,4 +68,15 @@ function resolveClientIp(socketIp, forwardedFor, trusted, { realIp, hasForwardin
   return null;
 }
 
-module.exports = { isLoopbackIp, normalizeIp, parseTrustedProxies, resolveClientIp };
+// Headers that describe the original scheme/host/port. Next and the dashboard derive the
+// Secure cookie flag and (without BASE_URL) the public origin from them, so a direct
+// client must not be able to set them; only a trusted proxy hop may.
+const FORWARDING_HEADERS = ["forwarded", "x-forwarded-proto", "x-forwarded-host", "x-forwarded-port"];
+
+function stripUntrustedForwarding(headers, socketIp, trusted) {
+  if (socketIp && trusted.isTrusted(socketIp)) return headers;
+  for (const header of FORWARDING_HEADERS) delete headers[header];
+  return headers;
+}
+
+module.exports = { isLoopbackIp, normalizeIp, parseTrustedProxies, resolveClientIp, stripUntrustedForwarding };

@@ -3,7 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { pathToFileURL } = require("url");
-const { parseTrustedProxies, resolveClientIp } = require("./trusted-proxies.cjs");
+const { parseTrustedProxies, resolveClientIp, stripUntrustedForwarding } = require("./trusted-proxies.cjs");
 const { validateDashboardStartup, resolveH2cBodyLimit } = require("./startup-config.cjs");
 
 const origCreate = http.createServer.bind(http);
@@ -80,6 +80,7 @@ http.createServer = (...args) => {
       realIp: req.headers["x-real-ip"],
       hasForwarding: viaProxy,
     });
+    stripUntrustedForwarding(req.headers, socketIp, getTrustedProxies());
     delete req.headers["x-9r-real-ip"];
     delete req.headers["x-forwarded-for"];
     delete req.headers["x-real-ip"];
