@@ -140,6 +140,27 @@ Build this fork's Dockerfile and persist `/app/data`. The image defaults to port
 4. For an interactive installation, start the packaged CLI with `9router --host 127.0.0.1` and open `http://localhost:20128/dashboard`. For the systemd installation, start the service using the next section instead; do not run both on the same port. The default CLI bind address is `0.0.0.0`; choose the host deliberately. Generated and legacy default passwords require a password change; change any initial password promptly.
 5. Verify `curl http://localhost:20128/api/health` returns `{"ok":true}`. Source installations use port `20127` unless configured differently.
 
+### First sign-in on a remote host or in Docker
+
+A generated or legacy default password can only be changed from a browser on the 9Router host itself: the request must come from a loopback peer, with a loopback `Host` and `Origin`. Remote sign-in is refused until it is changed. Choose one of these paths:
+
+- **SSH tunnel (Linux service or CLI).** Forward the port to your workstation and open the dashboard through the tunnel, so the server sees a loopback peer:
+
+  ```bash
+  ssh -L 20128:127.0.0.1:20128 <user>@<server>
+  ```
+
+  Then open `http://localhost:20128/dashboard`, sign in with the one-time password from `DATA_DIR/initial-password`, and change it. Do not use a reverse proxy for this step: proxied requests are not treated as local.
+- **Unique `INITIAL_PASSWORD` (required for Docker in practice).** Inside a container, requests arrive from the Docker bridge, not loopback, even through an SSH tunnel. Set a strong, unique `INITIAL_PASSWORD` before the first start; it is not a default password, so it can be used from a remote browser without the local change step. Change it after the first sign-in and remove it from the environment. Docker also needs `JWT_SECRET`, because the container binds `0.0.0.0`.
+
+### Provider sign-in on a remote host
+
+Browser OAuth for some providers returns to a callback on `127.0.0.1` of the machine running 9Router. When the dashboard is opened from another computer, that callback cannot be reached and the dialog keeps waiting. Use these paths instead:
+
+- **Trae, Windsurf:** in the connection dialog choose **Paste token** instead of **Sign in with browser**. Trae takes the `Cloud-IDE-JWT` value from an authenticated trae.ai request; Windsurf takes the `sk-ws-...` key shown by the IDE command "Windsurf: Provide Auth Token".
+- **Xiaomi MiMo:** browser OAuth needs the callback on the 9Router host and has no paste fallback. On a remote host, add the connection with an API key from the MiMo platform console instead.
+- Providers whose dialog offers a callback URL field (for example Codex) work remotely: copy the final URL from the browser address bar into that field.
+
 ## Linux systemd service
 
 For Path A, install the verified package and prepare the dedicated user, data directory and root-only environment file as described above. Find the absolute Node path with `command -v node` and the package root with `sudo npm root -g`.
@@ -338,6 +359,8 @@ To uninstall, stop and disable `9router.service` and, if installed, `9router-upd
 | Startup rejects SQLite | Use Node 22.5 or newer, install `better-sqlite3`, or explicitly accept the `ALLOW_SQLJS=1` durability tradeoff. |
 | Startup rejects a non-loopback bind | Set a strong `JWT_SECRET` in the service environment. |
 | Password not found | Confirm the actual `DATA_DIR` and service user; check whether `INITIAL_PASSWORD` was set and whether a prior password already exists. The CLI Settings menu can reset the password and create a new one-time file; see [enterprise administration](enterprise-operations.md). |
+| "The initial password must be changed before remote access" | Change it through an SSH tunnel, or set a unique `INITIAL_PASSWORD` (Docker); see [First sign-in on a remote host or in Docker](#first-sign-in-on-a-remote-host-or-in-docker). |
+| Provider browser sign-in keeps waiting on a remote host | Use the paste-token or API key path; see [Provider sign-in on a remote host](#provider-sign-in-on-a-remote-host). |
 | Dashboard returns 403 behind a proxy | Check `tunnelDashboardAccess` and proxy trust configuration. |
 | Dashboard writes fail with origin error | Verify the browser origin, external host and scheme, and trusted `X-Forwarded-Host` and `X-Forwarded-Proto`. Do not disable origin protection as a workaround. |
 | Update signature or checksum fails | Stop; do not install. Independently verify the signer, version and matching assets, then inspect the updater journal. |
