@@ -155,6 +155,13 @@ export function createSSEStream(options = {}) {
   };
 
   return new TransformStream({
+    // A stream cut short (client disconnect, stall abort, upstream reset) skips
+    // flush(). Record what was received so the request is not left "in progress"
+    // with no usage. Never throws: cancellation must always complete.
+    cancel() {
+      try { finalizeStream(); } catch { /* best-effort accounting */ }
+    },
+
     transform(chunk, controller) {
       if (!ttftAt) ttftAt = Date.now();
       const text = decoder.decode(chunk, { stream: true });
