@@ -204,6 +204,7 @@ describe("Codex reset credits", () => {
       "token",
       expect.any(String),
       expect.objectContaining({ strictProxy: false }),
+      {},
     );
   });
 });

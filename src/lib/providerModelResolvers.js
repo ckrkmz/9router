@@ -1,4 +1,5 @@
 import codexProvider from "open-sse/providers/registry/codex.js";
+import { codexIdentityHeaders } from "open-sse/utils/codexIdentity.js";
 import { refreshCodexToken, refreshRejectedCredentials } from "@/sse/services/tokenRefresh";
 import { withCodexReviewModels } from "open-sse/providers/models/helpers.js";
 
@@ -64,15 +65,15 @@ function parseCodexModels(data) {
 
 const fetchCodexModels = buildOAuthResolver({
   refreshFn: (conn) => refreshCodexToken(conn.refreshToken, null),
-  fetchFn: (token, _connection, { signal }) => fetch(CODEX_MODELS_URL, {
+  fetchFn: (token, connection, { signal }) => fetch(CODEX_MODELS_URL, {
     method: "GET",
     cache: "no-store",
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
     headers: {
+      ...codexIdentityHeaders(connection?.providerSpecificData),
       "Content-Type": "application/json",
       "Accept": "application/json",
       "Authorization": `Bearer ${token}`,
-      "originator": "codex_cli_rs"
     }
   }),
   parseFn: parseCodexModels,

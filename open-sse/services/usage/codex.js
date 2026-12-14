@@ -4,6 +4,7 @@
 
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { U, parseResetTime, toFiniteNumber } from "./shared.js";
+import { codexIdentityHeaders } from "../../utils/codexIdentity.js";
 
 // Codex (OpenAI) API config
 const CODEX_CONFIG = {
@@ -26,10 +27,6 @@ function errorMessage(value, fallback) {
   if (typeof value === "string") return value;
   if (typeof value.message === "string") return value.message;
   return JSON.stringify(value);
-}
-
-function getCodexAccountId(providerSpecificData) {
-  return providerSpecificData?.workspaceId || providerSpecificData?.accountId || providerSpecificData?.chatgptAccountId || null;
 }
 
 function getCodexRateLimitBody(snapshot) {
@@ -104,11 +101,12 @@ function getCodexSparkRateLimit(data) {
   }) || null;
 }
 
-export async function getCodexUsage(accessToken, proxyOptions = null) {
+export async function getCodexUsage(accessToken, proxyOptions = null, providerSpecificData = null) {
   try {
     const response = await proxyAwareFetch(CODEX_CONFIG.usageUrl, {
       method: "GET",
       headers: {
+        ...codexIdentityHeaders(providerSpecificData),
         "Authorization": `Bearer ${accessToken}`,
         "Accept": "application/json",
       },
@@ -147,14 +145,12 @@ export async function getCodexRateLimitResetCredits(accessToken, proxyOptions = 
     throw new Error("No Codex access token available. Please re-authorize the connection.");
   }
 
-  const accountId = getCodexAccountId(providerSpecificData);
   const headers = {
+    ...codexIdentityHeaders(providerSpecificData),
     "Authorization": `Bearer ${accessToken}`,
     "Accept": "application/json",
     "OpenAI-Beta": "codex-1",
-    "originator": "codex_cli_rs",
   };
-  if (accountId) headers["ChatGPT-Account-ID"] = accountId;
 
   const response = await proxyAwareFetch(CODEX_CONFIG.resetCreditsUrl, {
     method: "GET",
@@ -185,7 +181,7 @@ export async function getCodexRateLimitResetCredits(accessToken, proxyOptions = 
 }
 
 // Consume one Codex rate-limit reset credit (irreversible, spends 1 credit)
-export async function consumeCodexRateLimitResetCredit(accessToken, redeemRequestId, proxyOptions = null) {
+export async function consumeCodexRateLimitResetCredit(accessToken, redeemRequestId, proxyOptions = null, providerSpecificData = null) {
   if (!accessToken) {
     throw new Error("No Codex access token available. Please re-authorize the connection.");
   }
@@ -199,6 +195,7 @@ export async function consumeCodexRateLimitResetCredit(accessToken, redeemReques
     response = await proxyAwareFetch(CODEX_CONFIG.resetCreditsConsumeUrl, {
       method: "POST",
       headers: {
+        ...codexIdentityHeaders(providerSpecificData),
         "Authorization": `Bearer ${accessToken}`,
         "Accept": "application/json",
         "Content-Type": "application/json",
