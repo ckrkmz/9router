@@ -172,7 +172,69 @@ function waitForPidsExit(pids, { isAlive = isPidAlive, ...opts } = {}) {
   return pollUntil(() => pids.every((pid) => !isAlive(pid)), opts);
 }
 
+// Windows `netstat -ano` rows: Proto, Local, Foreign, State, PID. Match the exact
+// port (":20128" must not match ":201280") and listening sockets only.
+function parseNetstatListeners(output, port) {
+  const pids = new Set();
+  for (const line of String(output || "").split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length < 5 || cols[0].toUpperCase() !== "TCP" || cols[3].toUpperCase() !== "LISTENING") continue;
+    const local = cols[1].match(/:(\d+)$/);
+    const pid = toPid(Number(cols[4]));
+    if (local && Number(local[1]) === Number(port) && pid) pids.add(pid);
+  }
+  return [...pids];
+}
+
+function findPortListenerPids(port, { platform = process.platform, exec = execFileSync } = {}) {
+  const opts = { encoding: "utf8", windowsHide: true, timeout: EXE_LOOKUP_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] };
+  try {
+    if (platform === "win32") return parseNetstatListeners(exec("netstat", ["-ano", "-p", "TCP"], opts), port);
+    const out = exec("lsof", ["-nP", `-tiTCP:${port}`, "-sTCP:LISTEN"], opts);
+    return [...new Set(String(out).split(/\s+/).map(Number).filter(toPid))];
+  } catch {
+    return []; // lsof exits 1 when nothing listens
+  }
+}
+
+function processLocation(pid, { platform, exec, readlink }) {
+  const opts = { encoding: "utf8", windowsHide: true, timeout: EXE_LOOKUP_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] };
+  if (platform === "linux") return readlink(`/proc/${pid}/cwd`);
+  if (platform === "win32") {
+    return exec("powershell", ["-NoProfile", "-NonInteractive", "-Command",
+      `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], opts);
+  }
+  const line = String(exec("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], opts))
+    .split(/\r?\n/).find((l) => l.startsWith("n"));
+  return line ? line.slice(1) : "";
+}
+
+// True only when the process is this install's server: its working directory is
+// the app dir (Unix), or its command line runs from it (Windows). Anything else on
+// the port belongs to someone else and must not be killed.
+function isOwnAppProcess(pid, appDir, { platform = process.platform, exec = execFileSync, readlink = fs.readlinkSync } = {}) {
+  if (!toPid(pid) || !appDir) return false;
+  try {
+    const location = String(processLocation(pid, { platform, exec, readlink }) || "").trim();
+    if (!location) return false;
+    if (platform === "win32") {
+      const dir = appDir.toLowerCase().replace(/[\\/]+$/, "");
+      const cmd = location.toLowerCase();
+      return cmd.includes(dir + "\\") || cmd.includes(dir + "/") || cmd.includes(dir + "\"");
+    }
+    const dir = path.resolve(appDir);
+    const cwd = path.resolve(location);
+    return cwd === dir || cwd.startsWith(dir + path.sep);
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
+  parseNetstatListeners,
+  findPortListenerPids,
+  isOwnAppProcess,
+  killPid: defaultKillPid,
   getPidFilePath,
   writePidRecord,
   readPidRecord,

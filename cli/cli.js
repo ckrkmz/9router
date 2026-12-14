@@ -83,6 +83,9 @@ const {
   isPortInUse,
   waitForPortFree,
   waitForPidsExit,
+  findPortListenerPids,
+  isOwnAppProcess,
+  killPid,
 } = require("./src/cli/utils/launcherProcess");
 const { ensureSqliteRuntime, buildEnvWithRuntime } = require("./hooks/sqliteRuntime");
 const { ensureTrayRuntime } = require("./hooks/trayRuntime");
@@ -432,55 +435,28 @@ function killProxyByPidFile() {
   } catch { }
 }
 
-// Kill any process on specific port
-function killProcessOnPort(port) {
-  return new Promise((resolve) => {
-    try {
-      const platform = process.platform;
-      let pid;
-
-      if (platform === "win32") {
-        try {
-          const output = execSync(`netstat -ano | findstr :${port}`, {
-            encoding: 'utf8',
-            shell: true,
-            windowsHide: true,
-            timeout: 5000
-          }).trim();
-          const lines = output.split('\n').filter(l => l.includes('LISTENING'));
-          if (lines.length > 0) {
-            pid = lines[0].trim().split(/\s+/).pop();
-            execSync(`taskkill /F /PID ${pid} 2>nul`, { stdio: 'ignore', shell: true, windowsHide: true, timeout: 3000 });
-          }
-        } catch (e) {
-          // Port is free or error
-        }
-      } else {
-        // macOS/Linux
-        try {
-          const pidOutput = execSync(`lsof -ti:${port}`, {
-            encoding: 'utf8',
-            stdio: ['pipe', 'pipe', 'ignore']
-          }).trim();
-          if (pidOutput) {
-            pid = pidOutput.split('\n')[0];
-            execSync(`kill -9 ${pid} 2>/dev/null`, { stdio: 'ignore', timeout: 3000 });
-          }
-        } catch (e) {
-          // Port is free or error
-        }
-      }
-
-      // Wait for the port only when something was killed; return once it is free.
-      if (pid) waitForPortFree(port, { timeoutMs: PORT_RELEASE_WAIT_MS }).then(() => resolve());
-      else resolve();
-    } catch (err) {
-      // Silent fail - continue anyway
-      resolve();
+// Stop this install's server if it still holds the port. A different program
+// listening on the same port is reported, never killed.
+async function killProcessOnPort(port) {
+  const listeners = findPortListenerPids(port).filter((pid) => pid !== process.pid);
+  if (listeners.length === 0) return;
+  const killed = [];
+  const foreign = [];
+  for (const pid of listeners) {
+    if (!isOwnAppProcess(pid, standaloneDir)) {
+      foreign.push(pid);
+      continue;
     }
-  });
+    try {
+      killPid(pid);
+      killed.push(pid);
+    } catch { /* already gone or not permitted */ }
+  }
+  if (foreign.length > 0) {
+    console.error(`\x1b[31m❌ Port ${port} is in use by another program (PID ${foreign.join(", ")}); it was not stopped. Free the port or start with --port <port>.\x1b[0m`);
+  }
+  if (killed.length > 0) await waitForPortFree(port, { timeoutMs: PORT_RELEASE_WAIT_MS });
 }
-
 
 // Detect if running in restricted environment (Codespaces, Docker)
 function isRestrictedEnvironment() {

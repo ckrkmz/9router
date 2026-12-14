@@ -212,3 +212,64 @@ describe("waitForPidsExit", () => {
     expect(await lp.waitForPidsExit([1], { isAlive: () => true, intervalMs: 25, timeoutMs: 150 })).toBe(false);
   });
 });
+
+describe("port listener lookup", () => {
+  const NETSTAT = [
+    "  Proto  Local Address          Foreign Address        State           PID",
+    "  TCP    0.0.0.0:20128          0.0.0.0:0              LISTENING       4100",
+    "  TCP    0.0.0.0:201280         0.0.0.0:0              LISTENING       4200",
+    "  TCP    127.0.0.1:20129        0.0.0.0:0              LISTENING       4300",
+    "  TCP    127.0.0.1:51000        127.0.0.1:20128        ESTABLISHED     4400",
+    "  TCP    [::]:20128             [::]:0                 LISTENING       4100",
+  ].join("\r\n");
+
+  it("matches only the exact port in LISTENING state on Windows", () => {
+    expect(lp.parseNetstatListeners(NETSTAT, 20128)).toEqual([4100]);
+    expect(lp.parseNetstatListeners(NETSTAT, 2012)).toEqual([]);
+  });
+
+  it("asks lsof for TCP listeners only", () => {
+    const calls = [];
+    const exec = (cmd, argv) => { calls.push([cmd, ...argv]); return "321\n654\n"; };
+    expect(lp.findPortListenerPids(20128, { platform: "linux", exec })).toEqual([321, 654]);
+    expect(calls[0]).toEqual(["lsof", "-nP", "-tiTCP:20128", "-sTCP:LISTEN"]);
+  });
+
+  it("treats a failing lookup as no listener", () => {
+    const exec = () => { throw new Error("exit 1"); };
+    expect(lp.findPortListenerPids(20128, { platform: "darwin", exec })).toEqual([]);
+  });
+});
+
+describe("own app process check", () => {
+  const appDir = path.join(path.sep, "opt", "9router", "app");
+
+  it("accepts a Unix process whose working directory is the app dir", () => {
+    const readlink = () => appDir;
+    expect(lp.isOwnAppProcess(42, appDir, { platform: "linux", readlink })).toBe(true);
+  });
+
+  it("refuses an unrelated Unix process on the same port", () => {
+    const readlink = () => path.join(path.sep, "home", "dev", "other-next-app");
+    expect(lp.isOwnAppProcess(42, appDir, { platform: "linux", readlink })).toBe(false);
+    expect(lp.isOwnAppProcess(42, appDir, { platform: "linux", readlink: () => appDir + "-evil" })).toBe(false);
+  });
+
+  it("reads the working directory from lsof on macOS", () => {
+    const exec = () => `p42\nfcwd\nn${appDir}\n`;
+    expect(lp.isOwnAppProcess(42, appDir, { platform: "darwin", exec })).toBe(true);
+  });
+
+  it("checks the full command line on Windows", () => {
+    const win = "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\9router\\app";
+    const own = () => `"C:\\Program Files\\nodejs\\node.exe" --max-old-space-size=6144 ${win}\\server.js`;
+    const other = () => `"C:\\Program Files\\nodejs\\node.exe" C:\\work\\site\\server.js`;
+    expect(lp.isOwnAppProcess(42, win, { platform: "win32", exec: own })).toBe(true);
+    expect(lp.isOwnAppProcess(42, win, { platform: "win32", exec: other })).toBe(false);
+  });
+
+  it("refuses when the process cannot be inspected", () => {
+    const readlink = () => { throw new Error("EACCES"); };
+    expect(lp.isOwnAppProcess(42, appDir, { platform: "linux", readlink })).toBe(false);
+  });
+});
