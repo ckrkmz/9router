@@ -79,7 +79,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   // Define all useCallback hooks BEFORE the useEffects that reference them
 
   // Exchange tokens
-  const exchangeTokens = useCallback(async (code, state, automatic = false) => {
+  const exchangeTokens = useCallback(async (code, state) => {
     if (!authData) return;
     try {
       const res = await fetch(`/api/oauth/${provider}/exchange`, {
@@ -90,7 +90,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           redirectUri: authData.redirectUri,
           codeVerifier: authData.codeVerifier,
           state,
-          ...(automatic ? { callbackProof: authData.callbackProof ?? null } : {}),
+          // Callbacks (popup or pasted URL) prove they belong to this attempt.
+          ...(state ? { callbackProof: authData.callbackProof ?? null } : {}),
           // Zed: thread the login attempt's system_id so the stored
           // connection keeps the id sent to zed.dev (see register-session).
           ...(authData.systemId ? { systemId: authData.systemId } : {}),
@@ -593,7 +594,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
 
       if (token || code) {
         callbackProcessedRef.current = true;
-        await exchangeTokens(token || code, state, true);
+        await exchangeTokens(token || code, state);
       }
     };
 
@@ -719,7 +720,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       const state = url.searchParams.get("state");
       const errorParam = url.searchParams.get("error");
 
-      if (state && state !== authData?.state) {
+      if (!state || state !== authData?.state) {
         throw new Error("This callback does not match the current authorization attempt.");
       }
 

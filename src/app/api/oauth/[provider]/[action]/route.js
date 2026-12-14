@@ -530,6 +530,15 @@ async function postHandler(request, { params }) {
         return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
       }
 
+      // Authorization codes, pasted or automatic, must belong to the attempt this
+      // dashboard session started. Zed's code is checked against its proxy session;
+      // a stateless Kimchi browser token is an explicit token import.
+      const proofExempt = provider === "zed" || (provider === "kimchi" && !state);
+      if (!proofExempt &&
+          !await verifyProviderCallbackProof(request, body.callbackProof, { provider, state, redirectUri, codeVerifier })) {
+        return NextResponse.json({ error: "OAuth callback does not match the authorization attempt" }, { status: 400 });
+      }
+
       // Exchange code for tokens (meta carries provider-specific params, e.g. gitlab clientId/baseUrl).
       // systemId (Zed) is merged into meta so the login attempt's own id is
       // used instead of a freshly prepared one. Ignored by other providers.
