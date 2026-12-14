@@ -208,6 +208,7 @@ jobs:
             --name "$container" \
             --platform "$PLATFORM" \
             --publish 20128:20128 \
+            --env JWT_SECRET="$(openssl rand -hex 32)" \
             "${GHCR_IMAGE}@${IMAGE_DIGEST}"
 
           for attempt in {1..45}; do
@@ -324,6 +325,7 @@ jobs:
             --name "$container" \
             --platform linux/amd64 \
             --publish 20128:20128 \
+            --env JWT_SECRET="$(openssl rand -hex 32)" \
             "${GHCR_IMAGE}:${VERSION}"
 
           for attempt in {1..30}; do
