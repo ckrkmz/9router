@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import { Modal, Button, Input } from "@/shared/components";
+import ServerSearchNote from "@/shared/components/ServerSearchNote";
 
 /**
  * Cursor Auth Modal
@@ -15,11 +16,13 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
   const [importing, setImporting] = useState(false);
   const [autoDetecting, setAutoDetecting] = useState(false);
   const [autoDetected, setAutoDetected] = useState(false);
+  const [searchedOnServer, setSearchedOnServer] = useState(false);
   const [windowsManual, setWindowsManual] = useState(false);
 
   const runAutoDetect = async () => {
     setAutoDetecting(true);
     setError(null);
+    setSearchedOnServer(false);
     setAutoDetected(false);
     setWindowsManual(false);
 
@@ -35,6 +38,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
         setWindowsManual(true);
       } else {
         setError(data.error || "Could not auto-detect tokens");
+        setSearchedOnServer(Boolean(data.searchedOnServer));
       }
     } catch (err) {
       setError("Failed to auto-detect tokens");
@@ -184,6 +188,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
                 <p className="text-[13px] text-danger">{error}</p>
               </div>
             )}
+            <ServerSearchNote show={searchedOnServer} />
 
             {/* Action Buttons */}
             <div className="flex gap-2">

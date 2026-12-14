@@ -196,7 +196,7 @@ function isLoopbackPeer(request) {
   return false;
 }
 
-function isDirectLoopbackPeer(request) {
+export function isDirectLoopbackPeer(request) {
   // Stamped by custom-server.js when forwarding headers exist: request came through
   // a reverse proxy, so the loopback socket is the proxy hop, not the end-user.
   if (hasTrustedPeerHeaders(request) && request.headers.get("x-9r-via-proxy")) return false;

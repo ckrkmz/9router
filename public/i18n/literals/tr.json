@@ -2349,5 +2349,6 @@
   "Sign-in expired. Re-authorize this account.": "Oturum süresi doldu. Bu hesabı yeniden yetkilendirin.",
   "Usage limit reached. It resumes on its own when the limit resets.": "Kullanım limiti doldu. Limit sıfırlanınca kendiliğinden devam eder.",
   "The provider refused this account. Check the key or re-authorize.": "Sağlayıcı bu hesabı reddetti. Anahtarı kontrol edin veya yeniden yetkilendirin.",
-  "The provider is not responding right now. It is retried automatically.": "Sağlayıcı şu an yanıt vermiyor. Otomatik olarak yeniden denenir."
+  "The provider is not responding right now. It is retried automatically.": "Sağlayıcı şu an yanıt vermiyor. Otomatik olarak yeniden denenir.",
+  "9Router searched the computer it runs on, not the computer you are browsing from. Sign in to the app on that server, or enter the credentials manually below.": "9Router, tarayıcıyı açtığınız bilgisayarda değil, çalıştığı bilgisayarda arama yaptı. Uygulamada o sunucuda oturum açın ya da kimlik bilgilerini aşağıya elle girin."
 }

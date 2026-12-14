@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import { Modal, Button, Input } from "@/shared/components";
+import ServerSearchNote from "@/shared/components/ServerSearchNote";
 
 /**
  * Kiro Auth Method Selection Modal
@@ -20,6 +21,7 @@ export default function KiroAuthModal({ isOpen, onMethodSelect, onClose }) {
   const [importing, setImporting] = useState(false);
   const [autoDetecting, setAutoDetecting] = useState(false);
   const [autoDetected, setAutoDetected] = useState(false);
+  const [searchedOnServer, setSearchedOnServer] = useState(false);
   const [idcCredentials, setIdcCredentials] = useState(null);
 
   // Auto-detect token when import method is selected
@@ -31,6 +33,7 @@ export default function KiroAuthModal({ isOpen, onMethodSelect, onClose }) {
       setError(null);
       setAutoDetected(false);
       setIdcCredentials(null);
+      setSearchedOnServer(false);
 
       try {
         const res = await fetch("/api/oauth/kiro/auto-import");
@@ -51,6 +54,7 @@ export default function KiroAuthModal({ isOpen, onMethodSelect, onClose }) {
           }
         } else {
           setError(data.error || "Could not auto-detect token");
+          setSearchedOnServer(Boolean(data.searchedOnServer));
         }
       } catch (err) {
         setError("Failed to auto-detect token");
@@ -529,6 +533,7 @@ export default function KiroAuthModal({ isOpen, onMethodSelect, onClose }) {
                     <p className="text-[13px] text-danger">{error}</p>
                   </div>
                 )}
+                <ServerSearchNote show={searchedOnServer} />
 
                 <div className="flex gap-2">
                   <Button onClick={handleImportToken} fullWidth disabled={importing || !refreshToken.trim()}>

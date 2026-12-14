@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { noteServerSideSearch } from "@/lib/oauth/utils/autoImportLocation";
 import { access, constants } from "fs/promises";
 import { homedir } from "os";
 import { join } from "path";
@@ -174,7 +175,7 @@ async function extractTokensViaCLI(dbPath) {
  * Auto-detect and extract Cursor tokens from local SQLite database.
  * Strategy: better-sqlite3 → sqlite3 CLI → manual fallback
  */
-export async function GET() {
+async function readLocalCredentials() {
   try {
     const platform = process.platform;
     const candidates = getCandidatePaths(platform);
@@ -256,3 +257,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = noteServerSideSearch(readLocalCredentials);

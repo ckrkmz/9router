@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { noteServerSideSearch } from "@/lib/oauth/utils/autoImportLocation";
 import { readFile, readdir } from "fs/promises";
 import { homedir } from "os";
 import { join } from "path";
@@ -9,7 +10,7 @@ import { join } from "path";
  * For IDC (organization) tokens, also resolves clientId/clientSecret from the
  * linked client registration file so token refresh works.
  */
-export async function GET() {
+async function readLocalCredentials() {
   try {
     const cachePath = join(homedir(), ".aws/sso/cache");
 
@@ -130,3 +131,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = noteServerSideSearch(readLocalCredentials);

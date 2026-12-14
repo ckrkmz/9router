@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { noteServerSideSearch } from "@/lib/oauth/utils/autoImportLocation";
 import { readZedIdeCredentials } from "@/lib/oauth/utils/zedCredentials";
 
 /**
@@ -11,7 +12,7 @@ import { readZedIdeCredentials } from "@/lib/oauth/utils/zedCredentials";
  *
  * Also loads system_id from Zed's local kv_store when present.
  */
-export async function GET() {
+async function readLocalCredentials() {
   try {
     const result = await readZedIdeCredentials();
     if (!result.found) {
@@ -37,3 +38,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = noteServerSideSearch(readLocalCredentials);
