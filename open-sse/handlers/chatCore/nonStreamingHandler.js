@@ -2,7 +2,7 @@ import { FORMATS } from "../../translator/formats.js";
 import { needsTranslation } from "../../translator/index.js";
 import { openAICompletionToClaudeMessage } from "../../translator/concerns/claudeMessage.js";
 import { ollamaBodyToOpenAI } from "../../translator/response/ollama-to-openai.js";
-import { addBufferToUsage, filterUsageForFormat, estimateUsage } from "../../utils/usageTracking.js";
+import { addBufferToUsage, filterUsageForFormat } from "../../utils/usageTracking.js";
 import { createErrorResult } from "../../utils/error.js";
 import { upstreamResponseHeaders } from "../../utils/upstreamHeaders.js";
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
@@ -241,34 +241,6 @@ export function translateNonStreamingResponse(responseBody, targetFormat, source
 }
 
 /**
- * Length of the generated text in a raw provider body, whatever its shape
- * (Chat Completions, Claude, Gemini, Responses). Used only to estimate usage
- * when the upstream reports none, mirroring the streaming path.
- */
-function responseTextLength(body) {
-  const str = (v) => (typeof v === "string" ? v.length : v && typeof v === "object" ? JSON.stringify(v).length : 0);
-  let n = 0;
-  for (const choice of Array.isArray(body?.choices) ? body.choices : []) {
-    const m = choice?.message || {};
-    n += str(m.content) + str(m.reasoning_content ?? m.reasoning);
-    for (const tc of Array.isArray(m.tool_calls) ? m.tool_calls : []) n += str(tc?.function?.arguments);
-  }
-  for (const block of Array.isArray(body?.content) ? body.content : []) {
-    n += str(block?.text) + str(block?.thinking) + (block?.input ? str(block.input) : 0);
-  }
-  const candidates = body?.candidates || body?.response?.candidates;
-  for (const part of Array.isArray(candidates?.[0]?.content?.parts) ? candidates[0].content.parts : []) {
-    n += str(part?.text) + (part?.functionCall ? str(part.functionCall.args) : 0);
-  }
-  for (const item of Array.isArray(body?.output) ? body.output : []) {
-    n += str(item?.arguments) + str(item?.input);
-    for (const c of Array.isArray(item?.content) ? item.content : []) n += str(c?.text);
-    for (const c of Array.isArray(item?.summary) ? item.summary : []) n += str(c?.text);
-  }
-  return n;
-}
-
-/**
  * Handle non-streaming response from provider.
  */
 export async function handleNonStreamingResponse(options) {
@@ -322,13 +294,9 @@ async function readResponse({ providerResponse, provider, model, sourceFormat, t
   // Decloak tool_use names once on raw Claude body, before any translation (INPUT side)
   responseBody = decloakToolNames(responseBody, toolNameMap);
 
-  const reportedUsage = extractUsageFromResponse(responseBody);
-  // No usage from upstream: estimate from the content like the streaming path,
-  // flagged as an estimate, so the request still counts in usage statistics.
-  const textLength = reportedUsage ? 0 : responseTextLength(responseBody);
-  const usage = reportedUsage || (textLength > 0 ? estimateUsage(body, textLength, FORMATS.OPENAI) : null);
+  const usage = extractUsageFromResponse(responseBody);
   appendLog({ tokens: usage, status: "200 OK" });
-  await saveUsageStats({ provider, model, tokens: usage, usageReported: reportedUsage !== null, connectionId, apiKey, endpoint: clientRawRequest?.endpoint, silent: true });
+  await saveUsageStats({ provider, model, tokens: usage, usageReported: usage !== null, connectionId, apiKey, endpoint: clientRawRequest?.endpoint, silent: true });
   if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
 
   const translatedResponse = needsTranslation(targetFormat, sourceFormat)
