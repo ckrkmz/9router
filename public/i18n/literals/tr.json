@@ -2350,5 +2350,18 @@
   "Usage limit reached. It resumes on its own when the limit resets.": "Kullanım limiti doldu. Limit sıfırlanınca kendiliğinden devam eder.",
   "The provider refused this account. Check the key or re-authorize.": "Sağlayıcı bu hesabı reddetti. Anahtarı kontrol edin veya yeniden yetkilendirin.",
   "The provider is not responding right now. It is retried automatically.": "Sağlayıcı şu an yanıt vermiyor. Otomatik olarak yeniden denenir.",
-  "9Router searched the computer it runs on, not the computer you are browsing from. Sign in to the app on that server, or enter the credentials manually below.": "9Router, tarayıcıyı açtığınız bilgisayarda değil, çalıştığı bilgisayarda arama yaptı. Uygulamada o sunucuda oturum açın ya da kimlik bilgilerini aşağıya elle girin."
+  "9Router searched the computer it runs on, not the computer you are browsing from. Sign in to the app on that server, or enter the credentials manually below.": "9Router, tarayıcıyı açtığınız bilgisayarda değil, çalıştığı bilgisayarda arama yaptı. Uygulamada o sunucuda oturum açın ya da kimlik bilgilerini aşağıya elle girin.",
+  "Auto-discovered models": "Otomatik bulunan modeller",
+  "Last checked {when}": "Son kontrol {when}",
+  "Checks connected providers for new chat models.": "Bağlı sağlayıcılarda yeni sohbet modellerini arar.",
+  "Scheduled discovery is off": "Zamanlanmış keşif kapalı",
+  "Providers that could not be checked: {count}": "Kontrol edilemeyen sağlayıcılar: {count}",
+  "Run discovery now": "Keşfi şimdi çalıştır",
+  "Checking connected providers…": "Bağlı sağlayıcılar kontrol ediliyor…",
+  "Discovery finished. Models added: {count}.": "Keşif tamamlandı. Eklenen model: {count}.",
+  "Model discovery failed": "Model keşfi başarısız oldu",
+  "Could not load model discovery status": "Model keşif durumu yüklenemedi",
+  "Model discovery is already running": "Model keşfi zaten çalışıyor",
+  "Model discovery could not finish": "Model keşfi tamamlanamadı",
+  "Model discovery status could not be saved": "Model keşif durumu kaydedilemedi"
 }
