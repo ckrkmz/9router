@@ -9,6 +9,17 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+// proxyAwareFetch sends through the undici package's own fetch, not the
+// global one, so route that transport to this file's mock.
+const net = vi.hoisted(() => ({ fetch: null }));
+vi.mock("undici", async (original) => ({
+  ...await original(),
+  fetch: (url, init) => {
+    if (!net.fetch) throw new Error(`unexpected network call in test: ${url}`);
+    return net.fetch(url, init);
+  },
+}));
+
 const originalFetch = global.fetch;
 
 describe("Codex Refresh Token", () => {
@@ -16,6 +27,7 @@ describe("Codex Refresh Token", () => {
     vi.clearAllMocks();
     vi.resetModules();
     global.fetch = originalFetch;
+    net.fetch = null;
   });
 
   afterEach(() => {
@@ -28,6 +40,7 @@ describe("Codex Refresh Token", () => {
       json: () => Promise.resolve(payload),
     });
     global.fetch = fetchMock;
+    net.fetch = fetchMock;
     return fetchMock;
   }
 

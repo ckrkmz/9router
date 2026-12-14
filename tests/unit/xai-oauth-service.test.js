@@ -1,10 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// proxyAwareFetch sends through the undici package's own fetch, not the
+// global one, so route that transport to this file's mock.
+const net = vi.hoisted(() => ({ fetch: null }));
+vi.mock("undici", async (original) => ({
+  ...await original(),
+  fetch: (url, init) => {
+    if (!net.fetch) throw new Error(`unexpected network call in test: ${url}`);
+    return net.fetch(url, init);
+  },
+}));
+
 describe("xai/oauth service", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.restoreAllMocks();
-    vi.stubGlobal("fetch", vi.fn());
+    net.fetch = vi.fn();
+    vi.stubGlobal("fetch", net.fetch);
   });
 
   it("validates discovered endpoints are https x.ai URLs", async () => {

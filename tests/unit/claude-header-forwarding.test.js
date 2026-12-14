@@ -10,6 +10,17 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+// proxyAwareFetch sends through the undici package's own fetch, not the
+// global one, so route that transport to this file's mock.
+const net = vi.hoisted(() => ({ fetch: null }));
+vi.mock("undici", async (original) => ({
+  ...await original(),
+  fetch: (url, init) => {
+    if (!net.fetch) throw new Error(`unexpected network call in test: ${url}`);
+    return net.fetch(url, init);
+  },
+}));
+
 // ─── DefaultExecutor.buildHeaders() ──────────────────────────────────────────
 
 describe("DefaultExecutor.buildHeaders() — claude provider", () => {
@@ -307,7 +318,7 @@ describe("proxyAwareFetch — api.anthropic.com routing", () => {
     });
 
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockResolvedValue({
+    globalThis.fetch = net.fetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       statusText: "OK",
@@ -334,7 +345,7 @@ describe("proxyAwareFetch — api.anthropic.com routing", () => {
     const gotScrapingMock = vi.fn();
     vi.doMock("got-scraping", () => ({ gotScraping: gotScrapingMock }));
 
-    globalThis.fetch = vi.fn().mockResolvedValue({
+    globalThis.fetch = net.fetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       statusText: "OK",
