@@ -15,6 +15,10 @@ export function getQuotaCooldown(backoffLevel = 0) {
   return Math.min(cooldown, BACKOFF_CONFIG.max);
 }
 
+function isRequestScopedStatus(status) {
+  return status >= 400 && status < 500 && status !== 401 && status !== 402 && status !== 403 && status !== 429;
+}
+
 /**
  * Check if error should trigger account fallback (switch to next account)
  * Config-driven: matches ERROR_RULES top-to-bottom (text rules first, then status)
@@ -47,10 +51,14 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
     return { shouldFallback: false, cooldownMs: 0, requestScoped: true };
   }
 
+  const requestScopedStatus = isRequestScopedStatus(status);
+
   for (const rule of ERROR_RULES) {
     if (rule.provider && rule.provider !== provider) continue;
     // Text-based rule: match substring in error message
-    if (rule.text && lowerError && lowerError.includes(rule.text)) {
+    if (rule.text && lowerError && lowerError.includes(rule.text)
+      && !(rule.statuses && !rule.statuses.includes(status))
+      && !(rule.skipRequestScoped && requestScopedStatus)) {
       if (rule.backoff) {
         const newLevel = Math.min(backoffLevel + 1, BACKOFF_CONFIG.maxLevel);
         return { shouldFallback: true, cooldownMs: getQuotaCooldown(newLevel), newBackoffLevel: newLevel };
@@ -82,7 +90,7 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
   // same limit. Hand the upstream error back for this request instead.
   // Account-scoped statuses keep their rules above (401/402/403/404/429), and the
   // text rules still win for rate-limit / quota / capacity wording.
-  if (status >= 400 && status < 500 && status !== 401 && status !== 402 && status !== 403 && status !== 429) {
+  if (requestScopedStatus) {
     return { shouldFallback: false, cooldownMs: 0, requestScoped: true };
   }
 

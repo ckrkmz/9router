@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { parseUpstreamError } from "../../open-sse/utils/error.js";
 import { checkFallbackError } from "../../open-sse/services/accountFallback.js";
+import { BACKOFF_CONFIG, MAX_RATE_LIMIT_COOLDOWN_MS } from "../../open-sse/config/errorConfig.js";
 
 describe("checkFallbackError — request-scoped vs account-scoped failures", () => {
   it("does not cool the account down for a 400 caused by the request", () => {
@@ -43,6 +44,38 @@ describe("checkFallbackError — request-scoped vs account-scoped failures", () 
     expect(checkFallbackError(400, message, 1)).toEqual({
       shouldFallback: true, cooldownMs: 4000, newBackoffLevel: 2,
     });
+  });
+
+  it.each(["capacity", "overloaded"])(
+    "does not cool the account down for a 400 that only mentions %s", (word) => {
+      const body = JSON.stringify({ error: {
+        message: `Invalid value for 'tools[0].description': 'check the ${word} of the cluster' is too long`,
+        type: "invalid_request_error",
+      } });
+      expect(checkFallbackError(400, body)).toEqual({ shouldFallback: false, cooldownMs: 0, requestScoped: true });
+      expect(checkFallbackError(422, body).shouldFallback).toBe(false);
+    });
+
+  it("still backs off for capacity wording on server and rate-limit statuses", () => {
+    expect(checkFallbackError(503, "The model is at capacity").newBackoffLevel).toBe(1);
+    expect(checkFallbackError(529, "Overloaded").newBackoffLevel).toBe(1);
+    expect(checkFallbackError(429, "no capacity available").newBackoffLevel).toBe(1);
+  });
+
+  it("keeps a hard quota exhaustion out of rotation beyond the 429 backoff ceiling", () => {
+    const body = JSON.stringify({ error: {
+      message: "You exceeded your current quota, please check your plan and billing details.",
+      type: "insufficient_quota", code: "insufficient_quota",
+    } });
+    const result = checkFallbackError(429, body);
+    expect(result.shouldFallback).toBe(true);
+    expect(result.newBackoffLevel).toBeUndefined();
+    expect(result.cooldownMs).toBe(MAX_RATE_LIMIT_COOLDOWN_MS);
+    expect(result.cooldownMs).toBeGreaterThan(BACKOFF_CONFIG.max);
+  });
+
+  it("keeps the 403 rule for an empty 403 whose default message mentions quota", () => {
+    expect(checkFallbackError(403, "You exceeded your current quota").cooldownMs).toBe(2 * 60 * 1000);
   });
 
   it("does not rotate a malformed request", () => {

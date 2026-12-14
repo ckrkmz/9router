@@ -56,9 +56,14 @@ const COOLDOWN = {
 /**
  * Unified error classification rules.
  * Checked top-to-bottom: text rules first (by order), then status rules.
- * Each rule: { text?, status?, cooldownMs?, backoff? }
+ * Each rule: { text?, status?, statuses?, skipRequestScoped?, cooldownMs?, backoff? }
  *   - text: substring match (case-insensitive) on error message
  *   - status: HTTP status code match
+ *   - statuses: a text rule only applies to these HTTP statuses
+ *   - skipRequestScoped: a text rule does not apply to request-scoped 4xx
+ *     (400, 409, 413, 422...). Generic words such as "capacity" can appear in
+ *     a validation error that echoes the request, which says nothing about the
+ *     credential.
  *   - cooldownMs: fixed cooldown duration
  *   - backoff: true = use exponential backoff (rate limit)
  */
@@ -73,13 +78,18 @@ export const ERROR_RULES = [
   { provider: "nvidia", text: "degraded", cooldownMs: 15 * 60 * 1000, modelScoped: true },
   { text: "no credentials",           cooldownMs: COOLDOWN.long },
   { text: "request not allowed",      cooldownMs: COOLDOWN.short },
+  // OpenAI-style hard quota exhaustion: the account will not recover in minutes,
+  // so keep it out of rotation longer than the 429 backoff ceiling. The status
+  // guard keeps an empty 403 (whose default message reads the same) on its rule.
+  { text: "insufficient_quota",       statuses: [429], cooldownMs: MAX_RATE_LIMIT_COOLDOWN_MS },
+  { text: "exceeded your current quota", statuses: [429], cooldownMs: MAX_RATE_LIMIT_COOLDOWN_MS },
   { text: "rate limit",               backoff: true },
   { text: "too many requests",        backoff: true },
   { text: "quota exceeded",           backoff: true },
   { text: "insufficient credit",      backoff: true },
   { text: "credit balance is too low", backoff: true },
-  { text: "capacity",                 backoff: true },
-  { text: "overloaded",               backoff: true },
+  { text: "capacity",                 backoff: true, skipRequestScoped: true },
+  { text: "overloaded",               backoff: true, skipRequestScoped: true },
 
   // --- Status-based rules (fallback when text doesn't match) ---
   { status: 408, cooldownMs: TRANSIENT_COOLDOWN_MS },
