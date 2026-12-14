@@ -68,7 +68,7 @@ def smoke():
                    BASE_URL=f"http://127.0.0.1:{port}", HOSTNAME="127.0.0.1", NODE_ENV="production",
                    NEXT_TELEMETRY_DISABLED="1", ENABLE_REQUEST_LOGS="false", INITIAL_PASSWORD=password,
                    API_KEY_SECRET=secrets.token_hex(), JWT_SECRET=secrets.token_hex(),
-                   NINEROUTER_INSTALL_TYPE="community-scripts")
+                   NINEROUTER_INSTALL_TYPE="community-scripts", ALLOW_PRIVATE_PROVIDER_URLS="true")
         def call(method, path, status, data=None, headers=None):
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
             try:
@@ -91,7 +91,7 @@ def smoke():
                 except ConnectionRefusedError:
                     time.sleep(0.1)
             hd, _ = call("POST", "/api/auth/login", 200, {"password": password})
-            cookie = {"Cookie": hd["Set-Cookie"].split(";")[0]}
+            cookie = {"Cookie": hd["Set-Cookie"].split(";")[0], "Origin": f"http://127.0.0.1:{port}"}
             for action in ("update", "shutdown"):
                 call("POST", "/api/version/" + action, 409, {}, cookie)
             _, b = call("POST", "/api/provider-nodes", 201,
@@ -130,7 +130,8 @@ def smoke():
             _, b = call("POST", "/api/keys", 201, {"name": "metered", "budget": budget}, cookie)
             metered = json.loads(b)
             auth = {"Authorization": "Bearer " + metered["key"]}
-            call("POST", "/responses", 403, payload, auth)
+            # Budgeted keys need an explicit output cap on every endpoint, aliases included.
+            call("POST", "/responses", 400, payload, auth)
             msg = {**payload, "max_tokens": 5}
             hd, stream = call("POST", "/v1/chat/completions", 200, msg, auth)
             assert b"fixture-ok" in stream and hd.get("X-Request-Id")
@@ -206,13 +207,14 @@ def smoke():
             _, b = call("POST", "/v1/chat/completions", 422, {**msg, "max_tokens": 10}, minute_auth)
             assert json.loads(b)["code"] == "request_exceeds_tpm_limit" and Provider.calls == 7
             _, b = call("POST", "/api/keys", 201, {
-                "name": "calendar", "rpmLimit": 8, "hourlyRequestLimit": 2, "dailyRequestLimit": 3,
-                "monthlyRequestLimit": 1, "expiresAt": "2099-01-01T00:00:00Z",
+                "name": "calendar", "rpmLimit": 8, "hourlyRequestLimit": 3, "dailyRequestLimit": 4,
+                "monthlyRequestLimit": 2, "expiresAt": "2099-01-01T00:00:00Z",
             }, cookie)
             calendar = json.loads(b)
             quota_auth = {"Authorization": "Bearer " + calendar["key"]}
             quota_path = "/api/keys/" + calendar["id"] + "/request-quotas"
             call("GET", quota_path, 401)
+            # Model discovery can reach providers, so it counts against request quotas.
             call("GET", "/v1/models", 200, headers=quota_auth)
             call("POST", "/v1/chat/completions", 200, payload, quota_auth)
             for path in ["/api/v1/chat/completions", "/responses", "/systemone"]:
@@ -221,7 +223,7 @@ def smoke():
             _, b = call("GET", quota_path, 200, headers=cookie)
             windows = json.loads(b)["windows"]
             assert calendar["key"].encode() not in b and Provider.calls == 8
-            assert [windows[w]["used"] for w in ("hour", "day", "month")] == [1, 1, 1]
+            assert [windows[w]["used"] for w in ("hour", "day", "month")] == [2, 2, 2]
             assert [windows[w]["remaining"] for w in ("hour", "day", "month")] == [1, 2, 0]
             _, b = call("POST", "/api/keys", 201, {
                 "name": "expired-at-creation", "expiresAt": "2000-01-01T00:00:00Z", "dailyRequestLimit": 1,

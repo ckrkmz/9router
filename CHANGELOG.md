@@ -16,6 +16,7 @@
 - `NINEROUTER_H2C_MAX_BODY_SIZE` defaults to 1 MiB.
 - Gemini CLI ignores a client-supplied project.
 - After restoring a `--no-secrets` backup, re-enter stored passwords.
+- `GET /v1/models` (and other reads that can reach a provider) now count against a key's hourly, daily and monthly request quotas.
 
 # v0.5.123-enterprise.39 (2026-12-04)
 
