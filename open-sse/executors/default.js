@@ -8,6 +8,7 @@ import { OAUTH_ENDPOINTS, buildKimiHeaders, NOUS_ATTRIBUTION } from "../config/a
 import { buildClineHeaders } from "../shared/clineAuth.js";
 import { buildKiroIdentityHeaders } from "../shared/kiroIdentity.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
+import { isUnrecoverableRefreshError } from "../services/tokenRefresh.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
 import { extractClaudeSessionIdFromUserId } from "../utils/claudeCloaking.js";
@@ -92,6 +93,17 @@ const REFRESH_GRANTS = Object.fromEntries(
       }];
     })
 );
+
+// A rejected refresh grant (invalid_grant, reused RT…) must reach the caller so the
+// account is marked as needing re-auth; transient failures stay null so they retry.
+async function readRefreshFailure(response) {
+  let payload = null;
+  try { payload = await response.json(); } catch { return null; }
+  const code = typeof payload?.error === "string" ? payload.error : payload?.error?.code;
+  const failure = { error: code, status: response.status };
+  if (typeof payload?.error_description === "string") failure.error_description = payload.error_description;
+  return isUnrecoverableRefreshError(failure) ? failure : null;
+}
 
 export class DefaultExecutor extends BaseExecutor {
   constructor(provider) {
@@ -320,7 +332,7 @@ export class DefaultExecutor extends BaseExecutor {
 
     try {
       const result = await refresher();
-      if (result) log?.info?.("TOKEN", `${this.provider} refreshed`);
+      if (result?.accessToken) log?.info?.("TOKEN", `${this.provider} refreshed`);
       return result;
     } catch (error) {
       log?.error?.("TOKEN", `${this.provider} refresh error: ${error.message}`);
@@ -334,7 +346,7 @@ export class DefaultExecutor extends BaseExecutor {
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
       body: JSON.stringify(body)
     }, proxyOptions);
-    if (!response.ok) return null;
+    if (!response.ok) return readRefreshFailure(response);
     const tokens = await response.json();
     return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || body.refresh_token, expiresIn: tokens.expires_in };
   }
@@ -345,7 +357,7 @@ export class DefaultExecutor extends BaseExecutor {
       headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
       body: new URLSearchParams(params)
     }, proxyOptions);
-    if (!response.ok) return null;
+    if (!response.ok) return readRefreshFailure(response);
     const tokens = await response.json();
     return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || params.refresh_token, expiresIn: tokens.expires_in };
   }

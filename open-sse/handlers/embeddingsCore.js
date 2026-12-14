@@ -2,6 +2,7 @@ import { createErrorResult, createRequestErrorResult, parseUpstreamError, format
 import { HTTP_STATUS, FETCH_CONNECT_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { getExecutor } from "../executors/index.js";
 import { refreshWithRetry } from "../services/tokenRefresh.js";
+import { refreshRejectedCredentials } from "../services/oauthCredentialManager.js";
 import { getEmbeddingAdapter } from "./embeddingProviders/index.js";
 import { PROVIDER_ID_TO_ALIAS, getModelParams } from "../config/providerModels.js";
 import { resolveInputType } from "../config/embeddingParams.js";
@@ -100,9 +101,10 @@ export async function handleEmbeddingsCore({
     (providerResponse.status === HTTP_STATUS.UNAUTHORIZED ||
       providerResponse.status === HTTP_STATUS.FORBIDDEN)
   ) {
-    const newCredentials = await refreshWithRetry(
-      () => executor.refreshCredentials(credentials, log),
-      3,
+    const newCredentials = await refreshRejectedCredentials(
+      provider,
+      credentials,
+      () => refreshWithRetry(() => executor.refreshCredentials(credentials, log), 3, log),
       log
     );
 

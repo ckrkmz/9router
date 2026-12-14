@@ -27,6 +27,8 @@ import {
 } from "open-sse/services/tokenRefresh.js";
 import {
   refreshProviderCredentials as _refreshProviderCredentials,
+  refreshRejectedCredentials as _refreshRejectedCredentials,
+  setCredentialStore,
   shouldRefreshCredentials as _shouldRefreshCredentials,
 } from "open-sse/services/oauthCredentialManager.js";
 
@@ -215,6 +217,18 @@ export async function updateProviderCredentials(connectionId, newCredentials) {
     return false;
   }
 }
+
+// Lets open-sse re-read and persist a connection inside the reactive refresh lock.
+setCredentialStore({
+  load: (connectionId) => getProviderConnectionById(connectionId),
+  save: (connectionId, refreshed, current) => updateProviderCredentials(connectionId, {
+    ...refreshed,
+    existingProviderSpecificData: current?.providerSpecificData,
+  }),
+});
+
+export const refreshRejectedCredentials = (provider, credentials, refreshFn, logger = log) =>
+  _refreshRejectedCredentials(provider, credentials, refreshFn, logger);
 
 // ─── Local-specific: proactive token refresh ─────────────────────────────────
 

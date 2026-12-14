@@ -1,5 +1,5 @@
 import codexProvider from "open-sse/providers/registry/codex.js";
-import { refreshCodexToken, updateProviderCredentials } from "@/sse/services/tokenRefresh";
+import { refreshCodexToken, refreshRejectedCredentials } from "@/sse/services/tokenRefresh";
 import { withCodexReviewModels } from "open-sse/providers/models/helpers.js";
 
 // Prevent recursive /models requests between connected 9router instances.
@@ -20,13 +20,11 @@ export const buildOAuthResolver = ({ refreshFn, fetchFn, parseFn, errorLabel }) 
   try {
     let response = await fetchFn(accessToken, connection, options);
     if (!response.ok && (response.status === 401 || response.status === 403) && refreshToken) {
-      const refreshed = await refreshFn(connection);
+      // Shares the inference path's per-connection lock: re-reads the stored tokens and
+      // persists the result, so discovery never spends a refresh token already rotated.
+      const credentials = { ...connection, connectionId: connection.id };
+      const refreshed = await refreshRejectedCredentials(connection.provider, credentials, () => refreshFn(credentials));
       if (refreshed?.accessToken) {
-        await updateProviderCredentials(connection.id, {
-          accessToken: refreshed.accessToken,
-          refreshToken: refreshed.refreshToken || refreshToken,
-          expiresIn: refreshed.expiresIn,
-        });
         connection.accessToken = refreshed.accessToken;
         if (refreshed.refreshToken) connection.refreshToken = refreshed.refreshToken;
         options.signal?.throwIfAborted();

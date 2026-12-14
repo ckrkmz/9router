@@ -12,7 +12,12 @@ vi.mock("@/sse/services/keyAccess.js", () => ({
   getKeyAccessContext: async () => null, filterModelsListForKey: async (_, models) => models,
 }));
 const tokens = vi.hoisted(() => ({ refreshCodexToken: vi.fn(), updateProviderCredentials: vi.fn() }));
-vi.mock("@/sse/services/tokenRefresh", () => tokens);
+// The real per-connection lock, persisting through the mocked writer (no stored row to adopt).
+vi.mock("@/sse/services/tokenRefresh", async () => {
+  const manager = await vi.importActual("open-sse/services/oauthCredentialManager.js");
+  manager.setCredentialStore({ save: (id, refreshed) => tokens.updateProviderCredentials(id, refreshed) });
+  return { ...tokens, refreshRejectedCredentials: manager.refreshRejectedCredentials };
+});
 
 import { GET as dashboard } from "@/app/api/models/route";
 import { GET as publicList } from "@/app/api/v1/models/route";

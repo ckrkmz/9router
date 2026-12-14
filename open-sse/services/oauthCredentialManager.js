@@ -154,3 +154,63 @@ export async function refreshProviderCredentials(provider, credentials, log) {
     return mergeRefreshedCredentials(provider, credentials, refreshed);
   });
 }
+
+// Optional persistence hook (registered by the app layer). open-sse stays DB-agnostic.
+// load(connectionId) → stored connection | null; save(connectionId, refreshed, current) → void
+let credentialStore = null;
+
+export function setCredentialStore(store) {
+  credentialStore = store && typeof store === "object" ? store : null;
+}
+
+function connectionIdOf(credentials) {
+  return credentials?.connectionId || credentials?.id || null;
+}
+
+/**
+ * Refresh after the upstream rejected `credentials` (401/403).
+ *
+ * Concurrent rejections for one connection share a single refresh. Inside the lock the
+ * stored connection is re-read first: when another request (or process) already rotated
+ * the tokens, those are adopted instead of spending the stale refresh token again —
+ * rotating-RT providers revoke the whole session on reuse. A successful refresh is
+ * persisted before the lock is released so the next waiter sees it.
+ *
+ * The lock key is namespaced ("reactive:") so a refreshFn that takes the plain
+ * provider lock itself (codex → refreshProviderCredentials) cannot deadlock on it.
+ */
+export async function refreshRejectedCredentials(provider, credentials, refreshFn, log) {
+  if (!credentials || typeof refreshFn !== "function") return null;
+  const rejectedAccessToken = credentials.accessToken;
+
+  return withCredentialRefreshLock(`reactive:${provider}`, credentials, async () => {
+    const connectionId = connectionIdOf(credentials);
+    let latest = null;
+    if (connectionId && credentialStore?.load) {
+      try { latest = await credentialStore.load(connectionId); } catch { latest = null; }
+    }
+
+    if (latest?.accessToken && rejectedAccessToken && latest.accessToken !== rejectedAccessToken) {
+      log?.info?.("TOKEN", `${provider} adopted tokens refreshed elsewhere`);
+      const adopted = { accessToken: latest.accessToken };
+      if (latest.refreshToken) adopted.refreshToken = latest.refreshToken;
+      const expiresAt = latest.expiresAt ?? latest.tokenExpiresAt;
+      if (expiresAt) adopted.expiresAt = expiresAt;
+      if (latest.lastRefreshAt) adopted.lastRefreshAt = latest.lastRefreshAt;
+      return adopted;
+    }
+    if (latest?.refreshToken && latest.refreshToken !== credentials.refreshToken) {
+      credentials.refreshToken = latest.refreshToken;
+    }
+
+    const refreshed = await refreshFn();
+    if (connectionId && credentialStore?.save && (refreshed?.accessToken || refreshed?.copilotToken)) {
+      try {
+        await credentialStore.save(connectionId, refreshed, credentials);
+      } catch (error) {
+        log?.warn?.("TOKEN", `${provider} refreshed credentials not persisted: ${error?.message || error}`);
+      }
+    }
+    return refreshed;
+  });
+}
