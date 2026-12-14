@@ -29,7 +29,7 @@ export function QuotaReader({ keyId, onResult, revision }) {
 
 export function QuotaBar({ name, used, limit }) {
   const percent = (used / limit) * 100;
-  const color = percent < 70 ? "bg-success" : percent < 90 ? "bg-warning" : "bg-danger";
+  const tone = percent < 70 ? "#2dd4a7" : percent < 90 ? "#d97706" : "#f43f5e";
   return (
     <span
       role="meter"
@@ -45,7 +45,7 @@ export function QuotaBar({ name, used, limit }) {
         value={Math.min(100, percent)}
         segments={28}
         className="h-2"
-        tone={percent < 70 ? "#2dd4a7" : percent < 90 ? "#d97706" : "#f43f5e"}
+        tone={tone}
       />
     </span>
   );

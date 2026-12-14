@@ -1,8 +1,19 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
+// Keep any database the route opens out of the real data directory.
+vi.hoisted(async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "9router-stt-refresh-"));
+});
 const mocks = vi.hoisted(() => ({ update: vi.fn(), latest: vi.fn(), fetch: vi.fn(), refresh: vi.fn(), httpsRequest: vi.fn() }));
 vi.mock("node:https", () => ({ default: { request: mocks.httpsRequest } }));
+// This test is about the credential refresh, not audio conversion: skip ffmpeg.
+vi.mock("open-sse/handlers/codexSttAudio.js", async (importOriginal) => ({
+  ...(await importOriginal()), convertAudio: async (file) => new Blob([await file.arrayBuffer()], { type: "audio/wav" }),
+}));
 const credentials = {
   connectionId: "offline-connection", authType: "oauth", accessToken: "offline-old-token", refreshToken: "offline-refresh",
   expiresAt: "2000-01-01T00:00:00.000Z", providerSpecificData: { workspaceId: "workspace", customMetadata: "preserve-me" },

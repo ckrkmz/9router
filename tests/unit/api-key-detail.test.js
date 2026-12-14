@@ -34,7 +34,8 @@ it("matches seven-day usage by key ID and hides it for non-admins", () => {
 it("shows real quota meters and an inline expiry summary without disclosing the secret", () => {
   const html = render();
   expect(html.match(/role="meter"/g)).toHaveLength(3);
-  for (const color of ["bg-success", "bg-warning", "bg-danger"]) expect(html).toContain(color);
+  // Under 70%, under 90% and at/over 90% each get their own tone.
+  for (const tone of ["#2dd4a7", "#d97706", "#f43f5e"]) expect(html).toContain(tone);
   expect(html).toContain("Unlimited");
   expect(html).toContain("12 days left");
   expect(html).not.toContain("<details");

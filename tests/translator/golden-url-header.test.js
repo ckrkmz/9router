@@ -4,6 +4,16 @@
 import { describe, it, expect } from "vitest";
 import { PROVIDERS } from "../../open-sse/config/providers.js";
 import { DefaultExecutor } from "../../open-sse/executors/default.js";
+import { readFileSync } from "node:fs";
+
+// The app and Node versions reach some headers; keep them out of the snapshot
+// so a version bump or a different Node release does not read as a regression.
+const APP_VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const VERSION_PATTERNS = [
+  [new RegExp(escapeRegExp(APP_VERSION), "g"), "<APP_VERSION>"],
+  [new RegExp(escapeRegExp(process.version), "g"), "<NODE_VERSION>"],
+];
 
 // Fixed (deterministic) sample credentials — do NOT use Date.now/random.
 const API_KEY_CRED = { apiKey: "sk-test-APIKEY", providerSpecificData: {} };
@@ -23,8 +33,10 @@ const SPECIALIZED = new Set([
   "xiaomi-tokenplan", "mimo-free",
 ]);
 
-// Per-process / per-request values: kimi's random device name, minimax's session UUID.
-const VOLATILE_HEADERS = new Set(["x-msh-device-name", "x-mavis-session-id"]);
+// Per-process / per-request / per-machine values: kimi's random device name,
+// minimax's session UUID and local timezone offset, codebuddy's conversation and request ids.
+const VOLATILE_HEADERS = new Set(["x-msh-device-name", "x-mavis-session-id", "x-mavis-timezone-offset",
+  "x-conversation-id", "x-conversation-message-id", "x-conversation-request-id", "x-request-id"]);
 
 // Sanitize headers: strip tokens + dynamic time fields (kimi X-Msh-Device-Id) so snapshots stay stable.
 function sanitize(headers) {
@@ -36,6 +48,9 @@ function sanitize(headers) {
           .replace(/sk-test-APIKEY|tok-test-ACCESS/g, "<CRED>")
           .replace(/kimi-\d{10,}/g, "kimi-<TS>")
       : v;
+    if (typeof out[k] === "string") {
+      for (const [pattern, placeholder] of VERSION_PATTERNS) out[k] = out[k].replace(pattern, placeholder);
+    }
   }
   return out;
 }

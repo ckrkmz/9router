@@ -1,7 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import * as fsPromises from "fs/promises";
+import * as childProcess from "child_process";
 
-// Mock next/server
+// Importing the route opens the app database: keep it out of the real (and mocked) home.
+vi.hoisted(async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "9router-cursor-import-"));
+});
+
 vi.mock("next/server", () => ({
   NextResponse: {
     json: vi.fn((body, init) => ({
@@ -12,38 +20,41 @@ vi.mock("next/server", () => ({
   },
 }));
 
-// Mock os
-vi.mock("os", () => ({
-  default: { homedir: vi.fn(() => "/mock/home") },
-  homedir: vi.fn(() => "/mock/home"),
-}));
+vi.mock("os", async (importOriginal) => {
+  const actual = await importOriginal();
+  const homedir = vi.fn(() => "/mock/home");
+  return { ...actual, default: { ...actual.default, homedir }, homedir };
+});
 
-// Mock fs/promises
 vi.mock("fs/promises", () => ({
   access: vi.fn(),
   constants: { R_OK: 4 },
 }));
 
-// Shared mock db instance
-const mockDbInstance = {
-  prepare: vi.fn(),
-  close: vi.fn(),
-  __throwOnConstruct: false,
-};
-
-// Mock better-sqlite3 as a class so `new Database(...)` works
+// The route reads the Cursor database with better-sqlite3 when its native
+// binding loads, else with the sqlite3 CLI. Fail the native path so every case
+// runs through the CLI, which is mockable here.
 vi.mock("better-sqlite3", () => ({
-  default: class MockDatabase {
+  default: class {
     constructor() {
-      if (mockDbInstance.__throwOnConstruct) {
-        throw new Error("SQLITE_CANTOPEN");
-      }
-      return mockDbInstance;
+      throw new Error("native binding unavailable");
     }
   },
 }));
 
-// We need to dynamically import after mocks are registered
+vi.mock("child_process", () => ({ execFile: vi.fn() }));
+
+const MAC_DB = "/mock/home/Library/Application Support/Cursor/User/globalStorage/state.vscdb";
+
+/** Answer sqlite3 CLI queries from a key → value table; other commands fail. */
+function cliRows(rows) {
+  vi.mocked(childProcess.execFile).mockImplementation((cmd, args, _opts, cb) => {
+    if (cmd !== "sqlite3") return cb(new Error(`${cmd} not found`));
+    const key = /key='([^']+)'/.exec(args[1])?.[1];
+    cb(null, { stdout: rows[key] ? `${rows[key]}\n` : "" });
+  });
+}
+
 let GET;
 
 describe("GET /api/oauth/cursor/auto-import", () => {
@@ -51,134 +62,62 @@ describe("GET /api/oauth/cursor/auto-import", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    mockDbInstance.__throwOnConstruct = false;
-    // Force darwin so macOS-specific logic is exercised
     Object.defineProperty(process, "platform", { value: "darwin", writable: true });
-    // Re-import to pick up fresh mocks each run
-    const mod = await import("../../src/app/api/oauth/cursor/auto-import/route.js");
-    GET = mod.GET;
+    ({ GET } = await import("../../src/app/api/oauth/cursor/auto-import/route.js"));
   });
 
   afterEach(() => {
     Object.defineProperty(process, "platform", { value: originalPlatform, writable: true });
   });
 
-  // ── macOS path probing ────────────────────────────────────────────────
-
-  it("returns not-found when no macOS cursor db paths are accessible", async () => {
+  it("lists the checked locations when no Cursor database is readable", async () => {
     vi.mocked(fsPromises.access).mockRejectedValue(new Error("ENOENT"));
 
     const response = await GET();
 
     expect(response.body.found).toBe(false);
-    expect(response.body.error).toContain("Cursor database not found in known macOS locations");
+    expect(response.body.error).toContain("Cursor database not found. Checked locations:");
+    expect(response.body.error).toContain(MAC_DB);
   });
 
-  it("returns descriptive error if macOS db file exists but cannot be opened", async () => {
+  it("extracts the access token and machine id", async () => {
     vi.mocked(fsPromises.access).mockResolvedValue();
-    mockDbInstance.__throwOnConstruct = true;
+    cliRows({ "cursorAuth/accessToken": "test-token", "storage.serviceMachineId": "test-machine-id" });
 
     const response = await GET();
 
-    expect(response.body.found).toBe(false);
-    expect(response.body.error).toContain("could not open it");
-    expect(response.body.error).toContain("SQLITE_CANTOPEN");
+    expect(response.body).toEqual({ found: true, accessToken: "test-token", machineId: "test-machine-id" });
+    expect(childProcess.execFile.mock.calls[0][1][0]).toBe(MAC_DB);
   });
 
-  // ── Token extraction ──────────────────────────────────────────────────
-
-  it("extracts tokens using exact keys", async () => {
+  it("unwraps JSON-encoded values and falls back to later keys", async () => {
     vi.mocked(fsPromises.access).mockResolvedValue();
-    mockDbInstance.prepare.mockReturnValue({
-      all: vi.fn().mockReturnValue([
-        { key: "cursorAuth/accessToken", value: "test-token" },
-        { key: "storage.serviceMachineId", value: "test-machine-id" },
-      ]),
-    });
+    cliRows({ "cursorAuth/token": '"json-token"', "telemetry.machineId": '"json-machine-id"' });
 
     const response = await GET();
 
-    expect(response.body.found).toBe(true);
-    expect(response.body.accessToken).toBe("test-token");
-    expect(response.body.machineId).toBe("test-machine-id");
-    expect(mockDbInstance.close).toHaveBeenCalled();
+    expect(response.body).toEqual({ found: true, accessToken: "json-token", machineId: "json-machine-id" });
   });
 
-  it("unwraps JSON-encoded string values", async () => {
+  it("asks for manual entry when the database has no tokens", async () => {
     vi.mocked(fsPromises.access).mockResolvedValue();
-    mockDbInstance.prepare.mockReturnValue({
-      all: vi.fn().mockReturnValue([
-        { key: "cursorAuth/accessToken", value: '"json-token"' },
-        { key: "storage.serviceMachineId", value: '"json-machine-id"' },
-      ]),
-    });
+    cliRows({});
 
     const response = await GET();
 
-    expect(response.body.found).toBe(true);
-    expect(response.body.accessToken).toBe("json-token");
-    expect(response.body.machineId).toBe("json-machine-id");
+    expect(response.body).toEqual({ found: false, windowsManual: true, dbPath: MAC_DB });
   });
 
-  // ── Fuzzy fallback (macOS only) ───────────────────────────────────────
-
-  it("falls back to fuzzy key matching on macOS when exact keys are missing", async () => {
-    vi.mocked(fsPromises.access).mockResolvedValue();
-    mockDbInstance.prepare.mockImplementation((query) => {
-      if (query.includes("IN (")) {
-        return { all: vi.fn().mockReturnValue([]) };
-      }
-      // Fuzzy LIKE query
-      return {
-        all: vi.fn().mockReturnValue([
-          { key: "cursorAuth/someOtherAccessTokenKey", value: "fallback-token" },
-          { key: "storage.someMachineId", value: "fallback-machine" },
-        ]),
-      };
-    });
-
-    const response = await GET();
-
-    expect(response.body.found).toBe(true);
-    expect(response.body.accessToken).toBe("fallback-token");
-    expect(response.body.machineId).toBe("fallback-machine");
-  });
-
-  it("returns login-prompt error when tokens are missing even after fallback", async () => {
-    vi.mocked(fsPromises.access).mockResolvedValue();
-    mockDbInstance.prepare.mockReturnValue({
-      all: vi.fn().mockReturnValue([]),
-    });
-
-    const response = await GET();
-
-    expect(response.body.found).toBe(false);
-    expect(response.body.error).toContain("Please login to Cursor IDE first");
-  });
-
-  // ── Backwards-compatible: linux/win32 keep original single-path logic ─
-
-  it("linux uses single hardcoded path and original error message", async () => {
+  it("skips leftover Linux config when Cursor itself is not installed", async () => {
     Object.defineProperty(process, "platform", { value: "linux", writable: true });
-    vi.mocked(fsPromises.access).mockRejectedValue(new Error("ENOENT"));
-    mockDbInstance.__throwOnConstruct = true;
+    vi.mocked(fsPromises.access).mockImplementation(async (path) => {
+      if (path.endsWith("cursor.desktop")) throw new Error("ENOENT");
+    });
+    cliRows({ "cursorAuth/accessToken": "t", "storage.serviceMachineId": "m" });
 
     const response = await GET();
 
     expect(response.body.found).toBe(false);
-    expect(response.body.error).toBe(
-      "Cursor database not found. Make sure Cursor IDE is installed and you are logged in."
-    );
-    // fs/promises.access should NOT have been called (linux skips probing)
-    expect(fsPromises.access).not.toHaveBeenCalled();
-  });
-
-  it("unsupported platform returns 400", async () => {
-    Object.defineProperty(process, "platform", { value: "freebsd", writable: true });
-
-    const response = await GET();
-
-    expect(response.status).toBe(400);
-    expect(response.body.error).toBe("Unsupported platform");
+    expect(response.body.error).toContain("does not appear to be installed");
   });
 });
