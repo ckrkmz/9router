@@ -1,3 +1,11 @@
+# v0.5.123-enterprise.43 (2026-12-14)
+
+## Removed
+- **Codex `gpt-6.3-astra`** and `gpt-6.3-astra[1m]`. Codex rejects the model for ChatGPT accounts (`model_not_in_accessible_catalog`), and each attempt locked every Codex account for that model. Once the model is open to your accounts, automatic model discovery adds it from Codex's live catalog.
+
+## Upgrade notes
+- No action needed. If you added `gpt-6.3-astra` as a custom model yourself, remove it until your accounts can use it.
+
 # v0.5.123-enterprise.42 (2026-12-14)
 
 ## Added
