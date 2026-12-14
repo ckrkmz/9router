@@ -36,7 +36,8 @@ const nextConfig = {
   outputFileTracingIncludes: {
     // serverExternalPackages keeps undici external; dynamic import("undici")
     // alone doesn't pull it into the trace, so force-ship the real package.
-    "*": ["./node_modules/undici/**/*"]
+    // sql.js reads its .wasm with fs at runtime, which the trace cannot see.
+    "*": ["./node_modules/undici/**/*", "./node_modules/sql.js/dist/sql-wasm.wasm"]
   },
   outputFileTracingExcludes: {
     "*": ["./gitbook/**/*"]

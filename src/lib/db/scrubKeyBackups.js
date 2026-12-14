@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import initSqlJs from "sql.js";
 import { BACKUPS_DIR, DATA_DIR, LEGACY_FILES } from "./paths.js";
 import { getMetaSync, setMetaSync } from "./helpers/metaStore.js";
 import { redactLegacyUsage } from "./migrations/006-encrypted-gateway-keys.js";
 import { redactDailyKeys, usageIdentity } from "./helpers/usageFingerprint.js";
 import { isSafeBackupDirectory } from "./backup.js";
+import { loadSqlJs } from "./helpers/sqlJs.js";
 
 const META_KEY = "scrubbedGatewayKeyBackups";
 const backupName = /^(?:schema-\d+-to-\d+|migrate-from-json)-/;
@@ -70,7 +70,7 @@ function scrubJson(bytes, name) {
 
 async function scrubSqlite(bytes) {
   // Work in memory; SQLite must not open any adjacent journal or WAL files.
-  const { Database } = await initSqlJs();
+  const { Database } = await loadSqlJs();
   const copy = new Database(bytes);
   try {
     const columns = copy.exec("PRAGMA table_info(apiKeys)")[0]?.values ?? [];

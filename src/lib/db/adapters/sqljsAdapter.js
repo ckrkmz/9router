@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import initSqlJs from "sql.js";
+import { loadSqlJs } from "../helpers/sqlJs.js";
 import { PRAGMA_SQL } from "../schema.js";
 
 let SQL = null;
 
 async function loadSql() {
   if (SQL) return SQL;
-  SQL = await initSqlJs();
+  SQL = await loadSqlJs();
   return SQL;
 }
 
