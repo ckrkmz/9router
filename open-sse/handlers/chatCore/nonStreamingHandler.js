@@ -96,6 +96,13 @@ function openAICompletionToResponses(responseBody, customToolNames = null) {
  */
 export function translateNonStreamingResponse(responseBody, targetFormat, sourceFormat, customToolNames = null) {
   if (targetFormat === sourceFormat) return responseBody;
+  // Responses / Claude client behind a provider of a third format (Claude,
+  // Gemini, ...): go through Chat Completions first, then into the client's
+  // shape — otherwise the client gets the intermediate chat.completion.
+  if ((sourceFormat === FORMATS.OPENAI_RESPONSES || sourceFormat === FORMATS.CLAUDE) && targetFormat !== FORMATS.OPENAI) {
+    const chat = translateNonStreamingResponse(responseBody, targetFormat, FORMATS.OPENAI, customToolNames);
+    return translateNonStreamingResponse(chat, FORMATS.OPENAI, sourceFormat, customToolNames);
+  }
   // Provider responded in OpenAI Chat Completions shape but the client speaks
   // Responses API — convert so tool_calls/text surface as Responses `output`.
   if (targetFormat === FORMATS.OPENAI && sourceFormat === FORMATS.OPENAI_RESPONSES) {
