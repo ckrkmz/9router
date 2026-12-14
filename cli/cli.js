@@ -64,6 +64,16 @@ function createSpinner(text) {
 
 const pkg = require("./package.json");
 const enterpriseBuild = /-enterprise\.\d+$/.test(pkg.version);
+// Enterprise bundles ship without better-sqlite3 and refuse sql.js unless
+// ALLOW_SQLJS=1, so they need the built-in node:sqlite driver (Node >= 22.5).
+if (enterpriseBuild && process.env.ALLOW_SQLJS !== "1") {
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 5)) {
+    console.error(`❌ 9router ${pkg.version} requires Node.js 22.5 or newer (found ${process.versions.node}) for the built-in SQLite driver.`);
+    console.error("   Upgrade Node.js, or set ALLOW_SQLJS=1 to accept the less durable sql.js fallback.");
+    process.exit(1);
+  }
+}
 const {
   getPidFilePath,
   writePidRecord,

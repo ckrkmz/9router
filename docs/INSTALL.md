@@ -7,7 +7,7 @@ Choose a signed Linux release, a source checkout, or Docker. The host updater do
 | Requirement | Details |
 | --- | --- |
 | Operating system | The Node application and CLI are cross-platform. Host service and updater instructions require Linux with systemd. |
-| Node.js and npm | Both packages declare Node.js `>=20.18.1`; Node.js `>=22.5` is recommended for `node:sqlite`. |
+| Node.js and npm | The source package declares Node.js `>=20.18.1`. The enterprise CLI package (`9router`) requires Node.js `>=22.5` because it ships without `better-sqlite3` and uses `node:sqlite`. |
 | Storage | A writable persistent `DATA_DIR` with space for the database, logs and backups. Preserve matching secrets securely. |
 | Host tools | systemd, Bash, Python 3, `curl`, npm, `ssh-keygen`, `sha256sum`, `flock`, and standard Linux utilities are needed for the corresponding service and updater steps. |
 | Network | Provider requests and release checks need appropriate connectivity. Release assets can be transferred separately. |

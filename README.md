@@ -69,7 +69,7 @@ Notification rules include key quota at 80% and 100%, impending key expiry, prov
 
 ## Get started
 
-Use Node.js 22.5 or newer for the built-in SQLite driver. The package engine minimum is Node.js 20.18.1; see the [installation guide](docs/INSTALL.md) for SQLite alternatives, signed release verification and service setup.
+Use Node.js 22.5 or newer for the built-in SQLite driver. The enterprise CLI package requires it; the source package minimum is Node.js 20.18.1. See the [installation guide](docs/INSTALL.md) for SQLite alternatives, signed release verification and service setup.
 
 1. Obtain and verify a signed enterprise release tarball and its checksum as described in the installation guide.
 2. Install the verified archive: `npm install -g ./9router-<version>.tgz`.
