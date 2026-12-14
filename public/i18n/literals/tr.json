@@ -2344,5 +2344,10 @@
   "OIDC and SAML identity providers": "OIDC ve SAML kimlik sağlayıcıları",
   "Account rotation and fallback": "Hesap rotasyonu ve yedekleme",
   "Outbound proxy": "Giden proxy",
-  "Logging, retention and alerts": "Günlükleme, saklama ve uyarılar"
+  "Logging, retention and alerts": "Günlükleme, saklama ve uyarılar",
+  "This account cannot use {model}. Other models still work.": "Bu hesap {model} modelini kullanamıyor. Diğer modeller çalışıyor.",
+  "Sign-in expired. Re-authorize this account.": "Oturum süresi doldu. Bu hesabı yeniden yetkilendirin.",
+  "Usage limit reached. It resumes on its own when the limit resets.": "Kullanım limiti doldu. Limit sıfırlanınca kendiliğinden devam eder.",
+  "The provider refused this account. Check the key or re-authorize.": "Sağlayıcı bu hesabı reddetti. Anahtarı kontrol edin veya yeniden yetkilendirin.",
+  "The provider is not responding right now. It is retried automatically.": "Sağlayıcı şu an yanıt vermiyor. Otomatik olarak yeniden denenir."
 }

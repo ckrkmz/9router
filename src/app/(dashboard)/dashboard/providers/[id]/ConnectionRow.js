@@ -8,6 +8,7 @@ import PropTypes from "prop-types";
 import { useDashboardRole } from "@/shared/hooks/useDashboardRole";
 import { Badge, Toggle, Tooltip } from "@/shared/components";
 import CooldownTimer from "./CooldownTimer";
+import { describeConnectionError } from "./connectionErrorText";
 
 const healthLabels = { healthy: "Healthy", degraded: "Degraded", rate_limited: "Rate limited",
   needs_reauth: "Reauthorization required", unavailable: "Unavailable", disabled: "Disabled", unknown: "Unknown" };
@@ -305,8 +306,8 @@ export default function ConnectionRow({ health, connection, proxyPools, isOAuth,
               </Badge>
             )}
             {connection.lastError && isEnabled && (
-              <span className="min-w-0 max-w-full truncate text-[11.5px] text-rose-400 sm:max-w-[320px]" title={connection.lastError}>
-                {connection.lastError}
+              <span className="min-w-0 max-w-full truncate text-[11.5px] text-rose-400 sm:max-w-[320px]" title={connection.lastError} data-i18n-skip>
+                {describeConnectionError(connection.lastError, tf)}
               </span>
             )}
           </div>
