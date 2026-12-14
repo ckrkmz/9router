@@ -2,18 +2,20 @@ import { NextResponse } from "next/server";
 import { getProxyPoolById, updateProxyPool } from "@/models";
 import { testProxyUrl } from "@/lib/network/proxyTest";
 import { fetchProviderUrl, providerUrlPolicyError } from "@/lib/network/providerUrlPolicy";
+import { buildRelayHeaders, RELAY_POOL_TYPES } from "@/lib/network/relayAuth.js";
 
-async function testVercelRelay(relayUrl, timeoutMs = 10000) {
+async function testVercelRelay(relayUrl, relaySecret, timeoutMs = 10000) {
   const controller = new AbortController();
   const startedAt = Date.now();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    if (relaySecret && new URL(relayUrl).protocol !== "https:") {
+      throw new Error("Authenticated relay URL must use HTTPS");
+    }
     const res = await fetchProviderUrl(relayUrl, {
       method: "GET",
-      headers: {
-        "x-relay-target": "https://httpbin.org",
-        "x-relay-path": "/get",
-      },
+      headers: buildRelayHeaders("https://httpbin.org/get", "GET", relaySecret),
+      redirect: "manual",
       signal: controller.signal,
     });
     await res.body?.cancel();
@@ -45,8 +47,8 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Proxy pool not found" }, { status: 404 });
     }
 
-    const result = proxyPool.type === "vercel" || proxyPool.type === "cloudflare" || proxyPool.type === "deno" || proxyPool.type === "netlify"
-      ? await testVercelRelay(proxyPool.proxyUrl)
+    const result = RELAY_POOL_TYPES.has(proxyPool.type)
+      ? await testVercelRelay(proxyPool.proxyUrl, proxyPool.relaySecret)
       // The proxy itself can be private. Only contact the fixed HTTPS test target through it.
       : await testProxyUrl({ proxyUrl: proxyPool.proxyUrl, redirect: "manual" });
     const now = new Date().toISOString();

@@ -22,7 +22,7 @@ const secret = "rbac-test-fixture-not-production";
 const origin = "http://localhost";
 let repo, guard, session, viewer, admin, jar, driver;
 const req = (path, method = "GET", token = viewer, extra = {}) =>
-  new NextRequest(origin + path, { method, headers: { origin, ...(token ? { cookie: "auth_token=" + token } : {}), ...extra } });
+  new NextRequest(origin + path, { method, headers: { host: "localhost", origin, ...(token ? { cookie: "auth_token=" + token } : {}), ...extra } });
 const gate = (...args) => guard(req(...args));
 const passwordRequest = (url, body) => new NextRequest(origin + url, { method: "POST", headers: { origin }, body: JSON.stringify(body) });
 

@@ -1,3 +1,4 @@
+import { MaskedSecretError } from "@/lib/secretMasking.js";
 import { withProviderAudit } from "@/lib/observability/providerAudit";
 import { validWeight } from "@/shared/constants/accountRouting";
 import { NextResponse } from "next/server";
@@ -8,6 +9,8 @@ import {
   deleteProviderConnection,
 } from "@/models";
 import { mergeProviderSpecificData, toProviderConnectionResponse, usesAwsCredentialForm } from "@/lib/providerConnectionResponse";
+import { assertProviderUrl, providerUrlPolicyError } from "@/lib/network/providerUrlPolicy";
+import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider, isCustomEmbeddingProvider } from "@/shared/constants/providers";
 
 function normalizeProxyConfig(body, current) {
   const fields = {};
@@ -131,6 +134,17 @@ async function putHandler(request, { params }) {
       updateData.providerSpecificData = mergeProviderSpecificData(
         existing.providerSpecificData, incomingProviderSpecificData
       );
+      const { baseUrl } = updateData.providerSpecificData;
+      if (baseUrl != null && baseUrl !== "" && (
+        isOpenAICompatibleProvider(existing.provider) ||
+        isAnthropicCompatibleProvider(existing.provider) ||
+        isCustomEmbeddingProvider(existing.provider)
+      )) {
+        if (typeof baseUrl !== "string") {
+          return NextResponse.json({ error: "Blocked URL: invalid URL" }, { status: 400 });
+        }
+        await assertProviderUrl(baseUrl);
+      }
       if (isAwsCredential && incomingProviderSpecificData.sessionToken === null) {
         delete updateData.providerSpecificData.sessionToken;
       }
@@ -148,6 +162,9 @@ async function putHandler(request, { params }) {
 
     return NextResponse.json({ connection: toProviderConnectionResponse(updated) });
   } catch (error) {
+    if (error instanceof MaskedSecretError) return NextResponse.json({ error: error.message }, { status: 400 });
+    const blocked = providerUrlPolicyError(error);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 400 });
     console.log("Error updating connection:", error);
     return NextResponse.json({ error: "Failed to update connection" }, { status: 500 });
   }

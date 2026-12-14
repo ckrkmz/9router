@@ -1,5 +1,5 @@
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
-import { requestError } from "./error.js";
+import { errorResponse, requestError } from "./error.js";
 
 export async function readBounded(stream, limit, signal, oversizedStatus = HTTP_STATUS.PAYLOAD_TOO_LARGE) {
   if (!stream) throw Object.assign(new Error("Missing body"), { status: HTTP_STATUS.BAD_REQUEST });
@@ -36,4 +36,16 @@ export async function readBoundedBody(message, limit, signal = message.signal) {
     if (error.status === HTTP_STATUS.PAYLOAD_TOO_LARGE) throw requestError(error.status, error.message);
     throw error;
   }
+}
+
+export async function readBoundedJson(request, limit) {
+  const bytes = await readBoundedBody(request, limit);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+export function oversizedBodyResponse(error, headers) {
+  if (error?.status === HTTP_STATUS.PAYLOAD_TOO_LARGE) {
+    return errorResponse(error.status, "Body exceeds size limit", headers);
+  }
+  return null;
 }

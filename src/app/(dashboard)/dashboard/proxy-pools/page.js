@@ -571,35 +571,26 @@ export default function ProxyPoolsPage() {
 
     setImporting(true);
     try {
-      const existingKeys = new Set(
-        proxyPools.map((pool) => `${(pool.proxyUrl || "").trim()}|||${(pool.noProxy || "").trim()}`)
-      );
-
       let created = 0;
       let skipped = 0;
       let failed = 0;
 
       for (const entry of parsedEntries) {
-        const dedupeKey = `${entry.proxyUrl}|||`;
-        if (existingKeys.has(dedupeKey)) {
-          skipped += 1;
-          continue;
-        }
-
         const res = await fetch("/api/proxy-pools", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: entry.name,
             proxyUrl: entry.proxyUrl,
+            skipDuplicate: true,
             noProxy: "",
             isActive: true,
           }),
         });
 
         if (res.ok) {
-          created += 1;
-          existingKeys.add(dedupeKey);
+          if ((await res.json()).skipped) skipped += 1;
+          else created += 1;
         } else {
           failed += 1;
         }
@@ -822,6 +813,11 @@ export default function ProxyPoolsPage() {
                     </Badge>
                   </div>
                   <p className="text-[12px] text-text-muted truncate mt-1">{pool.proxyUrl}</p>
+                  {pool.needsRedeploy && (
+                    <p className="text-[12px] font-medium text-warning mt-1">
+                      {tf("This relay is unsigned and cannot serve connections with a custom upstream URL. Deploy a new relay, move its connections, then delete the old deployment from the hosting platform.")}
+                    </p>
+                  )}
                   {pool.noProxy ? (
                     <p className="text-[12px] text-text-muted truncate">No proxy: {pool.noProxy}</p>
                   ) : null}

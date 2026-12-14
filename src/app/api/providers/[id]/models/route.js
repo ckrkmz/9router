@@ -492,6 +492,7 @@ const PROVIDER_MODELS_CONFIG = {
           connectionProxyUrl: proxy.connectionProxyUrl || "",
           connectionNoProxy: proxy.connectionNoProxy || "",
           vercelRelayUrl: proxy.vercelRelayUrl || "",
+          ...(proxy.relaySecret != null && { relaySecret: proxy.relaySecret }),
           strictProxy: proxy.strictProxy === true,
         },
         onCredentialsRefreshed: async (refreshed) => {

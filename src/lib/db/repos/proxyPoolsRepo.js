@@ -65,6 +65,7 @@ export async function createProxyPool(data) {
     proxyUrl: data.proxyUrl,
     noProxy: data.noProxy || "",
     type: data.type || "http",
+    ...(data.relaySecret != null && { relaySecret: data.relaySecret }),
     isActive: data.isActive !== undefined ? data.isActive : true,
     strictProxy: data.strictProxy === true,
     testStatus: data.testStatus || "unknown",

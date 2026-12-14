@@ -16,6 +16,7 @@ const { isCertExpired } = require("./cert/rootCA");
 const { DATA_DIR, MITM_DIR } = require("./paths");
 const { log, err } = require("./logger");
 const { LSOF_BIN } = require("./config");
+const { verifiedServerArgs } = require("./verifiedServer");
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20128";
 
@@ -64,7 +65,7 @@ function resolveBundledServerPath() {
 
 // Copy bundled server.js into DATA_DIR so MITM doesn't lock node_modules
 // (prevents EBUSY on `npm i -g 9router@latest` while MITM is running).
-function ensureRuntimeServer(bundledPath) {
+function ensureRuntimeServer(bundledPath, trustedBytes) {
   try {
     if (!bundledPath || !fs.existsSync(bundledPath)) return bundledPath;
 
@@ -77,15 +78,22 @@ function ensureRuntimeServer(bundledPath) {
     const runtimeDir = path.join(DATA_DIR, "runtime", "mitm");
     const runtimeServer = path.join(runtimeDir, "server.js");
 
-    // Skip copy if sizes match (bundle unchanged since last run)
-    if (fs.existsSync(runtimeServer)) {
-      try {
-        if (fs.statSync(bundledPath).size === fs.statSync(runtimeServer).size) return runtimeServer;
-      } catch { /* recopy */ }
-    }
+    const bundled = trustedBytes || fs.readFileSync(bundledPath);
+    const digest = (data) => crypto.createHash("sha256").update(data).digest("hex");
+    try {
+      const info = fs.lstatSync(runtimeServer);
+      if (info.isFile() && info.size === bundled.length &&
+          digest(fs.readFileSync(runtimeServer)) === digest(bundled)) return runtimeServer;
+    } catch { /* recopy */ }
 
-    fs.mkdirSync(runtimeDir, { recursive: true });
-    fs.copyFileSync(bundledPath, runtimeServer);
+    fs.mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
+    const temp = `${runtimeServer}.${crypto.randomUUID()}`;
+    try {
+      fs.writeFileSync(temp, bundled, { flag: "wx", mode: 0o600 });
+      fs.renameSync(temp, runtimeServer);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
     return runtimeServer;
   } catch (e) {
     try { log(`[MITM] runtime copy failed: ${e.message}`); } catch { /* ignore */ }
@@ -93,9 +101,12 @@ function ensureRuntimeServer(bundledPath) {
   }
 }
 
-const SERVER_PATH = ensureRuntimeServer(resolveBundledServerPath());
+let serverPath = ensureRuntimeServer(resolveBundledServerPath());
 const ENCRYPT_ALGO = "aes-256-gcm";
 const ENCRYPT_SALT = "9router-mitm-pwd";
+const SUDO_KEY_FILE = path.join(DATA_DIR, "mitm-sudo-key");
+const SUDO_KEY_BYTES = 32;
+const FILE_KEY_PREFIX = "file:";
 
 function getProcessUsingPort443() {
   try {
@@ -154,30 +165,72 @@ function killProcess(pid, force = false, sudoPassword = null) {
 function deriveKey() {
   try {
     const { machineIdSync } = require("node-machine-id");
-    const raw = machineIdSync();
-    return crypto.createHash("sha256").update(raw + ENCRYPT_SALT).digest();
+    const raw = machineIdSync(true);
+    if (typeof raw !== "string" || !raw.trim() || raw === "uninitialized") return null;
+    // Preserve the existing derivation; node-machine-id hashes the raw ID by default.
+    const machineHash = crypto.createHash("sha256").update(raw).digest("hex");
+    return crypto.createHash("sha256").update(machineHash + ENCRYPT_SALT).digest();
   } catch {
-    return crypto.createHash("sha256").update(ENCRYPT_SALT).digest();
+    return null;
   }
 }
 
+function readPasswordKey() {
+  if (!fs.lstatSync(SUDO_KEY_FILE).isFile()) throw new Error("Invalid MITM credential key file");
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  const fd = fs.openSync(SUDO_KEY_FILE, O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0));
+  try {
+    const info = fs.fstatSync(fd);
+    if (!info.isFile() || info.size !== SUDO_KEY_BYTES || (!IS_WIN && (info.mode & 0o077))) {
+      throw new Error("Invalid MITM credential key file");
+    }
+    const key = Buffer.alloc(SUDO_KEY_BYTES);
+    if (fs.readSync(fd, key, 0, key.length, 0) !== key.length) throw new Error("Invalid MITM credential key file");
+    return key;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function getOrCreatePasswordKey() {
+  try {
+    return readPasswordKey();
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  // Publish a complete key without replacing one created by another process.
+  const temp = `${SUDO_KEY_FILE}.${crypto.randomUUID()}`;
+  try {
+    fs.writeFileSync(temp, crypto.randomBytes(SUDO_KEY_BYTES), { flag: "wx", mode: 0o600, flush: true });
+    try { fs.linkSync(temp, SUDO_KEY_FILE); } catch (error) { if (error.code !== "EEXIST") throw error; }
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+  return readPasswordKey();
+}
+
 function encryptPassword(plaintext) {
-  const key = deriveKey();
+  const machineKey = deriveKey();
+  const key = machineKey || getOrCreatePasswordKey();
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv(ENCRYPT_ALGO, key, iv);
   const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
+  return `${machineKey ? "" : FILE_KEY_PREFIX}${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
 }
 
 function decryptPassword(stored) {
   try {
-    const [ivHex, tagHex, dataHex] = stored.split(":");
+    const useFileKey = stored.startsWith(FILE_KEY_PREFIX);
+    const parts = (useFileKey ? stored.slice(FILE_KEY_PREFIX.length) : stored).split(":");
+    if (parts.length !== 3) return null;
+    const [ivHex, tagHex, dataHex] = parts;
     if (!ivHex || !tagHex || !dataHex) return null;
-    const key = deriveKey();
+    const key = useFileKey ? readPasswordKey() : deriveKey();
+    if (!key) return null;
     const decipher = crypto.createDecipheriv(ENCRYPT_ALGO, key, Buffer.from(ivHex, "hex"));
     decipher.setAuthTag(Buffer.from(tagHex, "hex"));
-    return decipher.update(Buffer.from(dataHex, "hex")) + decipher.final("utf8");
+    return Buffer.concat([decipher.update(Buffer.from(dataHex, "hex")), decipher.final()]).toString("utf8");
   } catch {
     return null;
   }
@@ -328,9 +381,9 @@ async function killLeftoverMitm(sudoPassword) {
       fs.unlinkSync(PID_FILE);
     }
   } catch { /* ignore */ }
-  if (!IS_WIN && SERVER_PATH) {
+  if (!IS_WIN && serverPath) {
     try {
-      const escaped = SERVER_PATH.replace(/'/g, "'\\''");
+      const escaped = serverPath.replace(/'/g, "'\\''");
       if (sudoPassword || isSudoAvailable()) {
         const { execWithPassword } = require("./dns/dnsConfig");
         await execWithPassword(`pkill -SIGKILL -f "${escaped}" 2>/dev/null || true`, sudoPassword || "").catch(() => { });
@@ -572,15 +625,13 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false) {
   }
 
   // Step 2: Spawn server (Root CA already installed in Step 1.5)
-  // Verify server.js exists — recopy if runtime file was deleted (antivirus/cleanup)
-  let effectiveServerPath = SERVER_PATH;
-  if (!effectiveServerPath || !fs.existsSync(effectiveServerPath)) {
-    log(`[MITM] server.js missing at ${effectiveServerPath} → recopying`);
-    effectiveServerPath = ensureRuntimeServer(resolveBundledServerPath());
-    if (!effectiveServerPath || !fs.existsSync(effectiveServerPath)) {
-      throw new Error(`MITM server.js not found at ${effectiveServerPath}. Reinstall 9router.`);
-    }
-  }
+  const bundledPath = path.resolve(resolveBundledServerPath());
+  let trustedBytes;
+  try { trustedBytes = fs.readFileSync(bundledPath); }
+  catch { throw new Error(`MITM server.js not found at ${bundledPath}. Reinstall 9router.`); }
+  const effectiveServerPath = path.resolve(ensureRuntimeServer(bundledPath, trustedBytes));
+  const launchArgs = verifiedServerArgs(effectiveServerPath, bundledPath, trustedBytes);
+  serverPath = effectiveServerPath;
   const mitmRouterBase = await resolveMitmRouterBaseUrl();
   log(`🚀 Starting server... (router: ${mitmRouterBase})`);
   if (IS_WIN) {
@@ -602,7 +653,7 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false) {
     // cwd=tmpdir so process doesn't lock the install dir on Windows (EBUSY on update)
     serverProcess = spawn(
       process.execPath,
-      [effectiveServerPath],
+      launchArgs,
       {
         detached: false,
         windowsHide: true,
@@ -622,22 +673,24 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false) {
     // Pass HOME explicitly so os.homedir() resolves to the unprivileged user's home
     // instead of /root when sudo resets the environment.
     const inlineCmd = [
+      "unset NODE_OPTIONS NODE_PATH NODE_COMPILE_CACHE NODE_V8_COVERAGE;",
       `HOME=${shellQuoteSingle(os.homedir())}`,
       `ROUTER_API_KEY=${shellQuoteSingle(apiKey)}`,
       `MITM_ROUTER_BASE=${shellQuoteSingle(mitmRouterBase)}`,
       "NODE_ENV=production",
+      "exec",
       shellQuoteSingle(process.execPath),
-      shellQuoteSingle(effectiveServerPath),
+      ...launchArgs.map(shellQuoteSingle),
     ].join(" ");
     serverProcess = spawn(
-      "sudo", ["-S", "-E", "sh", "-c", inlineCmd],
+      "sudo", ["-S", "-E", "/bin/sh", "-c", inlineCmd],
       { detached: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }
     );
     serverProcess.stdin.write(`${sudoPassword}\n`);
     serverProcess.stdin.end();
   } else {
     // Docker/minimal images: no sudo — same as Windows-style direct spawn
-    serverProcess = spawn(process.execPath, [effectiveServerPath], {
+    serverProcess = spawn(process.execPath, launchArgs, {
       detached: false,
       windowsHide: true,
       cwd: os.tmpdir(),

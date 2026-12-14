@@ -1,3 +1,4 @@
+import { RELAY_POOL_TYPES } from "./relayAuth.js";
 import { getProxyPoolById } from "@/models";
 
 // Safely normalize any value into a trimmed string.
@@ -106,7 +107,7 @@ export async function resolveConnectionProxyConfig(
          * Vercel/Cloudflare/Deno/Netlify relay proxies use base URL rewriting
          * instead of HTTP_PROXY environment variables.
          */
-        if (proxyPool.type === "vercel" || proxyPool.type === "cloudflare" || proxyPool.type === "deno" || proxyPool.type === "netlify") {
+        if (RELAY_POOL_TYPES.has(proxyPool.type)) {
           return {
             source: proxyPool.type,
 
@@ -120,6 +121,7 @@ export async function resolveConnectionProxyConfig(
             strictProxy: proxyPool.strictProxy === true,
 
             vercelRelayUrl: proxyUrl, // Still mapped to vercelRelayUrl in the unified payload since they use the exact same header spec
+            ...(proxyPool.relaySecret != null && { relaySecret: proxyPool.relaySecret }),
           };
         }
 

@@ -1,3 +1,5 @@
+import { readBoundedJson, oversizedBodyResponse } from "open-sse/utils/boundedBody.js";
+import { jsonBodyLimit } from "@/sse/config/jsonBodyLimits.js";
 import { dispatchMedia } from "@/lib/observability/mediaDispatch.js";
 import {
   getProviderCredentials,
@@ -34,8 +36,10 @@ function exactEmbeddingUsage(raw) {
 export async function handleEmbeddings(request) {
   let body;
   try {
-    body = await request.json();
-  } catch {
+    body = await readBoundedJson(request, jsonBodyLimit("embeddings"));
+  } catch (error) {
+    const oversized = oversizedBodyResponse(error);
+    if (oversized) return oversized;
     log.warn("EMBEDDINGS", "Invalid JSON body");
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
   }

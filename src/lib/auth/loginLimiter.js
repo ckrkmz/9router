@@ -6,6 +6,7 @@ const LOCK_STEPS_MS = [30_000, 120_000, 600_000, 1_800_000]; // 30s, 2m, 10m, 30
 const FAIL_WINDOW_MS = 60 * 60 * 1000; // 1h since last fail → auto reset
 
 const attempts = new Map(); // ip → { fails, lockUntil, lockLevel, lastFailAt }
+const inFlight = new Map(); // ip → reserved password checks
 
 function now() { return Date.now(); }
 
@@ -26,6 +27,24 @@ export function checkLock(ip) {
   const remaining = e.lockUntil - now();
   if (remaining <= 0) return { locked: false };
   return { locked: true, retryAfter: Math.ceil(remaining / 1000) };
+}
+
+export function reserveLoginAttempt(ip) {
+  const lock = checkLock(ip);
+  if (lock.locked) return lock;
+  const pending = inFlight.get(ip) || 0;
+  if ((getEntry(ip)?.fails || 0) + pending >= MAX_FAILS_BEFORE_LOCK) {
+    return { locked: true, retryAfter: 1 };
+  }
+  inFlight.set(ip, pending + 1);
+  let released = false;
+  return { locked: false, release() {
+    if (released) return;
+    released = true;
+    const remaining = inFlight.get(ip) - 1;
+    if (remaining) inFlight.set(ip, remaining);
+    else inFlight.delete(ip);
+  } };
 }
 
 export function recordFail(ip) {

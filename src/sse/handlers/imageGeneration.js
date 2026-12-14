@@ -1,3 +1,5 @@
+import { readBoundedJson, oversizedBodyResponse } from "open-sse/utils/boundedBody.js";
+import { jsonBodyLimit } from "@/sse/config/jsonBodyLimits.js";
 import { dispatchMedia } from "@/lib/observability/mediaDispatch.js";
 import {
   getProviderCredentials,
@@ -8,7 +10,7 @@ import {
 } from "../services/auth.js";
 import { getSettings } from "@/lib/localDb";
 import { getModelInfo, getComboModels } from "../services/model.js";
-import { getKeyAccessContext, enforceKeyAccess } from "../services/keyAccess.js";
+import { blockedProviderResponse, getKeyAccessContext, enforceKeyAccess } from "../services/keyAccess.js";
 import { handleImageGenerationCore } from "open-sse/handlers/imageGenerationCore.js";
 import { getImageAdapter } from "open-sse/handlers/imageProviders/index.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
@@ -48,8 +50,10 @@ function recordImageRequestUsage({ provider, model, connectionId, apiKey, endpoi
 export async function handleImageGeneration(request) {
   let body;
   try {
-    body = await request.json();
-  } catch {
+    body = await readBoundedJson(request, jsonBodyLimit("image"));
+  } catch (error) {
+    const oversized = oversizedBodyResponse(error);
+    if (oversized) return oversized;
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
   }
   if (body) delete body.access_programs;
@@ -72,7 +76,8 @@ export async function handleImageGeneration(request) {
   if (!body.prompt) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing required field: prompt");
 
   // Per-key access control: requested target, before combo expansion.
-  const keyAccessDenied = await enforceKeyAccess(await getKeyAccessContext(request, settings), modelStr, { chat: false });
+  const keyAccess = await getKeyAccessContext(request, settings);
+  const keyAccessDenied = await enforceKeyAccess(keyAccess, modelStr, { chat: false });
   if (keyAccessDenied) return keyAccessDenied;
 
   // Combo expansion: model may be a combo name → run fallback/round-robin across models
@@ -85,7 +90,7 @@ export async function handleImageGeneration(request) {
     return handleComboChat({
       body,
       models: comboModels,
-      handleSingleModel: (b, m) => handleSingleModelImage(b, m, { wantsStream, binaryOutput, preferredConnectionId, apiKey, endpoint: url.pathname }),
+      handleSingleModel: (b, m) => handleSingleModelImage(b, m, { wantsStream, binaryOutput, preferredConnectionId, apiKey, endpoint: url.pathname, keyAccess }),
       log,
       comboName: modelStr,
       comboStrategy,
@@ -93,14 +98,16 @@ export async function handleImageGeneration(request) {
     });
   }
 
-  return handleSingleModelImage(body, modelStr, { wantsStream, binaryOutput, preferredConnectionId, apiKey, endpoint: url.pathname });
+  return handleSingleModelImage(body, modelStr, { wantsStream, binaryOutput, preferredConnectionId, apiKey, endpoint: url.pathname, keyAccess });
 }
 
-async function handleSingleModelImage(body, modelStr, { wantsStream, binaryOutput, preferredConnectionId, apiKey, endpoint } = {}) {
+async function handleSingleModelImage(body, modelStr, { wantsStream, binaryOutput, preferredConnectionId, apiKey, endpoint, keyAccess } = {}) {
   const modelInfo = await getModelInfo(modelStr);
   if (!modelInfo.provider) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
 
   const { provider, model } = modelInfo;
+  const denied = blockedProviderResponse(keyAccess, provider);
+  if (denied) return denied;
   const adapter = getImageAdapter(provider);
   const modelError = adapter?.validateModel?.(model);
   if (modelError) return errorResponse(HTTP_STATUS.BAD_REQUEST, modelError);

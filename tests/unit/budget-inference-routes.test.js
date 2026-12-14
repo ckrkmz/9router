@@ -158,19 +158,31 @@ it.each(["embeddings", "images/generations", "audio/transcriptions", "videos/gen
 
 
 it.each([
-  ["/v1/videos/fixture", true], ["/api/v1/videos/fixture", true], ["/api/v1/audio/voices", false],
-])("enforces budget restrictions and the applicable RPM policy at %s", async (path, meter) => {
+  "/v1/videos/fixture", "/api/v1/videos/fixture", "/api/v1/audio/voices",
+])("enforces budget restrictions and meters reads at %s", async (path) => {
   const limited = await makeKey(), ordinary = await repo.createApiKey("ordinary", "machine", { rpmLimit: 1 });
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 10, 24, 8, 30, 10));
   try {
     for (const method of ["GET", "HEAD"]) {
-      for (const [key, status] of [[limited, 403], [ordinary, meter && method === "HEAD" ? 429 : 200]]) {
+      for (const [key, status] of [[limited, 403], [ordinary, method === "HEAD" ? 429 : 200]]) {
         const res = await guard(new NextRequest("https://router.example.test" + path, { method, headers: { authorization: "Bearer " + key.key } }));
         expect(res.status).toBe(status);
       }
     }
-    expect(db.get("SELECT rpmUsed FROM apiKeys WHERE id=?", [ordinary.id]).rpmUsed).toBe(meter ? 1 : 0);
+    expect(db.get("SELECT rpmUsed FROM apiKeys WHERE id=?", [ordinary.id]).rpmUsed).toBe(1);
   } finally {
     clock.mockRestore();
   }
+});
+
+it("allows a budgeted key to list models while rejecting voice discovery", async () => {
+  const key = await makeKey();
+  const get = path => guard(new NextRequest("https://router.example.test" + path, {
+    headers: { authorization: "Bearer " + key.key },
+  }));
+
+  expect((await get("/v1/models")).headers.get("x-middleware-next")).toBe("1");
+  const denied = await get("/v1/audio/voices");
+  expect(denied.status).toBe(403);
+  expect(await denied.json()).toEqual({ error: "Budgeted keys support chat completions, messages and responses endpoints" });
 });

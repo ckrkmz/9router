@@ -7,22 +7,25 @@ import { ensureInitialPassword, getInitialPassword, matchesDashboardPassword, us
 import { isOidcConfigured } from "@/lib/auth/oidc";
 import { isSamlConfigured } from "@/lib/auth/saml.js";
 import { activeSsoType } from "@/lib/auth/activeSsoType.js";
-import { checkLock, recordFail, recordSuccess, getClientIp } from "@/lib/auth/loginLimiter";
+import { checkLock, reserveLoginAttempt, recordFail, recordSuccess, getClientIp } from "@/lib/auth/loginLimiter";
 import { isLocalPasswordSetup, requireDashboardIngress } from "@/dashboardGuard";
 
 const RESET_HINT = "Forgot password? Use 9Router CLI → Settings → Reset Password, then read initial-password in the data directory.";
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
+function lockedResponse({ retryAfter }) {
+  return NextResponse.json(
+    { error: `Too many failed attempts. Try again in ${retryAfter}s. ${RESET_HINT}`, retryAfter, resetHint: RESET_HINT },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } }
+  );
+}
+
 async function postHandler(request) {
+  let release;
   try {
     const ip = getClientIp(request);
     const lock = checkLock(ip);
-    if (lock.locked) {
-      return NextResponse.json(
-        { error: `Too many failed attempts. Try again in ${lock.retryAfter}s. ${RESET_HINT}`, retryAfter: lock.retryAfter, resetHint: RESET_HINT },
-        { status: 429, headers: { "Retry-After": String(lock.retryAfter) } }
-      );
-    }
+    if (lock.locked) return lockedResponse(lock);
 
     const { password } = await request.json();
     let settings = await getSettings();
@@ -41,9 +44,13 @@ async function postHandler(request) {
       }
     }
 
+    const reservation = reserveLoginAttempt(ip);
+    if (reservation.locked) return lockedResponse(reservation);
+    release = reservation.release;
+
     if (!settings.password && !getInitialPassword()) settings = await ensureInitialPassword(settings);
     const mustChangePassword = await usesDefaultPassword(settings);
-    if (mustChangePassword && !isLocalPasswordSetup(request)) {
+    if (mustChangePassword && !isLocalPasswordSetup(request, settings)) {
       return NextResponse.json(
         { success: false, error: "The initial password must be changed before remote access. Sign in on the 9Router host to change it.", mustChangePassword },
         { status: 403, headers: NO_STORE_HEADERS }
@@ -52,6 +59,7 @@ async function postHandler(request) {
 
     if (await matchesDashboardPassword(password, settings)) {
       recordSuccess(ip);
+      release();
       const cookieStore = await cookies();
       await setDashboardAuthCookie(cookieStore, request, {
         role: "admin", mustChangePassword, ...(mustChangePassword && { passwordSetup: true }),
@@ -62,18 +70,15 @@ async function postHandler(request) {
 
     const { remainingBeforeLock } = recordFail(ip);
     const postLock = checkLock(ip);
-    if (postLock.locked) {
-      return NextResponse.json(
-        { error: `Too many failed attempts. Try again in ${postLock.retryAfter}s. ${RESET_HINT}`, retryAfter: postLock.retryAfter, resetHint: RESET_HINT },
-        { status: 429, headers: { "Retry-After": String(postLock.retryAfter) } }
-      );
-    }
+    if (postLock.locked) return lockedResponse(postLock);
     return NextResponse.json(
       { error: `Invalid password. ${remainingBeforeLock} attempt(s) left before lockout.`, remainingBeforeLock },
       { status: 401 }
     );
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  } finally {
+    release?.();
   }
 }
 

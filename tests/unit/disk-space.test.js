@@ -21,7 +21,7 @@ vi.mock("@/lib/auth/dashboardSession", () => ({
 const MIB = 1024 ** 2;
 const path = "/api/settings/database/disk-space";
 const request = token => new NextRequest(`http://localhost${path}`, {
-  headers: token ? { Cookie: `auth_token=${token}` } : {},
+  headers: { host: "localhost", ...(token && { Cookie: `auth_token=${token}` }) },
 });
 let statfs;
 

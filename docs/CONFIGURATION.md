@@ -26,6 +26,7 @@ MACHINE_ID_SALT=<unique-random-value>
 | `HOSTNAME` | Depends on launcher | No | Server bind hostname. |
 | `BASE_URL`, `NEXT_PUBLIC_BASE_URL` | Context-dependent | No | Base URLs used by application components; the public value also participates in dashboard origin checks. |
 | `TRUSTED_PROXIES` | Loopback peers only | No | Comma-separated trusted proxy IPs/CIDRs. Security-sensitive; configure actual proxy hops only. |
+| `NINEROUTER_H2C_MAX_BODY_SIZE` | `1mb` | No | Body limit for HTTP/2 cleartext upgrades, bounded by the Next.js proxy body limit; at most 16 body-bearing upgrades can buffer per process. |
 
 ## Security and secrets
 
@@ -60,6 +61,25 @@ SSO provider configuration and inference-key enforcement are managed in the dash
 | `ALLOW_PRIVATE_PROVIDER_URLS` | Disabled | No | `true` permits private provider probe destinations; link-local and unspecified addresses remain blocked. Security-sensitive. |
 | `ALLOW_INSECURE_TLS_FALLBACK` | Disabled | No | `1` permits insecure TLS fallback; can expose provider credentials. Security-sensitive. |
 | `SEARXNG_URL` | `http://localhost:8888/search` | No | SearXNG search endpoint. |
+
+Guarded provider URLs sent through an HTTP(S) forward proxy use a locally validated IP for CONNECT. TLS and the HTTP Host header still identify the original upstream. Guarded requests via SOCKS require all local DNS answers to be public and repeat the check immediately before dispatch. The SOCKS proxy can still resolve the name independently, so use an HTTP(S) proxy for guarded destinations when the proxy's DNS cannot be trusted. Direct connections and built-in local Ollama retain their existing policies.
+
+Unsigned Vercel, Cloudflare, Deno and Netlify relays cannot carry guarded provider URLs. Deploy a new signed relay, move its connections, then delete the old deployment at the hosting platform. Existing built-in provider connections can continue using an unsigned relay until migrated.
+
+## Inference JSON body limits
+
+| Variable | Default | Routes |
+| --- | --- | --- |
+| `NINEROUTER_CHAT_MAX_BODY_SIZE` | `128mb` | Chat, messages, responses (including compact), Ollama and Gemini chat |
+| `NINEROUTER_COUNT_TOKENS_MAX_BODY_SIZE` | `128mb` | Messages token counting |
+| `NINEROUTER_EMBEDDINGS_MAX_BODY_SIZE` | `8mb` | Embeddings |
+| `NINEROUTER_FETCH_MAX_BODY_SIZE` | `1mb` | Web fetch |
+| `NINEROUTER_IMAGE_MAX_BODY_SIZE` | `1mb` | Image generation |
+| `NINEROUTER_SEARCH_MAX_BODY_SIZE` | `1mb` | Web search |
+| `NINEROUTER_SYSTEMONE_MAX_BODY_SIZE` | `1mb` | SystemOne |
+| `NINEROUTER_TTS_MAX_BODY_SIZE` | `1mb` | Speech and native Gemini TTS |
+
+Caps accept bytes or `b`, `kb`, `mb` and `gb` suffixes (powers of 1024). Requests over the cap return HTTP 413. Keep proxy limits at least as large as these caps if clients should receive the API's JSON error. STT and video retain their separate limits.
 
 ## Logging and privacy
 

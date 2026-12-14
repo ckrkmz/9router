@@ -2,10 +2,10 @@
 
 Run locally on the host. Output is confidential; no secrets are printed.
 
---no-secrets (used by the release updater) omits the key-encryption-key, .env,
-key-verifier-pepper and machine-id, and removes provider credentials from the
-database copy. Restoring it requires reconnecting providers and reconfiguring
-authenticated proxies and provider header overrides. Use a full backup for recovery.
+--no-secrets (used by the release updater) omits secret files and scrubs provider
+and settings credentials from the database copy. Restore the dashboard password,
+OIDC secret, MITM sudo password, provider credentials, authenticated URLs,
+and provider header overrides as needed. Use a full backup for recovery.
 """
 import argparse
 import hmac
@@ -132,7 +132,9 @@ def scrub_provider_credentials(target):
         if "proxyPools" in tables:
             for key, data in target.execute("SELECT id, data FROM proxyPools").fetchall():
                 pool = json.loads(data)
-                if remove_proxy_credentials(pool, "proxyUrl"):
+                # Signed relays reject requests without the secret: disable the pool.
+                relay_secret = pool.pop("relaySecret", None) is not None
+                if remove_url_credentials(pool, "proxyUrl") or relay_secret:
                     pool.pop("lastError", None)
                     target.execute("UPDATE proxyPools SET data=?, isActive=0 WHERE id=?",
                                    (json.dumps(pool), key))
@@ -140,15 +142,21 @@ def scrub_provider_credentials(target):
             row = target.execute("SELECT data FROM settings WHERE id=1").fetchone()
             if row:
                 settings = json.loads(row[0])
-                settings.pop("providerOverrides", None)
-                if remove_proxy_credentials(settings, "outboundProxyUrl"):
+                for field in ("providerOverrides", "password", "currentPassword", "newPassword",
+                              "generatedPasswordPending", "oidcClientSecret", "oidcConfigured", "mitmSudoEncrypted"):
+                    settings.pop(field, None)
+                if remove_url_credentials(settings, "outboundProxyUrl"):
                     settings["outboundProxyEnabled"] = False
+                if remove_url_credentials(settings, "headroomUrl"):
+                    settings["headroomEnabled"] = False
+                for field in ("cloudUrl", "mitmRouterBaseUrl", "oidcIssuerUrl", "samlEntryPoint"):
+                    remove_url_credentials(settings, field)
                 target.execute("UPDATE settings SET data=? WHERE id=1", (json.dumps(settings),))
     # The source can already contain deleted or replaced values on free pages.
     target.execute("VACUUM")
 
 
-def remove_proxy_credentials(data, field):
+def remove_url_credentials(data, field):
     value = data.get(field)
     if not value:
         return False
@@ -207,11 +215,13 @@ def write_backup(directory, unit, package, dest, secrets):
     if secrets:
         for name in (".env", "machine-id"):
             copy_data_file(name)
-        copy_data_file("key-verifier-pepper", optional=True)
+        for name in ("key-verifier-pepper", "mitm-sudo-key"):
+            copy_data_file(name, optional=True)
     else:
         (dest / "SECRETS-NOT-INCLUDED").write_text(
-            "key-encryption-key, .env, key-verifier-pepper and machine-id are not in this backup.\n"
-            "Reconnect all providers and restore authenticated proxies and provider header overrides.\n"
+            "key-encryption-key, .env, key-verifier-pepper, machine-id and mitm-sudo-key are not in this backup.\n"
+            "Set up dashboard password access, re-enter the OIDC client secret and MITM sudo password as needed.\n"
+            "Reconnect providers and reconfigure authenticated URLs and provider header overrides.\n"
             "The database matched the live key-encryption-key in DATA_DIR when it was taken.\n")
     (dest / "COMPLETE").write_text(json.loads(package.read_text())["version"] + "\n")
 
@@ -223,7 +233,7 @@ if __name__ == "__main__":
     parser.add_argument("--package", type=Path, default=Path("/usr/lib/node_modules/9router/package.json"))
     parser.add_argument("--parent", type=Path, default=Path("/var/backups"))
     parser.add_argument("--no-secrets", action="store_true",
-                        help="omit secret files and scrub provider credentials; restores need provider reconnection")
+                        help="omit secret files and scrub provider and settings credentials")
     args = parser.parse_args()
     os.umask(0o077)
     print(backup(args.data, args.unit, args.package, args.parent, secrets=not args.no_secrets))

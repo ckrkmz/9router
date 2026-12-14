@@ -56,27 +56,50 @@ function httpOrigin(value) {
   }
 }
 
+function hasTrustedProxyPeer(request) {
+  return hasTrustedPeerHeaders(request) && trustedProxies.parseTrustedProxies(process.env.TRUSTED_PROXIES)
+    .isTrusted(request.headers.get("x-9r-socket-ip"));
+}
+
+function parseHost(host, protocol = "http:") {
+  if (!host || /[/\\?#@,%\s]/.test(host)) return null;
+  try { return new URL(`${protocol}//${host}`); } catch { return null; }
+}
+
+function configuredDashboardOrigins(settings) {
+  return [process.env.NEXT_PUBLIC_BASE_URL, process.env.BASE_URL, settings?.baseUrl].map(httpOrigin).filter(Boolean);
+}
+
+function allowsDashboardHost(request, settings) {
+  const isAllowed = (host) => isLoopbackHostname(host) || configuredDashboardOrigins(settings).some(origin => {
+    const url = new URL(origin);
+    return parseHost(host, url.protocol)?.host === url.host;
+  });
+  if (!isAllowed(request.headers.get("host"))) return false;
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  return forwardedHost === null || !hasTrustedProxyPeer(request) || isAllowed(forwardedHost);
+}
+
 function dashboardRequestOrigin(request) {
   const url = new URL(request.url);
   const stampedPeer = hasTrustedPeerHeaders(request);
-  const proxyPeer = stampedPeer && trustedProxies.parseTrustedProxies(process.env.TRUSTED_PROXIES)
-    .isTrusted(request.headers.get("x-9r-socket-ip"));
+  const proxyPeer = hasTrustedProxyPeer(request);
   const host = (proxyPeer && request.headers.get("x-forwarded-host")) || request.headers.get("host") || url.host;
   const forwardedProto = proxyPeer && request.headers.get("x-forwarded-proto");
   // The standalone wrapper listens over HTTP. Only a trusted proxy can report TLS termination.
   const protocol = forwardedProto ? `${forwardedProto}:` : stampedPeer ? "http:" : url.protocol;
-  if (/[/\\?#@,\s]/.test(host)) return null;
-  return httpOrigin(`${protocol}//${host}`);
+  if (!["http:", "https:"].includes(protocol)) return null;
+  return parseHost(host, protocol)?.origin ?? null;
 }
 
-function allowsDashboardWriteOrigin(request, requireOrigin) {
+function allowsDashboardWriteOrigin(request, requireOrigin, settings) {
   const origin = request.headers.get("origin");
   const referer = request.headers.get("referer");
   // Scripts without a session can omit both headers. A present header still has to match.
   if (origin === null && referer === null) return !requireOrigin;
   const source = origin ?? httpOrigin(referer);
   if (!source) return false;
-  return source === dashboardRequestOrigin(request) || source === httpOrigin(process.env.NEXT_PUBLIC_BASE_URL);
+  return source === dashboardRequestOrigin(request) || configuredDashboardOrigins(settings).includes(source);
 }
 
 // Proxy runs before rewrites. Use the target path for all admission policy
@@ -90,6 +113,15 @@ function llmApiPath(pathname) {
   if (!alias) return null;
   const target = alias[0].toLowerCase() === "/v1beta" ? "/api/v1beta" : "/api/v1";
   return target + path.slice(alias[0].length);
+}
+
+function isModelListPath(apiPath, decodedPath) {
+  return [apiPath, llmApiPath(decodedPath)].some((path) => /^\/api\/v1\/models(?:\/|$)/.test(path));
+}
+
+function gatewayReadUsesUpstream(path) {
+  return path === "/api/v1/audio/voices" || /^\/api\/v1\/videos\/[^/]+$/.test(path) ||
+    (path !== "/api/v1/models/info" && /^\/api\/v1\/models(?:\/|$)/.test(path));
 }
 
 // Always require JWT token regardless of requireLogin setting
@@ -146,16 +178,10 @@ const LOCAL_ONLY_PATHS = [
 
 // Accept a browser Origin hostname or the development server's Host header.
 function isLoopbackHostname(h) {
-  if (!h) return false;
-  let name = String(h).trim().toLowerCase();
-  if (name.startsWith("[")) {
-    const end = name.indexOf("]");
-    if (end === -1) return false;
-    name = name.slice(1, end);
-  } else if (name.indexOf(":") !== -1 && name.indexOf(":") === name.lastIndexOf(":")) {
-    name = name.slice(0, name.indexOf(":"));
-  }
-  return name === "localhost" || trustedProxies.isLoopbackIp(name);
+  const name = parseHost(h)?.hostname;
+  if (!name) return false;
+  return name === "localhost" || /^(?:[a-z0-9-]+\.)+localhost$/.test(name) ||
+    trustedProxies.isLoopbackIp(name.replace(/^\[|\]$/g, ""));
 }
 
 function isLoopbackPeer(request) {
@@ -170,11 +196,15 @@ function isLoopbackPeer(request) {
   return false;
 }
 
-export function isLocalRequest(request) {
+function isDirectLoopbackPeer(request) {
   // Stamped by custom-server.js when forwarding headers exist: request came through
   // a reverse proxy, so the loopback socket is the proxy hop, not the end-user.
   if (hasTrustedPeerHeaders(request) && request.headers.get("x-9r-via-proxy")) return false;
-  if (!isLoopbackPeer(request)) return false;
+  return isLoopbackPeer(request);
+}
+
+export function isLocalRequest(request, settings) {
+  if (!isDirectLoopbackPeer(request) || !allowsDashboardHost(request, settings)) return false;
   const origin = request.headers.get("origin");
   if (origin) {
     try {
@@ -184,8 +214,8 @@ export function isLocalRequest(request) {
   return true;
 }
 
-export function isLocalPasswordSetup(request) {
-  return isVerifiedLoopbackPeer(request) && isLocalRequest(request);
+export function isLocalPasswordSetup(request, settings) {
+  return isVerifiedLoopbackPeer(request) && isLocalRequest(request, settings);
 }
 
 function isPublicLlmApi(pathname) {
@@ -208,8 +238,8 @@ async function hasValidApiKey(request) {
   return await validateApiKey(apiKey);
 }
 
-async function canAccessPublicLlmApi(request) {
-  if (isLocalRequest(request)) return true;
+async function canAccessPublicLlmApi(request, settings) {
+  if (isLocalRequest(request, settings)) return true;
   if (await hasValidCliToken(request)) return true;
   return await hasValidApiKey(request);
 }
@@ -224,22 +254,28 @@ async function loadSettings() {
 }
 
 export async function requireDashboardIngress(request, settings) {
-  if (hasTrustedPeerHeaders(request) && !request.headers.has("x-9r-via-proxy")) return null;
   const current = settings === undefined ? await loadSettings() : settings;
+  if ((isDirectLoopbackPeer(request) || current?.requireLogin === false) && !allowsDashboardHost(request, current)) {
+    return invalidDashboardHost();
+  }
+  if (hasTrustedPeerHeaders(request) && !request.headers.has("x-9r-via-proxy")) return null;
   if (current?.tunnelDashboardAccess !== false) return null;
   return NextResponse.json({ error: "Dashboard access through a tunnel or proxy is disabled" },
     { status: 403, headers: { "Cache-Control": "no-store" } });
 }
 
 // An invalid presented cookie never falls back to anonymous admin access.
-export async function dashboardRole(request, { requireCredential = false, verifiedSession } = {}) {
+export async function dashboardRole(request, { requireCredential = false, verifiedSession, settings } = {}) {
   if (await hasValidCliToken(request)) return ADMIN;
   const token = request.cookies.get("auth_token")?.value;
   if (token) {
     const session = verifiedSession === undefined ? await getDashboardAuthSession(token) : verifiedSession;
     return session?.mustChangePassword ? null : session?.role ?? null;
   }
-  if (!requireCredential && (await loadSettings())?.requireLogin === false) return ADMIN;
+  if (!requireCredential) {
+    const current = settings === undefined ? await loadSettings() : settings;
+    if (current?.requireLogin === false && allowsDashboardHost(request, current)) return ADMIN;
+  }
   return null;
 }
 
@@ -251,8 +287,16 @@ function administratorRequired() {
   return NextResponse.json({ error: "Administrator required" }, { status: 403 });
 }
 
+function invalidDashboardHost() {
+  return NextResponse.json({ error: "Invalid dashboard request host" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+}
+
 export async function requireDashboardAdmin(request, options) {
-  const role = await dashboardRole(request, options);
+  const settings = await loadSettings();
+  if ((isDirectLoopbackPeer(request) || settings?.requireLogin === false) && !allowsDashboardHost(request, settings)) {
+    return invalidDashboardHost();
+  }
+  const role = await dashboardRole(request, { ...options, settings });
   return role === ADMIN ? null : role === VIEWER ? administratorRequired() : unauthorized();
 }
 
@@ -276,25 +320,35 @@ export async function proxy(request) {
     const key = extractApiKey(request);
     if (key) {
       const post = request.method === "POST";
-      // Voice lookup and video polling can contact a provider on GET (or HEAD).
-      const mediaRead = ["GET", "HEAD"].includes(request.method) && /^\/api\/v1\/(?:audio|videos)(?:\/|$)/.test(apiPath);
-      const videoPoll = mediaRead && /^\/api\/v1\/videos\/[^/]+$/.test(apiPath);
-      if (post || mediaRead) {
-        const { status, retryAfter, windows } = await admitApiKey(key, apiPath, post || videoPoll);
+      // Discovery, voice lookup and video polling can contact a provider on GET (or HEAD).
+      const read = request.method === "GET" || request.method === "HEAD";
+      const upstreamRead = read && (gatewayReadUsesUpstream(apiPath) || gatewayReadUsesUpstream(llmApiPath(decodedPath)));
+      if (post || upstreamRead) {
+        const { status, retryAfter, windows } = await admitApiKey(key, apiPath, true);
+        // Budgeted keys stay able to list models; live discovery is cached per connection.
+        if (status === 403 && !post && isModelListPath(apiPath, decodedPath)) return NextResponse.next();
         if (status === 403) return admissionError({ error: "Budgeted keys support chat completions, messages and responses endpoints" }, status);
         if (status === 200) return NextResponse.next();
         if (status === 429) return admissionError({ error: "API key request limit exceeded", windows },
           status, { "Retry-After": String(retryAfter), "Cache-Control": "no-store" });
         if (status === 503) return admissionError({ error: "Quota storage unavailable" }, status);
       } else if (await validateApiKey(key)) return NextResponse.next();
-    } else if (await canAccessPublicLlmApi(request)) return NextResponse.next();
+    } else {
+      const localPeer = isDirectLoopbackPeer(request);
+      // Check the saved base URL only when loopback and environment hosts do not match.
+      const settings = localPeer && !allowsDashboardHost(request) ? await loadSettings() : undefined;
+      if (await canAccessPublicLlmApi(request, settings)) return NextResponse.next();
+      if (localPeer && !allowsDashboardHost(request, settings)) return invalidDashboardHost();
+    }
     return admissionError({ error: "API key required for remote API access" }, 401);
   }
 
   const dashboardApi = /^\/api(?:\/|$)/i.test(decodedPath);
   const dashboardPage = /^\/(?:dashboard|login|callback)(?:\/|$)/i.test(decodedPath);
+  let settings;
   if ((dashboardApi && pathname !== "/api/health") || dashboardPage || request.headers.has("next-action")) {
-    const denied = await requireDashboardIngress(request);
+    settings = await loadSettings();
+    const denied = await requireDashboardIngress(request, settings);
     if (denied) return denied;
   }
   if (dashboardApi && !pathname.startsWith("/api/")) {
@@ -305,13 +359,13 @@ export async function proxy(request) {
   const session = token ? await getDashboardAuthSession(token) : null;
   let deniedOrigin = null;
   if (dashboardApi && DASHBOARD_WRITE_METHODS.has(request.method) && !IDP_CALLBACK_PATHS.has(pathname) &&
-      !allowsDashboardWriteOrigin(request, Boolean(session)) && !await hasValidCliToken(request)) {
+      !allowsDashboardWriteOrigin(request, Boolean(session), settings) && !await hasValidCliToken(request)) {
     deniedOrigin = NextResponse.json({ error: "Invalid dashboard request origin" }, { status: 403 });
   }
   if (session && deniedOrigin) return deniedOrigin;
   if (session?.mustChangePassword) {
     if (pathname === "/api/auth/logout") return NextResponse.next();
-    const localSetup = isLocalPasswordSetup(request);
+    const localSetup = isLocalPasswordSetup(request, settings);
     if (pathname.startsWith("/api/")) {
       if (localSetup && pathname === PASSWORD_SETUP_API && request.method === "POST") return NextResponse.next();
       return NextResponse.json(
@@ -334,9 +388,9 @@ export async function proxy(request) {
     const localOnly = LOCAL_ONLY_PATHS.some(p => gatePath.startsWith(p));
     const requireCredential = ALWAYS_PROTECTED.some(p => gatePath.startsWith(p)) ||
       /^\/api\/keys\/[^/]+\/rotate\/?$/.test(gatePath);
-    const role = await dashboardRole(request, { requireCredential, verifiedSession: session });
+    const role = await dashboardRole(request, { requireCredential, verifiedSession: session, settings });
     if (role === VIEWER && (localOnly || requireCredential || !viewerMayAccess(request))) return administratorRequired();
-    if (localOnly && !(await hasValidCliToken(request)) && (!isLocalRequest(request) || !role)) {
+    if (localOnly && !(await hasValidCliToken(request)) && (!isLocalRequest(request, settings) || !role)) {
       return NextResponse.json({ error: "Local only: CLI token required" }, { status: 403 });
     }
     if (role) return deniedOrigin ?? NextResponse.next();
@@ -353,7 +407,7 @@ export async function proxy(request) {
 
   // Protect all dashboard routes
   if (pathname.startsWith("/dashboard")) {
-    const requireLogin = (await loadSettings())?.requireLogin !== false;
+    const requireLogin = settings?.requireLogin !== false;
 
     if (pathname === PASSWORD_SETUP_PAGE && (session || !requireLogin)) {
       return NextResponse.redirect(new URL("/dashboard", request.url));

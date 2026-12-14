@@ -1,4 +1,13 @@
 import REGISTRY from "../providers/registry/index.js";
+import { HTTP_STATUS } from "../config/runtimeConfig.js";
+
+// Google executors append the model ID to an existing /models/ path.
+export function encodeGoogleModelId(model) {
+  if (typeof model !== "string" || !model || model === "." || model.includes("..") || /[^A-Za-z0-9_.:@-]/.test(model)) {
+    throw Object.assign(new Error("Invalid Google model ID: expected a single model name"), { status: HTTP_STATUS.BAD_REQUEST });
+  }
+  return encodeURIComponent(model);
+}
 
 // Alias→id derived from registry single-source: id→id, alias→id, aliases[]→id.
 // Media-only providers without a registry transport entry keep explicit aliases here.

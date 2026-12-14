@@ -72,7 +72,7 @@ it("validates accessProgram on create and update and requires administrator cred
 function change(id, allowedConnections, cookie, blockedProviders) {
   const request = new NextRequest("http://localhost/api/keys/" + id, {
     method: "PUT",
-    headers: cookie ? { cookie: "auth_token=" + cookie } : {},
+    headers: { host: "localhost", ...(cookie && { cookie: "auth_token=" + cookie }) },
     body: JSON.stringify({
       ...(allowedConnections !== undefined ? { allowedConnections } : {}),
       ...(blockedProviders !== undefined ? { blockedProviders } : {}),
@@ -155,7 +155,7 @@ describe("connection policy", () => {
     const { GET: summary } = await import("@/app/api/providers/summary/route.js");
     const { proxy } = await import("@/dashboardGuard");
     const request = (path, token) => new NextRequest("http://localhost/api/providers" + path, {
-      headers: { cookie: "auth_token=" + token },
+      headers: { host: "localhost", cookie: "auth_token=" + token },
     });
     const first = await add("openai", "linked");
     const second = await add("openai", "unlinked");

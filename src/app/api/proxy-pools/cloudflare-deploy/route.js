@@ -1,25 +1,19 @@
 import { NextResponse } from "next/server";
 import { createProxyPool } from "@/models";
+import { buildRelayAuthSource, createRelaySecret, toProxyPoolResponse } from "@/lib/network/relayAuth.js";
 import { buildCloudflareWorkerUploadRequest } from "@/lib/cloudflare-worker-upload";
 
 // Relay worker source code deployed to Cloudflare
 const RELAY_WORKER_CODE = `
 export default {
   async fetch(request, env, ctx) {
-    const target = request.headers.get("x-relay-target");
-    const relayPath = request.headers.get("x-relay-path") || "/";
-    
-    if (!target) {
-      return new Response(JSON.stringify({ error: "Missing x-relay-target header" }), {
-        status: 400,
-        headers: { "content-type": "application/json" },
-      });
-    }
+    const { url, status } = await resolveRelayTarget(request.method, request.headers);
+    if (!url) return new Response(null, { status });
 
-    const targetUrl = target.replace(/\\/$/, "") + relayPath;
     const newRequestInit = {
       method: request.method,
       headers: new Headers(request.headers),
+      redirect: "manual",
     };
 
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -27,12 +21,10 @@ export default {
       newRequestInit.duplex = "half";
     }
 
-    newRequestInit.headers.delete("x-relay-target");
-    newRequestInit.headers.delete("x-relay-path");
-    newRequestInit.headers.delete("host");
+    for (const name of relayControlHeaders) newRequestInit.headers.delete(name);
 
     try {
-      const response = await fetch(targetUrl, newRequestInit);
+      const response = await fetch(url, newRequestInit);
       return new Response(response.body, {
         status: response.status,
         headers: response.headers,
@@ -59,12 +51,14 @@ export async function POST(request) {
       return NextResponse.json({ error: "Cloudflare Account ID and API Token are required" }, { status: 400 });
     }
 
+    const relaySecret = createRelaySecret();
+
     // 1. Upload Worker Script
     const workerScriptUrl = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${projectName}`;
 
     const { body: uploadBody, contentType: uploadContentType } = buildCloudflareWorkerUploadRequest({
       scriptName: "index.js",
-      scriptContent: RELAY_WORKER_CODE,
+      scriptContent: buildRelayAuthSource(relaySecret) + RELAY_WORKER_CODE,
       bindings: [],
       metadata: {
         compatibility_date: "2024-03-20",
@@ -82,10 +76,8 @@ export async function POST(request) {
     });
 
     if (!uploadRes.ok) {
-      const err = await uploadRes.json().catch(() => ({}));
-      console.error("Cloudflare upload error:", err);
       return NextResponse.json(
-        { error: err.errors?.[0]?.message || "Failed to upload Worker to Cloudflare" },
+        { error: "Failed to upload Worker to Cloudflare" },
         { status: uploadRes.status }
       );
     }
@@ -135,12 +127,13 @@ export async function POST(request) {
       name: projectName,
       proxyUrl: deployUrl,
       type: "cloudflare",
+      relaySecret,
       noProxy: "",
       isActive: true,
       strictProxy: false,
     });
 
-    return NextResponse.json({ proxyPool, deployUrl }, { status: 201 });
+    return NextResponse.json({ proxyPool: toProxyPoolResponse(proxyPool), deployUrl }, { status: 201 });
   } catch (error) {
     console.log("Error deploying Cloudflare relay:", error);
     return NextResponse.json({ error: error.message || "Deploy failed" }, { status: 500 });

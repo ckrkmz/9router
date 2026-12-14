@@ -38,6 +38,7 @@ vi.mock("@/lib/auth/dashboardSession", () => ({
 }));
 vi.mock("@/lib/auth/loginLimiter", () => ({
   checkLock: () => ({ locked: false }),
+  reserveLoginAttempt: () => ({ locked: false, release: vi.fn() }),
   recordFail: vi.fn(),
   recordSuccess: vi.fn(),
   getClientIp: vi.fn(),

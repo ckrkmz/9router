@@ -37,6 +37,7 @@ import { stripUnsupportedModalities } from "../translator/concerns/modality.js";
 import { prefetchRemoteImages } from "../translator/concerns/prefetch.js";
 import { defaultClaudeToolType, shouldDefaultClaudeToolType } from "../translator/concerns/toolCall.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
+import { hasConfigurableProviderBase } from "../../src/lib/network/providerUrlPolicy.js";
 
 function classifyRefreshFailure(reason) {
   const message = [reason?.code, reason?.message, reason?.error?.code, reason?.error?.message,
@@ -407,6 +408,8 @@ async function dispatchChatCore(startPending, finishPending, { onAttempt, bindCa
     connectionProxyUrl: credentials?.providerSpecificData?.connectionProxyUrl || "",
     connectionNoProxy: credentials?.providerSpecificData?.connectionNoProxy || "",
     vercelRelayUrl: credentials?.providerSpecificData?.vercelRelayUrl || "",
+    ...(credentials?.relaySecret != null && { relaySecret: credentials.relaySecret }),
+    guardProviderUrl: hasConfigurableProviderBase(provider, credentials?.providerSpecificData),
     // Strict pools must never silently fall back to a direct connection —
     // honored on the Cursor AgentService h2 path and in proxyFetch (#4333).
     proxyPoolId: credentials?.providerSpecificData?.connectionProxyPoolId || null,

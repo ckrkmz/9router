@@ -1,6 +1,7 @@
 import { withProviderAudit } from "@/lib/observability/providerAudit";
 import { NextResponse } from "next/server";
 import { createProviderConnection } from "@/models";
+import { assertProviderBaseUrl, fetchProviderUrl, providerUrlPolicyError } from "@/lib/network/providerUrlPolicy";
 
 const GITLAB_DEFAULT_BASE = "https://gitlab.com";
 
@@ -22,16 +23,19 @@ async function postHandler(request) {
       return NextResponse.json({ error: "Personal Access Token is required" }, { status: 400 });
     }
 
-    const base = (baseUrl?.trim() || GITLAB_DEFAULT_BASE).replace(/\/$/, "");
+    const rawBase = typeof baseUrl === "string" ? baseUrl.trim() || GITLAB_DEFAULT_BASE : baseUrl ?? GITLAB_DEFAULT_BASE;
+    await assertProviderBaseUrl(rawBase);
+    const base = rawBase.replace(/\/$/, "");
 
     // Verify token by fetching current user
-    const userRes = await fetch(`${base}/api/v4/user`, {
+    const userRes = await fetchProviderUrl(`${base}/api/v4/user`, {
       headers: { "Private-Token": token.trim(), Accept: "application/json" },
+      redirect: "manual",
     });
 
     if (!userRes.ok) {
-      const err = await userRes.text();
-      return NextResponse.json({ error: `GitLab token verification failed: ${err}` }, { status: 401 });
+      await userRes.body?.cancel().catch(() => {});
+      return NextResponse.json({ error: "GitLab token verification failed", upstreamStatus: userRes.status }, { status: 401 });
     }
 
     const user = await userRes.json();
@@ -57,8 +61,9 @@ async function postHandler(request) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("GitLab PAT auth error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const blocked = providerUrlPolicyError(error);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 400 });
+    return NextResponse.json({ error: "GitLab token verification failed" }, { status: 500 });
   }
 }
 

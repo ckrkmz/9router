@@ -10,17 +10,21 @@ usage() {
   cat <<'EOF'
 Usage: harden-service.sh [--dry-run | --apply | --revert]
                          [--service NAME.service] [--user NAME] [--data-dir DIR]
+                         [--force-restart]
 
 Defaults: 9router.service, 9router, and DATA_DIR from EnvironmentFile (or
 /opt/9router_data). The default mode is --dry-run. Run as root on the host.
 For offline dry runs only, HARDEN_ROOT points at a fixture filesystem.
+With --revert only, --force-restart allows a restart after permission restore
+errors. The revert still exits nonzero and keeps the ownership backup active.
 EOF
 }
 
-mode=--dry-run service=9router.service user=9router override=
+mode=--dry-run service=9router.service user=9router override= force_restart=false
 while (( $# )); do
   case "$1" in
     --dry-run|--apply|--revert) mode=$1; shift ;;
+    --force-restart) force_restart=true; shift ;;
     --service|--user|--data-dir)
       (( $# >= 2 )) && [[ -n "$2" && "$2" != --* ]] || die "Missing value for $1"
       case "$1" in
@@ -33,6 +37,7 @@ while (( $# )); do
     *) die "Unknown option: $1" ;;
   esac
 done
+if "$force_restart" && [[ "$mode" != --revert ]]; then die '--force-restart requires --revert'; fi
 [[ "$service" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@:-]*\.service$ ]] || die 'Invalid service name'
 [[ "$user" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ && "$user" != root && ! "$user" =~ ^[0-9]+$ ]] || die 'Invalid service account name'
 
@@ -193,7 +198,7 @@ Write $drop_in:
 EOF
   drop_in_text
   printf '%s\n' "Reload systemd, restart $service, check active state and poll http://127.0.0.1:$port/api/health for up to 60s." \
-    'On failure, show the last 40 journal lines, remove the drop-in, restore ownership and modes, reload, restart, and check health again.'
+    'On failure, show the last 40 journal lines and restore ownership and modes. If restoration succeeds, remove the drop-in, reload, restart, and check health again.'
   exit 0
 fi
 
@@ -229,17 +234,24 @@ restore_permissions() {
 }
 
 revert() {
-  local failed=0 status=0
+  local status=0
   systemctl stop -- "$service" || return 1
-  rm -f -- "$drop_in" || failed=1
   restore_permissions || status=$?
   if (( status == 2 )); then
     printf '%s\n' 'Permission restore skipped unsafe DATA_DIR entries listed above.' >&2
   elif (( status != 0 )); then
-    printf '%s\n' 'Permission restore failed; attempting to restart the service.' >&2
+    printf '%s\n' 'Permission restore failed.' >&2
   fi
-  reload_restart || failed=1
-  (( failed == 0 && status == 0 )) || return 1
+  if (( status != 0 )); then
+    if ! "$force_restart"; then
+      printf '%s\n' 'Service left stopped. Fix permissions and retry --revert, or use --revert --force-restart to override.' >&2
+      return 1
+    fi
+    printf '%s\n' 'Restarting despite permission restore errors (--force-restart).' >&2
+  fi
+  rm -f -- "$drop_in" || return 1
+  reload_restart || return 1
+  (( status == 0 )) || return 1
   rm -f -- "$active"
 }
 

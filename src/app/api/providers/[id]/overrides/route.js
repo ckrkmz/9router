@@ -1,3 +1,4 @@
+import { MaskedSecretError, maskCustomHeaders, restoreCustomHeaders } from "@/lib/secretMasking.js";
 import { audit } from "@/lib/observability/audit";
 import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
@@ -76,7 +77,7 @@ export async function GET(request, { params }) {
     // Built-in headers come straight from the registry transport — single source of
     // truth, so the UI pre-fills exactly what this provider sends upstream.
     return NextResponse.json({
-      headers: override.headers || {},
+      headers: maskCustomHeaders(override.headers),
       builtinHeaders: PROVIDERS[canonical]?.headers || {},
     });
   } catch (error) {
@@ -100,12 +101,13 @@ export async function PUT(request, { params }) {
     }
     const current = await readOverrides();
     const next = { ...current };
-    if (override) next[canonical] = override;
+    if (override) next[canonical] = { headers: restoreCustomHeaders(override.headers, current[canonical]?.headers) };
     else delete next[canonical];
     await updateSettings({ providerOverrides: next });
     await audit(request, "settings.update", { fields: ["providerOverrides"] });
-    return NextResponse.json({ headers: override?.headers || {} });
+    return NextResponse.json({ headers: maskCustomHeaders(override?.headers) });
   } catch (error) {
+    if (error instanceof MaskedSecretError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.log("Error saving provider overrides:", error);
     return NextResponse.json({ error: "Failed to save overrides" }, { status: 500 });
   }

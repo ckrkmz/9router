@@ -244,6 +244,7 @@ async function _doRefresh(connectionId, accessToken, providerSpecificData, now) 
       connectionProxyUrl: proxyCfg.connectionProxyUrl || "",
       connectionNoProxy: proxyCfg.connectionNoProxy || "",
       vercelRelayUrl: proxyCfg.vercelRelayUrl || "",
+      ...(proxyCfg.relaySecret != null && { relaySecret: proxyCfg.relaySecret }),
       strictProxy: proxyCfg.strictProxy === true,
     };
 

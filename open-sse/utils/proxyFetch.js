@@ -11,6 +11,8 @@ import {
 import { dbg } from "./debugLog.js";
 import { logUrl } from "./logUrl.js";
 import { ensureClaudeCliVersion, applyClaudeCliVersion } from "./claudeCliVersion.js";
+import { assertProviderUrl, createProviderLookup, privateProviderUrlsAllowed, providerUrlPolicyError } from "../../src/lib/network/providerUrlPolicy.js";
+import { buildRelayHeaders } from "../../src/lib/network/relayAuth.js";
 
 const CLAUDE_UA_PROBE = /claude-cli\/\d/;
 function hasClaudeCliHeader(headers) {
@@ -287,13 +289,16 @@ function evictOldest(cacheMap) {
   }
 }
 
-async function getOrCreateDirectAgent(key, insecure, keepAliveTimeout, keepAliveMaxTimeout) {
+async function getOrCreateDirectAgent(key, insecure, keepAliveTimeout, keepAliveMaxTimeout, allowPrivate) {
   const cached = directDispatchers.get(key);
   if (cached) return cached;
   const { Agent } = await import("undici");
   evictOldest(directDispatchers);
   const agent = new Agent({
-    connect: buildConnectOptions(insecure),
+    connect: {
+      ...buildConnectOptions(insecure),
+      ...(allowPrivate !== undefined && { lookup: createProviderLookup(allowPrivate) }),
+    },
     keepAliveTimeout,
     keepAliveMaxTimeout,
   });
@@ -306,24 +311,63 @@ async function getOrCreateDirectAgent(key, insecure, keepAliveTimeout, keepAlive
  * reusing idle sockets that upstream edges (NVIDIA NIM, Cloudflare) silently
  * dropped without sending a TCP RST.
  */
-export function getDirectDispatcher(insecure = false) {
+export function getDirectDispatcher(insecure = false, allowPrivate) {
   const { keepAliveTimeout, keepAliveMaxTimeout } = resolveKeepAliveTimeouts();
-  const key = `direct::${insecure ? "insecure" : "secure"}::${keepAliveTimeout}::${keepAliveMaxTimeout}`;
-  return getOrCreateDirectAgent(key, insecure, keepAliveTimeout, keepAliveMaxTimeout);
+  const key = `direct::${insecure ? "insecure" : "secure"}::${keepAliveTimeout}::${keepAliveMaxTimeout}::${allowPrivate}`;
+  return getOrCreateDirectAgent(key, insecure, keepAliveTimeout, keepAliveMaxTimeout, allowPrivate);
 }
 
 /**
  * No-keep-alive retry dispatcher (`keepAliveTimeout: 1ms`) — guarantees a fresh
  * TCP/TLS connection after a poisoned pooled socket or a connect timeout.
  */
-export function getFreshRetryDispatcher(insecure = false) {
-  const key = `fresh::${insecure ? "insecure" : "secure"}`;
+export function getFreshRetryDispatcher(insecure = false, allowPrivate) {
+  const key = `fresh::${insecure ? "insecure" : "secure"}::${allowPrivate}`;
   return getOrCreateDirectAgent(
     key,
     insecure,
     FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
-    FRESH_RETRY_KEEPALIVE_TIMEOUT_MS
+    FRESH_RETRY_KEEPALIVE_TIMEOUT_MS,
+    allowPrivate,
   );
+}
+
+function isHttpProxy(proxyUrl) {
+  return /^https?:/i.test(proxyUrl);
+}
+
+// Only rewrite the CONNECT authority. Undici still owns the upstream
+// connection and uses the original URL for TLS identity and the HTTP Host.
+function pinnedProxyClient(Pool, origin, options, allowPrivate) {
+  const client = new Pool(origin, options);
+  const connect = client.connect.bind(client);
+  client.connect = async (opts) => {
+    const destination = new URL(`http://${opts.path}`);
+    const [address] = await assertProviderUrl(destination, {
+      allowPrivate, requireResolution: true, signal: opts.signal,
+    });
+    const host = address.includes(":") ? `[${address}]` : address;
+    // URL would strip the default :80; retain the CONNECT port verbatim.
+    const authority = host + opts.path.slice(opts.path.lastIndexOf(":"));
+    return connect({ ...opts, path: authority, headers: { ...opts.headers, host: authority } });
+  };
+  return client;
+}
+
+async function fetchWithDispatcher(url, options, proxyUrl, insecure, forceFreshSocket, allowPrivate) {
+  const dispatcher = await getDispatcher(proxyUrl, insecure, forceFreshSocket, allowPrivate);
+  // Undici's SOCKS transport has no hook to pin just the destination. Check
+  // every local answer immediately before dispatch, even with private opt-in.
+  if (allowPrivate !== undefined && proxyUrl) {
+    if (isHttpProxy(proxyUrl)) {
+      const headers = new Headers(options.headers);
+      headers.set("host", new URL(url).host);
+      options = { ...options, headers };
+    } else {
+      await assertProviderUrl(url, { allowPrivate: false, requireResolution: true, signal: options.signal });
+    }
+  }
+  return rawFetch(url, { ...options, dispatcher });
 }
 
 /**
@@ -331,22 +375,25 @@ export function getFreshRetryDispatcher(insecure = false) {
  * Always returns a dispatcher — the direct path needs the custom Agent too,
  * otherwise the default global agent's ClientHello gets RST-ed by DPI.
  */
-async function getDispatcher(proxyUrl, insecure = false, forceFreshSocket = false) {
+async function getDispatcher(proxyUrl, insecure = false, forceFreshSocket = false, allowPrivate) {
   const normalized = normalizeProxyUrl(proxyUrl);
   if (!normalized) {
-    return forceFreshSocket ? getFreshRetryDispatcher(insecure) : getDirectDispatcher(insecure);
+    return forceFreshSocket ? getFreshRetryDispatcher(insecure, allowPrivate) : getDirectDispatcher(insecure, allowPrivate);
   }
 
-  const key = `${normalized}::${insecure ? "insecure" : "secure"}`;
+  const key = `${normalized}::${insecure ? "insecure" : "secure"}::${allowPrivate}`;
   if (!proxyDispatchers.has(key)) {
     // Evict oldest entry if max size reached
     if (proxyDispatchers.size >= MEMORY_CONFIG.proxyDispatchersMaxSize) {
       proxyDispatchers.delete(proxyDispatchers.keys().next().value);
     }
-    const { ProxyAgent } = await import("undici");
+    const { ProxyAgent, Pool } = await import("undici");
     const dispatcher = new ProxyAgent({
       uri: normalized,
       connect: EYEBALLS_CONNECT,
+      ...(allowPrivate !== undefined && isHttpProxy(normalized) && {
+        clientFactory: (origin, options) => pinnedProxyClient(Pool, origin, options, allowPrivate),
+      }),
       requestTls: { ecdhCurve: TLS_ECDH_CURVE, ...(insecure ? { rejectUnauthorized: false } : {}) },
     });
     proxyDispatchers.set(key, dispatcher);
@@ -359,21 +406,19 @@ function isBodyReplaySafe(body) {
   return !(body && typeof body.getReader === "function" && body.locked);
 }
 
-async function fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket = false) {
+async function fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket = false, allowPrivate) {
   try {
     // Protocol adapters may need Node's HTTP/1 transport on the direct path.
     // Keep proxy/no-proxy resolution and strict-proxy enforcement here.
     if (!proxyUrl && options.directFetch) return await options.directFetch(url, options);
-    const dispatcher = await getDispatcher(proxyUrl, false, forceFreshSocket);
-    return await rawFetch(url, { ...options, dispatcher });
+    return await fetchWithDispatcher(url, options, proxyUrl, false, forceFreshSocket, allowPrivate);
   } catch (err) {
     const isStrictSsl = options.strictTls === true || process.env.STRICT_SSL === "true" || process.env.STRICT_SSL === "1";
     const allowInsecure = process.env.ALLOW_INSECURE_TLS_FALLBACK === "true" || process.env.ALLOW_INSECURE_TLS_FALLBACK === "1";
     if (isTlsCertError(err)) {
       if (isStrictSsl || !allowInsecure || !isBodyReplaySafe(options.body)) throw err;
       console.warn(`[ProxyFetch] TLS cert verification failed, retrying with insecure TLS: ${logUrl(url)}`);
-      const insecureDispatcher = await getDispatcher(proxyUrl, true, forceFreshSocket);
-      return await rawFetch(url, { ...options, dispatcher: insecureDispatcher });
+      return await fetchWithDispatcher(url, options, proxyUrl, true, forceFreshSocket, allowPrivate);
     }
 
     // Stale keep-alive recovery: a pooled socket died before returning headers. Replay
@@ -388,7 +433,7 @@ async function fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket = f
       && isStaleSocketError(err)
     ) {
       dbg("FETCH", `stale keep-alive socket, retrying on fresh socket: ${logUrl(url)}`);
-      return await fetchWithTlsFallback(url, options, proxyUrl, true);
+      return await fetchWithTlsFallback(url, options, proxyUrl, true, allowPrivate);
     }
     throw err;
   }
@@ -454,6 +499,26 @@ async function createBypassRequest(parsedUrl, realIP, options) {
 }
 
 export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
+  const guardProviderUrl = proxyOptions?.guardProviderUrl === true;
+  const allowPrivate = guardProviderUrl ? privateProviderUrlsAllowed() : undefined;
+  if (guardProviderUrl) {
+    if (normalizeString(proxyOptions.vercelRelayUrl) && !proxyOptions.relaySecret) {
+      throw new Error("Blocked URL: unsigned relay cannot serve a custom upstream; deploy a new relay and delete the old deployment");
+    }
+    // Check literals too: Node skips lookup when the input is already an IP.
+    await assertProviderUrl(url, { requireResolution: true, signal: options.signal, allowPrivate });
+    options = { ...options, redirect: "manual", directFetch: undefined };
+  }
+  const response = await dispatchFetch(url, options, proxyOptions, allowPrivate);
+  if ((guardProviderUrl || (proxyOptions?.vercelRelayUrl && proxyOptions?.relaySecret))
+      && response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error(`Upstream returned a redirect (${response.status})`);
+  }
+  return response;
+}
+
+async function dispatchFetch(url, options, proxyOptions, allowPrivate) {
   // Keep the spoofed Claude Code version current (new models require a minimum CLI version).
   // Refresh in the background: the request uses the version already known, so an
   // unreachable npm registry can never add latency to the chat path.
@@ -466,16 +531,12 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
   // Vercel relay: forward request via relay headers
   const vercelRelayUrl = normalizeString(proxyOptions?.vercelRelayUrl);
   if (vercelRelayUrl) {
-    const parsed = new URL(targetUrl);
-    const baseHeaders = options.headers instanceof Headers
-      ? Object.fromEntries(options.headers.entries())
-      : { ...(options.headers || {}) };
-    const relayHeaders = {
-      ...baseHeaders,
-      "x-relay-target": `${parsed.protocol}//${parsed.host}`,
-      "x-relay-path": `${parsed.pathname}${parsed.search}`,
-    };
-    return await rawFetch(vercelRelayUrl, { ...options, headers: relayHeaders });
+    const relaySecret = proxyOptions.relaySecret === "" ? undefined : proxyOptions.relaySecret;
+    if (relaySecret != null && new URL(vercelRelayUrl).protocol !== "https:") {
+      throw new Error("Authenticated relay URL must use HTTPS");
+    }
+    const headers = buildRelayHeaders(targetUrl, options.method, relaySecret, options.headers);
+    return await rawFetch(vercelRelayUrl, { ...options, headers, redirect: "manual" });
   }
 
   const connectionProxyUrl = resolveConnectionProxyUrl(targetUrl, proxyOptions);
@@ -489,8 +550,8 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
     if (!proxyUrl && proxyOptions?.strictProxy && (proxyOptions.proxyPoolId || proxyOptions.connectionProxyEnabled)) {
       throw new Error("Required proxy unavailable");
     }
-    const dispatcher = await getDispatcher(proxyUrl, false, false);
-    return rawFetch(url, { ...options, dispatcher, redirect: "error" });
+    return fetchWithDispatcher(url, { ...options, redirect: allowPrivate === undefined ? "error" : "manual" },
+      proxyUrl, false, false, allowPrivate);
   }
 
   // Protocol adapters that own their transport (wreq-js TLS impersonation)
@@ -514,7 +575,7 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
   }
 
   // MITM DNS bypass: for known MITM-intercepted hosts, resolve real IP to avoid DNS spoof
-  if (shouldBypassMitmDns(targetUrl)) {
+  if (allowPrivate === undefined && shouldBypassMitmDns(targetUrl)) {
     if (proxyUrl) {
       // Proxy resolves DNS externally (not affected by /etc/hosts) — use proxy directly
       try {
@@ -540,15 +601,15 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
 
   if (proxyUrl) {
     try {
-      return await fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket);
+      return await fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket, allowPrivate);
     } catch (proxyError) {
-      if (isTlsCertError(proxyError)) throw proxyError;
+      if (isTlsCertError(proxyError) || providerUrlPolicyError(proxyError)) throw proxyError;
       // If strictProxy is enabled, fail hard instead of falling back to direct
       if (proxyOptions?.strictProxy === true) {
         throw new Error(`[ProxyFetch] Proxy required but failed (strictProxy=true): ${proxyError.message}`);
       }
       console.warn(`[ProxyFetch] Proxy failed, falling back to direct: ${logUrl(targetUrl)}`);
-      return fetchWithTlsFallback(url, options, null, forceFreshSocket);
+      return fetchWithTlsFallback(url, options, null, forceFreshSocket, allowPrivate);
     }
   }
 
@@ -572,7 +633,7 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
 
   // got-scraping disabled — use native fetch directly
   // (Re-enable per-host by wrapping with tryGotScrapingFetch when needed)
-  return fetchWithTlsFallback(url, options, null, forceFreshSocket);
+  return fetchWithTlsFallback(url, options, null, forceFreshSocket, allowPrivate);
 }
 
 /**

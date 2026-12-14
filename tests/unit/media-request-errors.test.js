@@ -32,7 +32,8 @@ vi.mock("../../src/sse/services/model.js", () => ({
   },
   getComboModels: async () => null,
 }));
-vi.mock("../../src/sse/services/keyAccess.js", () => ({
+vi.mock("../../src/sse/services/keyAccess.js", async (importOriginal) => ({
+  ...await importOriginal(),
   getKeyAccessContext: async () => null,
   keyAccessForRecord: () => null,
   enforceKeyAccess: async () => null,

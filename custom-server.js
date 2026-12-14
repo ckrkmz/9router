@@ -4,10 +4,12 @@ const fs = require("fs");
 const crypto = require("crypto");
 const { pathToFileURL } = require("url");
 const { parseTrustedProxies, resolveClientIp } = require("./trusted-proxies.cjs");
-const { validateDashboardStartup, resolveProxyBodyLimit } = require("./startup-config.cjs");
+const { validateDashboardStartup, resolveH2cBodyLimit } = require("./startup-config.cjs");
 
 const origCreate = http.createServer.bind(http);
 const H2C_BODY_TIMEOUT_MS = 30_000;
+const H2C_MAX_BUFFERING = 16;
+let h2cBuffering = 0;
 
 // Per-process secret proving x-9r-real-ip was stamped below rather than sent by the client.
 // A bare `next start` / `next dev` never loads this file, so it cannot produce a matching
@@ -117,16 +119,25 @@ http.createServer = (...args) => {
     }
 
     const contentLength = Number(req.headers["content-length"] || 0);
-    const bodyLimit = resolveProxyBodyLimit();
+    const bodyLimit = resolveH2cBodyLimit();
     // This path replays a fixed length body; it cannot decode chunked framing.
     if (req.headers["transfer-encoding"] || !Number.isSafeInteger(contentLength) ||
-        contentLength < 0 || contentLength > bodyLimit || head.length > bodyLimit) {
+        contentLength < 0 || contentLength > bodyLimit || head.length > bodyLimit ||
+        (contentLength > 0 && h2cBuffering >= H2C_MAX_BUFFERING)) {
       socket.destroy();
       return true;
     }
     delete req.headers.upgrade;
     delete req.headers["http2-settings"];
     req.headers.connection = "close";
+
+    let reserved = contentLength > 0;
+    if (reserved) h2cBuffering++;
+    const release = () => {
+      if (!reserved) return;
+      reserved = false;
+      h2cBuffering--;
+    };
 
     const chunks = [head.subarray(0, contentLength)];
     let received = chunks[0].length;
@@ -135,14 +146,23 @@ http.createServer = (...args) => {
       const replay = new http.IncomingMessage(socket);
       Object.assign(replay, { method: req.method, url: req.url, headers: req.headers, complete: true });
       if (received) replay.push(Buffer.concat(chunks, received));
+      chunks.length = 0;
       replay.push(null);
       const res = new http.ServerResponse(replay);
       res.shouldKeepAlive = false;
       res.assignSocket(socket);
       res.once("finish", () => socket.end());
+      if (reserved) {
+        replay.once("end", release);
+        socket.once("close", release);
+      }
       Promise.resolve().then(() => wrapped(replay, res)).catch((error) => {
         console.error("Failed to downgrade h2c request", error);
         socket.destroy();
+      }).finally(() => {
+        replay.off("end", release);
+        socket.off("close", release);
+        release();
       });
     };
     if (received === contentLength) serve();
@@ -151,12 +171,16 @@ http.createServer = (...args) => {
       function cleanup() {
         clearTimeout(timer);
         socket.off("data", readBody);
-        socket.off("close", cleanup);
+        socket.off("close", closed);
         socket.off("end", discard);
         socket.off("error", discard);
       }
-      function discard() {
+      function closed() {
         cleanup();
+        release();
+      }
+      function discard() {
+        closed();
         socket.destroy();
       }
       function readBody(chunk) {
@@ -169,7 +193,7 @@ http.createServer = (...args) => {
         serve();
       }
       socket.on("data", readBody);
-      socket.once("close", cleanup);
+      socket.once("close", closed);
       socket.once("end", discard);
       socket.once("error", discard);
       socket.resume();

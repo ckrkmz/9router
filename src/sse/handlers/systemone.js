@@ -1,3 +1,5 @@
+import { readBoundedJson, oversizedBodyResponse } from "open-sse/utils/boundedBody.js";
+import { jsonBodyLimit } from "@/sse/config/jsonBodyLimits.js";
 import { dispatchMedia } from "@/lib/observability/mediaDispatch.js";
 import {
   getProviderCredentials,
@@ -26,8 +28,10 @@ import { saveRequestUsage } from "@/lib/usageDb.js";
 export async function handleSystemone(request) {
   let body;
   try {
-    body = await request.json();
-  } catch {
+    body = await readBoundedJson(request, jsonBodyLimit("systemone"));
+  } catch (error) {
+    const oversized = oversizedBodyResponse(error);
+    if (oversized) return oversized;
     log.warn("SYSTEMONE", "Invalid JSON body");
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
   }

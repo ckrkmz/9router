@@ -1,3 +1,4 @@
+import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
 import { handleChat } from "@/sse/handlers/chat.js";
 import { initTranslators } from "open-sse/translator/index.js";
@@ -26,15 +27,10 @@ export const POST = inferenceRoute(dispatchPost);
 
 async function dispatchPost(request) {
   await ensureInitialized();
-  
-  const clonedReq = request.clone();
+
   let modelName = "llama3.2";
-  try {
-    const body = await clonedReq.json();
-    modelName = body.model || "llama3.2";
-  } catch {}
-
-  const response = await handleChat(request);
-  return transformToOllama(response, modelName);
+  const response = await handleChat(request, null, {
+    onModel: (model) => { if (model) modelName = model; },
+  });
+  return response.status === HTTP_STATUS.PAYLOAD_TOO_LARGE ? response : transformToOllama(response, modelName);
 }
-

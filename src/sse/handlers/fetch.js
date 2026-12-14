@@ -1,3 +1,5 @@
+import { readBoundedJson, oversizedBodyResponse } from "open-sse/utils/boundedBody.js";
+import { jsonBodyLimit } from "@/sse/config/jsonBodyLimits.js";
 import { dispatchMedia } from "@/lib/observability/mediaDispatch.js";
 import {
   getProviderCredentials,
@@ -26,8 +28,10 @@ import { assertPublicUrlResolved } from "@/shared/utils/ssrfGuard.js";
 export async function handleFetch(request) {
   let body;
   try {
-    body = await request.json();
-  } catch {
+    body = await readBoundedJson(request, jsonBodyLimit("fetch"));
+  } catch (error) {
+    const oversized = oversizedBodyResponse(error);
+    if (oversized) return oversized;
     log.warn("FETCH", "Invalid JSON body");
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
   }

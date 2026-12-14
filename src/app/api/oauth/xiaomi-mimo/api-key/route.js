@@ -1,6 +1,7 @@
 import { withProviderAudit } from "@/lib/observability/providerAudit";
 import { NextResponse } from "next/server";
 import { createProviderConnection } from "@/models";
+import { assertProviderBaseUrl, fetchProviderUrl, providerUrlPolicyError } from "@/lib/network/providerUrlPolicy";
 
 /**
  * POST /api/oauth/xiaomi-mimo/api-key
@@ -30,27 +31,37 @@ async function postHandler(request) {
       );
     }
 
-    const effectiveBaseUrl = (baseUrl || "https://api.xiaomimimo.com/v1").replace(/\/+$/, "");
+    if (baseUrl != null && baseUrl !== "") await assertProviderBaseUrl(baseUrl);
+    const effectiveBaseUrl = (baseUrl || "https://api.xiaomimimo.com/v1").trim().replace(/\/+$/, "");
 
     // Validate the key against the models endpoint (skipped for session-only)
     let validated = false;
     let modelCount = 0;
     if (key) {
       try {
-        const resp = await fetch(`${effectiveBaseUrl}/models`, {
+        const resp = await fetchProviderUrl(`${effectiveBaseUrl}/models`, {
           method: "GET",
+          redirect: "manual",
           headers: {
             Authorization: `Bearer ${key}`,
             "X-Mimo-Source": "mimocode-cli",
           },
           signal: AbortSignal.timeout(10000),
         });
+        if (resp.status >= 300 && resp.status < 400) {
+          await resp.body?.cancel().catch(() => {});
+          return NextResponse.json({ error: "MiMo key validation was redirected", upstreamStatus: resp.status }, { status: 502 });
+        }
         if (resp.ok) {
           const data = await resp.json();
           modelCount = Array.isArray(data?.data) ? data.data.length : 0;
           validated = true;
+        } else {
+          await resp.body?.cancel().catch(() => {});
         }
-      } catch {
+      } catch (error) {
+        const blocked = providerUrlPolicyError(error);
+        if (blocked && blocked !== "Blocked URL: hostname could not be resolved") throw error;
         // Network error — still allow import (key may be valid but network blocked)
       }
     }
@@ -142,7 +153,8 @@ async function postHandler(request) {
       },
     });
   } catch (error) {
-    console.log("Xiaomi MiMo API key import error:", error);
+    const blocked = providerUrlPolicyError(error);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 400 });
     return NextResponse.json(
       { error: "API key import failed" },
       { status: 500 },

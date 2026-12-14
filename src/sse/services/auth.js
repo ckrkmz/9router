@@ -1,6 +1,7 @@
 import { currentInference } from "@/lib/observability/requestContext.js";
 import { getProviderConnections, validateApiKey, updateProviderConnection, getSettings, getProxyPools } from "@/lib/localDb";
 import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/connectionProxy";
+import { hasConfigurableProviderBase } from "@/lib/network/providerUrlPolicy";
 import { leastBusy, weightedChoice, holdSelection } from "./accountLoad.js";
 import { needsReauth } from "@/lib/observability/providerHealth.js";
 import { routingLockUntil, formatRetryAfter, checkFallbackError, buildModelLockUpdate, isModelAccessDenied } from "open-sse/services/accountFallback.js";
@@ -78,6 +79,7 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
         connectionName: "Public",
         isActive: true,
         accessToken: "public",
+        relaySecret: resolvedProxy.relaySecret,
         providerSpecificData: {
           connectionProxyEnabled: resolvedProxy.connectionProxyEnabled,
           connectionProxyUrl: resolvedProxy.connectionProxyUrl,
@@ -222,8 +224,10 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
       projectId: connection.projectId,
       connectionName: connection.displayName || connection.name || connection.email || connection.id,
       copilotToken: connection.providerSpecificData?.copilotToken,
+      relaySecret: resolvedProxy.relaySecret,
       providerSpecificData: {
         ...(connection.providerSpecificData || {}),
+        guardProviderUrl: hasConfigurableProviderBase(providerId, connection.providerSpecificData),
         connectionProxyEnabled: resolvedProxy.connectionProxyEnabled,
         connectionProxyUrl: resolvedProxy.connectionProxyUrl,
         connectionNoProxy: resolvedProxy.connectionNoProxy,

@@ -1,3 +1,4 @@
+import { maskUrlUserinfo, METADATA_URL_KEY } from "@/lib/secretMasking.js";
 import { NextResponse } from "next/server";
 import { getProviderConnections } from "@/lib/localDb";
 import { backfillCodexEmails } from "@/lib/oauth/providers";
@@ -37,7 +38,7 @@ function sanitize(c) {
   if (c.providerSpecificData) {
     const psd = {};
     for (const f of SAFE_PSD_FIELDS) {
-      if (c.providerSpecificData[f] !== undefined) psd[f] = c.providerSpecificData[f];
+      if (c.providerSpecificData[f] !== undefined) psd[f] = METADATA_URL_KEY.test(f) ? maskUrlUserinfo(c.providerSpecificData[f]) : c.providerSpecificData[f];
     }
     safe.providerSpecificData = psd;
   }

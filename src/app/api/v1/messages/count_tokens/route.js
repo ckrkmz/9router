@@ -1,3 +1,5 @@
+import { readBoundedJson, oversizedBodyResponse } from "open-sse/utils/boundedBody.js";
+import { jsonBodyLimit } from "@/sse/config/jsonBodyLimits.js";
 import { inferenceRoute } from "@/lib/observability/inferenceRoute.js";
 import { enforceContextMarkerAccess, getKeyAccessContext } from "@/sse/services/keyAccess.js";
 import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
@@ -80,8 +82,10 @@ export const POST = inferenceRoute(dispatchPost);
 async function dispatchPost(request) {
   let body;
   try {
-    body = await request.json();
-  } catch {
+    body = await readBoundedJson(request, jsonBodyLimit("countTokens"));
+  } catch (error) {
+    const oversized = oversizedBodyResponse(error, CORS_HEADERS);
+    if (oversized) return oversized;
     return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
       status: 400,
       headers: { "Content-Type": "application/json", ...CORS_HEADERS }

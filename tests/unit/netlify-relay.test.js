@@ -1,4 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 
 vi.mock("@/models", () => ({
   getProxyPoolById: vi.fn(),
@@ -7,10 +9,12 @@ vi.mock("@/models", () => ({
 
 const { getProxyPoolById, createProxyPool } = await import("@/models");
 const net = await import("../../src/lib/network/netlifyRelay.js");
+const { buildRelayHeaders } = await import("../../src/lib/network/relayAuth.js");
 const { resolveConnectionProxyConfig } = await import("../../src/lib/network/connectionProxy.js");
 const { POST } = await import("../../src/app/api/proxy-pools/netlify-deploy/route.js");
 
 const realFetch = globalThis.fetch;
+const require = createRequire(import.meta.url);
 
 function stubFetch(handler) {
   globalThis.fetch = handler;
@@ -42,16 +46,23 @@ describe("netlifyRelay helpers", () => {
     // Live-verified failure modes: `export default` -> Runtime.UserCodeSyntaxError
     // (502); stream object as body -> cannot-unmarshal-object-into-Go-struct
     // (502). The bundle must use exports.handler and return a string body.
-    expect(net.NETLIFY_RELAY_FUNCTION_CODE).not.toMatch(/\bexport\b/);
-    expect(net.NETLIFY_RELAY_FUNCTION_CODE).toContain("exports.handler");
+    const secret = "a".repeat(64);
+    const source = net.buildNetlifyRelayFunctionCode(secret);
+    expect(source).not.toMatch(/\bexport\b/);
+    expect(source).toContain("exports.handler");
 
     const runHandler = (fakeFetch, event) => {
       const sandboxExports = {};
-      new Function("exports", "fetch", "Buffer", net.NETLIFY_RELAY_FUNCTION_CODE)(
-        sandboxExports, fakeFetch, Buffer
+      new Function("exports", "fetch", "Buffer", "require", source)(
+        sandboxExports, fakeFetch, Buffer, require
       );
       return sandboxExports.handler(event);
     };
+    const signedEvent = (url, httpMethod, body) => ({
+      headers: Object.fromEntries(buildRelayHeaders(url, httpMethod, secret)),
+      httpMethod,
+      body,
+    });
     const missing = await runHandler(async () => { throw new Error("no upstream"); }, { headers: {}, httpMethod: "GET" });
     expect(missing.statusCode).toBe(400);
 
@@ -61,11 +72,7 @@ describe("netlifyRelay helpers", () => {
       headers: new Headers({ "content-type": "application/json; charset=utf-8" }),
       arrayBuffer: async () => new TextEncoder().encode(JSON.stringify({ ok: true })).buffer.slice(0),
     });
-    const text = await runHandler(textFetch, {
-      headers: { "x-relay-target": "https://api.example.com", "x-relay-path": "/v1/chat" },
-      httpMethod: "POST",
-      body: "x",
-    });
+    const text = await runHandler(textFetch, signedEvent("https://api.example.com/v1/chat", "POST", "x"));
     expect(text.statusCode).toBe(200);
     expect(text.body).toBe(JSON.stringify({ ok: true }));
     expect(text.isBase64Encoded).toBe(false);
@@ -76,11 +83,7 @@ describe("netlifyRelay helpers", () => {
       headers: new Headers({ "content-type": "text/event-stream" }),
       arrayBuffer: async () => new TextEncoder().encode("data: hi\n\n").buffer.slice(0),
     });
-    const sse = await runHandler(sseFetch, {
-      headers: { "x-relay-target": "https://api.example.com", "x-relay-path": "/v1/chat" },
-      httpMethod: "POST",
-      body: "x",
-    });
+    const sse = await runHandler(sseFetch, signedEvent("https://api.example.com/v1/chat", "POST", "x"));
     expect(sse.body).toBe("data: hi\n\n");
     expect(sse.isBase64Encoded).toBe(false);
 
@@ -91,10 +94,7 @@ describe("netlifyRelay helpers", () => {
       headers: new Headers({ "content-type": "image/png" }),
       arrayBuffer: async () => binBytes.buffer.slice(0),
     });
-    const bin = await runHandler(binFetch, {
-      headers: { "x-relay-target": "https://h.test", "x-relay-path": "/bin" },
-      httpMethod: "GET",
-    });
+    const bin = await runHandler(binFetch, signedEvent("https://h.test/bin", "GET"));
     expect(Buffer.from(bin.body, "base64").equals(Buffer.from(binBytes))).toBe(true);
     expect(bin.isBase64Encoded).toBe(true);
     expect(() => JSON.stringify(bin)).not.toThrow();
@@ -161,9 +161,9 @@ describe("POST /api/proxy-pools/netlify-deploy", () => {
   });
 
   it("runs the digest-deploy flow and creates a netlify pool", async () => {
-    const { sha256: fnSha } = net.buildRelayFunctionZip();
     const { sha1: idxSha } = net.buildIndexFile();
     const seen = [];
+    let fnSha, uploadedZip;
 
     stubFetch(async (url, init = {}) => {
       seen.push({ url, method: init.method });
@@ -173,12 +173,21 @@ describe("POST /api/proxy-pools/netlify-deploy", () => {
       }
       if (url === "https://api.netlify.com/api/v1/sites/site_1/deploys") {
         const body = JSON.parse(init.body);
+        fnSha = body.functions.relay;
         expect(body.files).toEqual({ "/index.html": idxSha });
         expect(body.functions).toEqual({ relay: fnSha });
+        expect(fnSha).toMatch(/^[a-f0-9]{64}$/);
         return { ok: true, status: 200, json: async () => ({ id: "deploy_1", required: [idxSha], required_functions: [fnSha] }) };
       }
-      if (url.includes("/files/index.html")) return { ok: true, status: 200, json: async () => ({}) };
-      if (url.includes("/functions/relay?runtime=js")) return { ok: true, status: 200, json: async () => ({}) };
+      if (url.includes("/files/index.html")) {
+        expect(createHash("sha1").update(init.body).digest("hex")).toBe(idxSha);
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      if (url.includes("/functions/relay?runtime=js")) {
+        uploadedZip = init.body;
+        expect(createHash("sha256").update(uploadedZip).digest("hex")).toBe(fnSha);
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
       if (url === "https://api.netlify.com/api/v1/deploys/deploy_1") {
         return { ok: true, status: 200, json: async () => ({ state: "ready", id: "deploy_1" }) };
       }
@@ -194,6 +203,10 @@ describe("POST /api/proxy-pools/netlify-deploy", () => {
       proxyUrl: "https://relay-x.netlify.app/.netlify/functions/relay",
       type: "netlify",
     }));
+    const { relaySecret } = createProxyPool.mock.lastCall[0];
+    expect(relaySecret).toMatch(/^[a-f0-9]{64}$/);
+    expect(uploadedZip).toEqual(net.buildRelayFunctionZip(relaySecret).zip);
+    expect(data.proxyPool).not.toHaveProperty("relaySecret");
     expect(seen.map((s) => `${s.method || "GET"} ${s.url}`)).toEqual([
       "POST https://api.netlify.com/api/v1/sites",
       "POST https://api.netlify.com/api/v1/sites/site_1/deploys",

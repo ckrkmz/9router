@@ -5,6 +5,8 @@ import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { dbg } from "../utils/debugLog.js";
 import { ANTHROPIC_API_VERSION, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE } from "../providers/shared.js";
 import { resolveOpenAICompatibleApiType } from "../services/provider.js";
+import { errorResponse } from "../utils/error.js";
+import { providerUrlPolicyError } from "../../src/lib/network/providerUrlPolicy.js";
 
 /**
  * BaseExecutor - Base class for provider executors
@@ -98,7 +100,7 @@ export class BaseExecutor {
     return { status: response.status, message: bodyText || `HTTP ${response.status}` };
   }
 
-  async execute({ model, body, stream, credentials, signal, log, onRetryAttempt, accessProgram, proxyOptions = null, providerOverrides = null, directFetch = null }) {
+  async execute({ model, body, stream, credentials, signal, log, onRetryAttempt, accessProgram, proxyOptions = null, providerOverrides = null, directFetch = null, requestContext }) {
     const fallbackCount = this.getFallbackCount();
     let lastError = null;
     let lastStatus = 0;
@@ -128,9 +130,15 @@ export class BaseExecutor {
 
     let dispatched = false;
     for (let urlIndex = 0; urlIndex < fallbackCount; urlIndex++) {
-      const url = this.buildUrl(model, stream, urlIndex, credentials);
-      const transformedBody = this.transformRequest(model, body, stream, credentials, { accessProgram });
-      const headers = this.buildHeaders(credentials, stream, url, model, transformedBody);
+      let url;
+      try {
+        url = this.buildUrl(model, stream, urlIndex, credentials, requestContext);
+      } catch (error) {
+        if (error.status !== HTTP_STATUS.BAD_REQUEST) throw error;
+        return { response: errorResponse(error.status, error.message) };
+      }
+      const transformedBody = this.transformRequest(model, body, stream, credentials, { accessProgram, requestContext });
+      const headers = this.buildHeaders(credentials, stream, url, model, transformedBody, requestContext);
       // User per-provider override wins over registry headers (blocked names filtered at the API)
       if (providerOverrides?.headers) Object.assign(headers, providerOverrides.headers);
 
@@ -181,6 +189,7 @@ export class BaseExecutor {
         return { response, url, headers, transformedBody };
       } catch (error) {
         clearTimeout(connectTimer);
+        if (providerUrlPolicyError(error)) throw error;
         lastError = error;
         const isConnectTimeout = connectCtrl.signal.aborted && error.name === "AbortError";
         dbg("FETCH", `${this.provider.toUpperCase()} ✖ ${error.name}: ${error.message}${isConnectTimeout ? " (connect timeout)" : ""}`);

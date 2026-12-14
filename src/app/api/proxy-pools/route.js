@@ -1,5 +1,7 @@
+import { MaskedSecretError, restoreUrlUserinfo } from "@/lib/secretMasking.js";
 import { NextResponse } from "next/server";
 import { createProxyPool, getProviderConnections, getProxyPools } from "@/models";
+import { toProxyPoolResponse } from "@/lib/network/relayAuth.js";
 
 function toBoolean(value) {
   if (value === "true") return true;
@@ -53,7 +55,7 @@ export async function GET(request) {
       filter.isActive = isActive;
     }
 
-    const proxyPools = await getProxyPools(filter);
+    const proxyPools = (await getProxyPools(filter)).map(toProxyPoolResponse);
 
     if (!includeUsage) {
       return NextResponse.json({ proxyPools });
@@ -84,9 +86,18 @@ export async function POST(request) {
       return NextResponse.json({ error: normalized.error }, { status: 400 });
     }
 
+    restoreUrlUserinfo(normalized.proxyUrl);
+    // The browser cannot compare authenticated URLs after masking. For batch
+    // imports, compare the full URL locally without returning its credentials.
+    if (body.skipDuplicate === true) {
+      const duplicate = (await getProxyPools()).some((pool) =>
+        pool.proxyUrl?.trim() === normalized.proxyUrl && (pool.noProxy || "").trim() === normalized.noProxy);
+      if (duplicate) return NextResponse.json({ skipped: true });
+    }
     const proxyPool = await createProxyPool(normalized);
-    return NextResponse.json({ proxyPool }, { status: 201 });
+    return NextResponse.json({ proxyPool: toProxyPoolResponse(proxyPool) }, { status: 201 });
   } catch (error) {
+    if (error instanceof MaskedSecretError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.log("Error creating proxy pool:", error);
     return NextResponse.json({ error: "Failed to create proxy pool" }, { status: 500 });
   }

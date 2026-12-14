@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createProxyPool } from "@/models";
+import { buildRelayAuthSource, createRelaySecret, toProxyPoolResponse } from "@/lib/network/relayAuth.js";
 
 const VERCEL_API = "https://api.vercel.com";
 
@@ -9,26 +10,15 @@ const RELAY_FUNCTION_CODE = `
 export const config = { runtime: "edge" };
 
 export default async function handler(req) {
-  const target = req.headers.get("x-relay-target");
-  const relayPath = req.headers.get("x-relay-path") || "/";
-  if (!target) {
-    return new Response(JSON.stringify({ error: "Missing x-relay-target header" }), {
-      status: 400,
-      headers: { "content-type": "application/json" },
-    });
-  }
+  const { url, status } = await resolveRelayTarget(req.method, req.headers);
+  if (!url) return new Response(null, { status });
 
-  const targetUrl = target.replace(/\\/$/, "") + relayPath;
-
-  const rawHeaders = {};
-  for (const [k, v] of req.headers.entries()) rawHeaders[k] = v;
-  delete rawHeaders["x-relay-target"];
-  delete rawHeaders["x-relay-path"];
-  delete rawHeaders["host"];
-
-  const response = await fetch(targetUrl, {
+  const headers = new Headers(req.headers);
+  for (const name of relayControlHeaders) headers.delete(name);
+  const response = await fetch(url, {
     method: req.method,
-    headers: rawHeaders,
+    headers,
+    redirect: "manual",
     body: req.method !== "GET" && req.method !== "HEAD" ? req.body : undefined,
     duplex: "half",
   });
@@ -67,6 +57,8 @@ export async function POST(request) {
       return NextResponse.json({ error: "Vercel API token is required" }, { status: 400 });
     }
 
+    const relaySecret = createRelaySecret();
+
     // Deploy relay function to Vercel
     const deployRes = await fetch(`${VERCEL_API}/v13/deployments`, {
       method: "POST",
@@ -79,7 +71,7 @@ export async function POST(request) {
         files: [
           {
             file: "api/relay.js",
-            data: RELAY_FUNCTION_CODE,
+            data: buildRelayAuthSource(relaySecret) + RELAY_FUNCTION_CODE,
           },
           {
             file: "package.json",
@@ -100,9 +92,8 @@ export async function POST(request) {
     });
 
     if (!deployRes.ok) {
-      const err = await deployRes.json().catch(() => ({}));
       return NextResponse.json(
-        { error: err.error?.message || "Failed to create Vercel deployment" },
+        { error: "Failed to create Vercel deployment" },
         { status: deployRes.status }
       );
     }
@@ -130,12 +121,13 @@ export async function POST(request) {
       name: projectName,
       proxyUrl: deployUrl,
       type: "vercel",
+      relaySecret,
       noProxy: "",
       isActive: true,
       strictProxy: false,
     });
 
-    return NextResponse.json({ proxyPool, deployUrl }, { status: 201 });
+    return NextResponse.json({ proxyPool: toProxyPoolResponse(proxyPool), deployUrl }, { status: 201 });
   } catch (error) {
     console.log("Error deploying Vercel relay:", error);
     return NextResponse.json({ error: error.message || "Deploy failed" }, { status: 500 });

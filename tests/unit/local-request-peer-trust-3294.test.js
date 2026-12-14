@@ -153,7 +153,7 @@ describe("peer header trust", () => {
   });
 
   it("blocks spoofed local-only routes that would otherwise spawn processes", async () => {
-    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    mocks.getSettings.mockResolvedValue({ requireLogin: false, baseUrl: "http://172.18.192.1:20140" });
 
     const response = await proxy(request("/api/mcp/filesystem/sse", {
       host: "172.18.192.1:20140",

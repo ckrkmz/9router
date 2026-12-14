@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createProxyPool } from "@/models";
+import { createRelaySecret, toProxyPoolResponse } from "@/lib/network/relayAuth.js";
 import {
   NETLIFY_API,
   NETLIFY_FUNCTION_NAME,
@@ -64,7 +65,8 @@ export async function POST(request) {
     }
 
     // 2. Digest deploy: index.html (SHA1) + relay function bundle (SHA256).
-    const { zip, sha256 } = buildRelayFunctionZip();
+    const relaySecret = createRelaySecret();
+    const { zip, sha256 } = buildRelayFunctionZip(relaySecret);
     const { content: indexContent, sha1 } = buildIndexFile();
 
     const deployRes = await fetch(`${NETLIFY_API}/sites/${siteId}/deploys`, {
@@ -118,14 +120,16 @@ export async function POST(request) {
       );
       if (!fnRes.ok) {
         return NextResponse.json(
-          { error: await readError(fnRes, "Failed to upload relay function to Netlify") },
+          { error: "Failed to upload relay function to Netlify" },
           { status: fnRes.status }
         );
       }
     }
 
     // 4. Poll until the deploy is live.
-    await pollDeployReady(deployId, netlifyToken);
+    await pollDeployReady(deployId, netlifyToken).catch(() => {
+      throw new Error("Netlify relay deployment did not become ready");
+    });
     const relayUrl = buildRelayUrl(siteUrl);
 
     // Create proxy pool entry with type netlify
@@ -133,12 +137,13 @@ export async function POST(request) {
       name: siteName,
       proxyUrl: relayUrl,
       type: "netlify",
+      relaySecret,
       noProxy: "",
       isActive: true,
       strictProxy: false,
     });
 
-    return NextResponse.json({ proxyPool, deployUrl: relayUrl }, { status: 201 });
+    return NextResponse.json({ proxyPool: toProxyPoolResponse(proxyPool), deployUrl: relayUrl }, { status: 201 });
   } catch (error) {
     console.log("Error deploying Netlify relay:", error);
     return NextResponse.json({ error: error.message || "Deploy failed" }, { status: 500 });

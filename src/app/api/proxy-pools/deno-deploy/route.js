@@ -1,28 +1,20 @@
 import { NextResponse } from "next/server";
 import { createProxyPool } from "@/models";
+import { buildRelayAuthSource, createRelaySecret, toProxyPoolResponse } from "@/lib/network/relayAuth.js";
 
 const DENO_V2_API = "https://api.deno.com/v2";
 
 const DENO_RELAY_CODE = `Deno.serve(async (request) => {
-  const target = request.headers.get("x-relay-target");
-  const relayPath = request.headers.get("x-relay-path") || "/";
+  const { url, status } = await resolveRelayTarget(request.method, request.headers);
+  if (!url) return new Response(null, { status });
 
-  if (!target) {
-    return new Response(JSON.stringify({ error: "Missing x-relay-target header" }), {
-      status: 400,
-      headers: { "content-type": "application/json" },
-    });
-  }
-
-  const targetUrl = target.replace(/\\/$/, "") + relayPath;
   const newHeaders = new Headers(request.headers);
-  newHeaders.delete("x-relay-target");
-  newHeaders.delete("x-relay-path");
-  newHeaders.delete("host");
+  for (const name of relayControlHeaders) newHeaders.delete(name);
 
   const init = {
     method: request.method,
     headers: newHeaders,
+    redirect: "manual",
   };
 
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -31,7 +23,7 @@ const DENO_RELAY_CODE = `Deno.serve(async (request) => {
   }
 
   try {
-    const response = await fetch(targetUrl, init);
+    const response = await fetch(url, init);
     return new Response(response.body, {
       status: response.status,
       headers: response.headers,
@@ -74,7 +66,7 @@ export async function POST(request) {
           install: "deno install",
           runtime: {
             type: "dynamic",
-            entrypoint: "main.ts",
+            entrypoint: "main.js",
           },
         },
       }),
@@ -96,14 +88,15 @@ export async function POST(request) {
 
     const app = await createAppRes.json();
 
+    const relaySecret = createRelaySecret();
     const deployRes = await fetch(`${DENO_V2_API}/apps/${app.id}/deploy`, {
       method: "POST",
       headers,
       body: JSON.stringify({
         assets: {
-          "main.ts": {
+          "main.js": {
             kind: "file",
-            content: DENO_RELAY_CODE,
+            content: buildRelayAuthSource(relaySecret) + DENO_RELAY_CODE,
             encoding: "utf-8",
           },
         },
@@ -111,14 +104,12 @@ export async function POST(request) {
     });
 
     if (!deployRes.ok) {
-      const text = await deployRes.text().catch(() => "");
-      console.error("Deno Deploy error:", deployRes.status, text);
       await fetch(`${DENO_V2_API}/apps/${app.id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${denoToken}` },
       }).catch(() => {});
       return NextResponse.json(
-        { error: `Deploy failed (${deployRes.status}): ${text}` },
+        { error: `Deploy failed (${deployRes.status})` },
         { status: deployRes.status }
       );
     }
@@ -162,12 +153,13 @@ export async function POST(request) {
       name: projectName,
       proxyUrl: deployUrl,
       type: "deno",
+      relaySecret,
       noProxy: "",
       isActive: true,
       strictProxy: false,
     });
 
-    return NextResponse.json({ proxyPool, deployUrl }, { status: 201 });
+    return NextResponse.json({ proxyPool: toProxyPoolResponse(proxyPool), deployUrl }, { status: 201 });
   } catch (error) {
     console.log("Error deploying Deno Deploy relay:", error);
     return NextResponse.json({ error: error.message || "Deploy failed" }, { status: 500 });

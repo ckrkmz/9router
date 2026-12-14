@@ -26,6 +26,8 @@ import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { capabilitiesFromServiceKind, getCapabilitiesForModel, aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 
+const DISCOVERY_FETCH_TIMEOUT_MS = 5000;
+
 // Qoder shares one live resolver across intl (qoder) and CN (qoder-cn); the
 // credentials carry the provider id so qoderModels picks the right region's
 // catalog endpoint.
@@ -67,6 +69,7 @@ const LIVE_MODEL_RESOLVERS = {
       const res = await fetch("https://opencode.ai/zen/v1/models", {
         headers: { "x-opencode-client": "desktop" },
         cache: "no-store",
+        signal: AbortSignal.timeout(DISCOVERY_FETCH_TIMEOUT_MS),
       });
       if (!res.ok) return null;
       const data = await res.json();
@@ -155,6 +158,7 @@ const LIVE_MODEL_RESOLVERS = {
         connectionProxyUrl: proxy.connectionProxyUrl || "",
         connectionNoProxy: proxy.connectionNoProxy || "",
         vercelRelayUrl: proxy.vercelRelayUrl || "",
+        ...(proxy.relaySecret != null && { relaySecret: proxy.relaySecret }),
         strictProxy: proxy.strictProxy === true,
       },
       onCredentialsRefreshed: async (refreshed) => {
@@ -197,6 +201,24 @@ const LIVE_MODEL_RESOLVERS = {
     return { models: result.models.map(({ id, name }) => ({ id, name })) };
   },
 };
+
+const DISCOVERY_TTL_MS = 60_000;
+// Next can bundle the list and catch-all routes separately within one process.
+const discoveryCache = globalThis.__nineRouterLiveModelDiscovery ??= new Map();
+
+function discoverModels(connection, kind, resolve) {
+  if (!connection.id) return resolve(connection);
+  const key = JSON.stringify([connection.provider, connection.id, kind]);
+  const cached = discoveryCache.get(key);
+  if (cached) return cached.result;
+
+  const entry = { expiresAt: Infinity, result: null };
+  entry.result = Promise.resolve().then(() => resolve(connection)).finally(() => {
+    entry.expiresAt = Date.now() + DISCOVERY_TTL_MS;
+  });
+  discoveryCache.set(key, entry);
+  return entry.result;
+}
 
 // Header sent by fetchCompatibleModelIds to detect cross-instance /models fetches
 // and break recursive loops between 9router instances connected to each other.
@@ -262,15 +284,12 @@ async function fetchCompatibleModelIds(connection) {
   }
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
     const response = await fetch(url, {
       method: "GET",
       headers: { ...headers, [INTERNAL_MODELS_FETCH_HEADER]: "1" },
       cache: "no-store",
-      signal: controller.signal,
+      signal: AbortSignal.timeout(DISCOVERY_FETCH_TIMEOUT_MS),
     });
-    clearTimeout(timeoutId);
 
     if (!response.ok) return [];
 
@@ -352,6 +371,10 @@ function comboSeatLimits(combo, combosByName, resolveSeat, visiting = new Set())
  * @param {string[]} kindFilter - List of service kinds to include (e.g. ["llm"], ["webSearch","webFetch"]).
  */
 export async function buildModelsList(kindFilter, options = {}) {
+  const now = Date.now();
+  for (const [key, entry] of discoveryCache) {
+    if (entry.expiresAt <= now) discoveryCache.delete(key);
+  }
   // When this header is present, the /v1/models request came from another
   // 9router instance's fetchCompatibleModelIds — skip dynamic fetch to break
   // cross-instance recursive loops.
@@ -522,7 +545,7 @@ export async function buildModelsList(kindFilter, options = {}) {
         : providerModels.map((model) => model.id);
 
       if (isCompatibleProvider && rawModelIds.length === 0 && !skipDynamicFetch) {
-        rawModelIds = await fetchCompatibleModelIds(conn);
+        rawModelIds = await discoverModels(conn, "compatible", fetchCompatibleModelIds);
       }
 
       // Config-driven live catalog override (e.g. Kiro returns dynamic
@@ -530,23 +553,26 @@ export async function buildModelsList(kindFilter, options = {}) {
       // whatever rawModelIds already holds.
       const liveResolver = LIVE_MODEL_RESOLVERS[providerId];
       if (liveResolver && !hasExplicitEnabledModels) {
-        try {
-          const live = await liveResolver(conn);
-          if (live?.models?.length) {
-            rawModelIds = live.models.map((m) => m.id);
-            liveModelKindById = new Map(
-              live.models
-                .filter((m) => m?.id)
-                .map((m) => [m.id, modelKind(m)])
-            );
-            liveCapabilitiesById = new Map(
-              live.models
-                .filter((m) => m?.id && m.capabilities)
-                .map((m) => [m.id, m.capabilities])
-            );
+        const live = await discoverModels(conn, "live", async (connection) => {
+          try {
+            return await liveResolver(connection);
+          } catch (err) {
+            console.log(`Live model fetch failed for ${providerId}: ${err?.message || err}`);
+            return null;
           }
-        } catch (err) {
-          console.log(`Live model fetch failed for ${providerId}: ${err?.message || err}`);
+        });
+        if (live?.models?.length) {
+          rawModelIds = live.models.map((m) => m.id);
+          liveModelKindById = new Map(
+            live.models
+              .filter((m) => m?.id)
+              .map((m) => [m.id, modelKind(m)])
+          );
+          liveCapabilitiesById = new Map(
+            live.models
+              .filter((m) => m?.id && m.capabilities)
+              .map((m) => [m.id, m.capabilities])
+          );
         }
       }
 

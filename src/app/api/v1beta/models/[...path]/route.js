@@ -1,3 +1,6 @@
+import { readBoundedBody, oversizedBodyResponse } from "open-sse/utils/boundedBody.js";
+import { jsonBodyLimit } from "@/sse/config/jsonBodyLimits.js";
+import { errorResponse } from "open-sse/utils/error.js";
 import { currentInference, noteAttempt } from "@/lib/observability/requestContext.js";
 import { observeConnection } from "@/lib/observability/providerHealth.js";
 import { classifyInferenceError } from "open-sse/services/inferenceError.js";
@@ -11,7 +14,7 @@ import {
 } from "@/sse/services/auth.js";
 import { getSettings } from "@/lib/localDb";
 import { PROVIDER_MODELS } from "@/shared/constants/models";
-import { GEMINI_NATIVE_TTS_FETCH_TIMEOUT_MS } from "open-sse/config/runtimeConfig.js";
+import { GEMINI_NATIVE_TTS_FETCH_TIMEOUT_MS, HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { initTranslators } from "open-sse/translator/index.js";
 import { getKeyAccessContext, enforceKeyAccessResolved } from "@/sse/services/keyAccess.js";
 
@@ -89,9 +92,16 @@ async function dispatchPost(request, { params }) {
         .replace(":generateContent", "");
     }
 
-    const body = await request.json();
+    const nativeTtsLimit = jsonBodyLimit("tts");
+    let body, bodyLength;
+    {
+      const bytes = await readBoundedBody(request, isGeminiNativeTtsRequest(model) ? nativeTtsLimit : jsonBodyLimit("chat"));
+      bodyLength = bytes.length;
+      body = JSON.parse(new TextDecoder().decode(bytes));
+    }
 
     if (isGeminiNativeTtsRequest(model, body)) {
+      if (bodyLength > nativeTtsLimit) return errorResponse(HTTP_STATUS.PAYLOAD_TOO_LARGE, "Body exceeds size limit");
       return await forwardGeminiNativeRequest(request, body, model, action);
     }
 
@@ -104,9 +114,11 @@ async function dispatchPost(request, { params }) {
     const convertedBody = convertGeminiToInternal(body, model, stream);
 
     // Create new request with converted body
+    const headers = new Headers(request.headers);
+    headers.delete("content-length");
     const newRequest = new Request(request.url, {
       method: "POST",
-      headers: request.headers,
+      headers,
       body: JSON.stringify(convertedBody),
     });
 
@@ -122,6 +134,9 @@ async function dispatchPost(request, { params }) {
       return await convertOpenAIResponseToGemini(response, model);
     }
   } catch (error) {
+    const oversized = oversizedBodyResponse(error);
+    if (oversized) return oversized;
+    if (request.signal.aborted) return Response.json({ error: { message: "Client closed request" } }, { status: 499 });
     console.log("Error handling Gemini request:", error);
     return Response.json(
       { error: { message: error.message, code: 500 } },

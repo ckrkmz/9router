@@ -17,7 +17,8 @@ const policy = { budget, access: { restricted: true, allow: ["fixture/example", 
 let dir, db, repo, keys, item, rotate, guard, sign, token, logs;
 const now = Date.now();
 const ctx = id => ({ params: Promise.resolve({ id }) });
-const request = (url, method, body, headers) => new NextRequest("http://localhost" + url, { method, headers,
+const request = (url, method, body, headers) => new NextRequest("http://localhost" + url, {
+  method, headers: { host: "localhost", ...headers },
   ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const rotateRequest = (id, version, cookie = token) => rotate(request("/api/keys/" + id + "/rotate", "POST",
   { keyVersion: version }, cookie ? { cookie: "auth_token=" + cookie } : {}), ctx(id));

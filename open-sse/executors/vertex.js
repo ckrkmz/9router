@@ -3,6 +3,9 @@ import { PROVIDERS } from "../config/providers.js";
 import { getModelMeta } from "../config/providerModels.js";
 import { parseVertexSaJson, refreshVertexToken, refreshGoogleToken } from "../services/tokenRefresh.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
+import { encodeGoogleModelId } from "../services/model.js";
+import { HTTP_STATUS } from "../config/runtimeConfig.js";
+import { errorResponse } from "../utils/error.js";
 
 // Cache project IDs resolved from raw API keys { apiKey → projectId }
 const projectIdCache = new Map();
@@ -82,6 +85,7 @@ export class VertexExecutor extends BaseExecutor {
     }
 
     // Gemini on Vertex
+    const modelSegment = encodeGoogleModelId(model);
     const action = stream ? "streamGenerateContent" : "generateContent";
 
     if (usesOAuth) {
@@ -96,7 +100,7 @@ export class VertexExecutor extends BaseExecutor {
       const location = credentials?.providerSpecificData?.location
         || getModelMeta(this.provider, model)?.defaultLocation
         || "us-central1";
-      let url = `https://aiplatform.googleapis.com/v1/projects/${projectId}/locations/${location}/publishers/google/models/${model}:${action}`;
+      let url = `https://aiplatform.googleapis.com/v1/projects/${projectId}/locations/${location}/publishers/google/models/${modelSegment}:${action}`;
       if (stream) url += "?alt=sse";
       return url;
     }
@@ -106,8 +110,8 @@ export class VertexExecutor extends BaseExecutor {
     // ?alt=sse is required for proper SSE streaming (matches every other Gemini executor)
     const location = credentials?.providerSpecificData?.location || "global";
     let url = projectId
-      ? `https://aiplatform.googleapis.com/v1/projects/${projectId}/locations/${location}/publishers/google/models/${model}:${action}`
-      : `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:${action}`;
+      ? `https://aiplatform.googleapis.com/v1/projects/${projectId}/locations/${location}/publishers/google/models/${modelSegment}:${action}`
+      : `https://aiplatform.googleapis.com/v1/publishers/google/models/${modelSegment}:${action}`;
     if (stream) url += "?alt=sse";
     if (rawKey) url += stream ? `&key=${rawKey}` : `?key=${rawKey}`;
     return url;
@@ -137,6 +141,16 @@ export class VertexExecutor extends BaseExecutor {
   }
 
   async execute({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
+    let url;
+    if (this.provider !== "vertex-partner") {
+      try {
+        url = this.buildUrl(model, stream, 0, credentials);
+      } catch (error) {
+        if (error.status !== HTTP_STATUS.BAD_REQUEST) throw error;
+        return { response: errorResponse(error.status, error.message) };
+      }
+    }
+
     const saJson = parseVertexSaJson(credentials?.apiKey);
     const adcJson = parseVertexAdcJson(credentials?.apiKey);
 
@@ -167,7 +181,7 @@ export class VertexExecutor extends BaseExecutor {
       credentials.providerSpecificData = { ...credentials.providerSpecificData, projectId };
     }
 
-    const url = this.buildUrl(model, stream, 0, credentials);
+    url ??= this.buildUrl(model, stream, 0, credentials);
     const headers = this.buildHeaders(credentials, stream);
     const transformedBody = this.transformRequest(model, body, stream, credentials);
 

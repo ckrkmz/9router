@@ -178,7 +178,7 @@ export async function assertPublicUrlResolved(rawUrl, { requireResolution = fals
   const parsed = new URL(rawUrl);
   const host = normalizeHost(parsed.hostname);
   if (isBlockedHost(host)) throw new Error("Blocked URL: internal host");
-  await assertResolvedAddresses(parsed.hostname, isBlockedAddress, requireResolution);
+  return assertResolvedAddresses(parsed.hostname, isBlockedAddress, requireResolution);
 }
 
 // For destinations explicitly trusted by the operator, keep the hard ban on
@@ -194,7 +194,7 @@ async function assertResolvedAddresses(host, isBlocked, requireResolution) {
   // Already a literal IPv4/IPv6 address — isBlockedHost above already covered it,
   // no DNS lookup applies (and dns.lookup would just echo it back anyway).
   const bracketless = host.replace(/^\[|\]$/g, "");
-  if (ipv4ToInt(bracketless) !== null || bracketless.includes(":")) return;
+  if (ipv4ToInt(bracketless) !== null || bracketless.includes(":")) return [bracketless];
 
   let addresses;
   try {
@@ -210,6 +210,7 @@ async function assertResolvedAddresses(host, isBlocked, requireResolution) {
   if (addresses.some(({ address }) => isBlocked(address))) {
     throw new Error("Blocked URL: hostname resolves to an internal host");
   }
+  return addresses.map(({ address }) => address);
 }
 
 // Connect-time check that closes the DNS-rebinding gap: the checks above resolve
@@ -261,7 +262,7 @@ export async function assertFetchUrlResolved(rawUrl, { allowPrivate = false, req
   if (!allowPrivate) return assertPublicUrlResolved(url, { requireResolution });
 
   if (isBlockedPrivateProviderAddress(url.hostname)) throw new Error("Blocked URL: reserved address");
-  await assertResolvedAddresses(url.hostname, isBlockedPrivateProviderAddress, requireResolution);
+  return assertResolvedAddresses(url.hostname, isBlockedPrivateProviderAddress, requireResolution);
 }
 
 // fetch() with SSRF-safe manual redirect handling: each hop's target is

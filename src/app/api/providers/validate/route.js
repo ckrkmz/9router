@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ACCEPT_ENCODING } from "open-sse/utils/zstdCompat.js";
 import { getProviderNodeById } from "@/models";
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider, isCustomEmbeddingProvider, AI_PROVIDERS } from "@/shared/constants/providers";
+import { assertProviderBaseUrl, fetchProviderUrl, providerUrlPolicyError } from "@/lib/network/providerUrlPolicy";
 import { getDefaultModel } from "open-sse/config/providerModels.js";
 import { resolveOllamaLocalHost, resolveXiaomiTokenplanBaseUrl, PROVIDERS } from "open-sse/config/providers.js";
 import { openaiToCommandCodeRequest } from "open-sse/translator/request/openai-to-commandcode.js";
@@ -218,31 +219,34 @@ export async function POST(request) {
       }
 
       if (provider === "azure") {
-        const { providerSpecificData } = body;
-        const endpoint = (providerSpecificData?.azureEndpoint || "").replace(/\/$/, "");
+        await assertProviderBaseUrl(providerSpecificData?.azureEndpoint);
+        const endpoint = providerSpecificData.azureEndpoint.trim().replace(/\/$/, "");
         const deployment = providerSpecificData?.deployment || "gpt-4";
         const apiVersion = providerSpecificData?.apiVersion || "2024-10-01-preview";
         const organization = providerSpecificData?.organization;
 
-        const url = `${endpoint}/openai/deployments/${deployment}/chat/completions?api-version=${apiVersion}`;
+        const url = `${endpoint}/openai/deployments/${encodeURIComponent(deployment)}/chat/completions?api-version=${encodeURIComponent(apiVersion)}`;
         const headers = {
           "api-key": apiKey,
           "Content-Type": "application/json",
         };
         if (organization) headers["OpenAI-Organization"] = organization;
 
-        const azureRes = await fetch(url, {
+        const azureRes = await fetchProviderUrl(url, {
           method: "POST",
+          redirect: "manual",
           headers,
           body: JSON.stringify({
             messages: [{ role: "user", content: "test" }],
             max_tokens: 1,
           }),
         });
-        isValid = azureRes.status !== 401 && azureRes.status !== 403;
+        isValid = (azureRes.status < 300 || azureRes.status >= 400) && azureRes.status !== 401 && azureRes.status !== 403;
+        await azureRes.body?.cancel().catch(() => {});
         return NextResponse.json({
           valid: isValid,
           error: isValid ? null : "Invalid API key or Azure configuration",
+          ...(!isValid && { upstreamStatus: azureRes.status }),
         });
       }
 
@@ -681,7 +685,9 @@ export async function POST(request) {
         }
       }
     } catch (err) {
-      error = err.message;
+      const blocked = providerUrlPolicyError(err);
+      if (blocked) return NextResponse.json({ valid: false, error: blocked }, { status: 400 });
+      error = provider === "azure" ? "Azure key validation failed" : err.message;
       isValid = false;
     }
 

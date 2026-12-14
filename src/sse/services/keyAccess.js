@@ -18,10 +18,9 @@
 //     provider id is listed, or the request is a listed combo.
 //
 // An allowed combo grants its members when they are reached THROUGH that combo
-// (the check runs once, on the requested target, before combo expansion). It
-// does not grant calling a member directly by name — that needs its own entry.
-// The check runs before any credential lookup, so a denied request never
-// touches a provider account.
+// (the allow list is checked on the requested target before combo expansion).
+// Members still honor provider blocks. Calling a member directly by name needs
+// its own entry.
 import { extractClientApiKey } from "@/shared/utils/clientApiKey.js";
 import { readRequestKey } from "./requestKey.js";
 export { extractClientApiKey } from "@/shared/utils/clientApiKey.js";
@@ -80,7 +79,7 @@ export function keyAccessForRecord(record) {
   };
 }
 
-function blockedProviderResponse(ctx, provider) {
+export function blockedProviderResponse(ctx, provider) {
   const providerId = resolveProviderId(provider);
   return ctx?.blockedProviders?.has(providerId)
     ? errorResponse(HTTP_STATUS.FORBIDDEN, `Provider ${providerId} is disabled for this API key`)

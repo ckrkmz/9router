@@ -1,3 +1,4 @@
+import { hasMaskedSettingsMetadata, MaskedSecretError, maskSettingsMetadata, restoreSettingsMetadata } from "@/lib/secretMasking.js";
 import { isCompressionProfile } from "open-sse/config/compressionProfiles.js";
 import { validateHeadroomUrl } from "@/lib/headroom/transport.js";
 import { audit, auditActor } from "@/lib/observability/audit";
@@ -26,14 +27,14 @@ const PROTECTED_SETTING_KEYS = ["password", "generatedPasswordPending", "mitmSud
 export async function GET(request) {
   try {
     const settings = await getSettings();
-    const { password, oidcClientSecret, ...safeSettings } = settings;
+    const { password, oidcClientSecret, mitmSudoEncrypted, ...safeSettings } = settings;
     safeSettings.oidcConfigured = !!(safeSettings.oidcIssuerUrl && safeSettings.oidcClientId && oidcClientSecret);
     
     const enableRequestLogs = process.env.ENABLE_REQUEST_LOGS === "true";
     const enableTranslator = process.env.ENABLE_TRANSLATOR === "true";
     
     return NextResponse.json({ 
-      ...safeSettings, 
+      ...maskSettingsMetadata(safeSettings),
       enableRequestLogs,
       canManageLogs: !!request?.cookies && !(await requireDashboardAdmin(request, { requireCredential: true })),
       enableTranslator,
@@ -48,7 +49,8 @@ export async function GET(request) {
 
 export async function PATCH(request) {
   try {
-    const body = await request.json();
+    let body = await request.json();
+    if (hasMaskedSettingsMetadata(body)) body = restoreSettingsMetadata(body, await getSettings());
 
     if (Object.hasOwn(body, "compressionProfile") && !isCompressionProfile(body.compressionProfile))
       return NextResponse.json({ error: "Invalid compression profile" }, { status: 400 });
@@ -151,10 +153,11 @@ export async function PATCH(request) {
         .catch((error) => console.warn("[AutoPing] settings update failed:", error.message));
     }
 
-    const { password, oidcClientSecret, ...safeSettings } = settings;
+    const { password, oidcClientSecret, mitmSudoEncrypted, ...safeSettings } = settings;
     safeSettings.oidcConfigured = !!(safeSettings.oidcIssuerUrl && safeSettings.oidcClientId && oidcClientSecret);
-    return NextResponse.json(safeSettings, { headers: SETTINGS_RESPONSE_HEADERS });
+    return NextResponse.json(maskSettingsMetadata(safeSettings), { headers: SETTINGS_RESPONSE_HEADERS });
   } catch (error) {
+    if (error instanceof MaskedSecretError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.log("Error updating settings:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

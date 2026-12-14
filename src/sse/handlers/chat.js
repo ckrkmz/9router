@@ -1,3 +1,5 @@
+import { readBoundedJson, oversizedBodyResponse } from "open-sse/utils/boundedBody.js";
+import { jsonBodyLimit } from "@/sse/config/jsonBodyLimits.js";
 import { bindInference, currentInference, noteAttempt } from "@/lib/observability/requestContext.js";
 import { endLiveRoute, updateLiveRoute } from "@/lib/observability/liveRoutes.js";
 import { observeConnection } from "@/lib/observability/providerHealth.js";
@@ -73,15 +75,21 @@ function smartResolver(ctx, members, config) {
  */
 export const handleChat = inferenceRoute(dispatchChat);
 
-async function dispatchChat(request, clientRawRequest = null) {
+async function dispatchChat(request, clientRawRequest = null, { compact = false, onModel } = {}) {
   let body;
   try {
-    body = await request.json();
-  } catch {
+    body = await readBoundedJson(request, jsonBodyLimit("chat"));
+  } catch (error) {
+    const oversized = oversizedBodyResponse(error);
+    if (oversized) return oversized;
     log.warn("CHAT", "Invalid JSON body");
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
   }
-  if (body) delete body.access_programs;
+  if (body) {
+    delete body.access_programs;
+    if (compact) body._compact = true;
+    onModel?.(body.model);
+  }
 
   // Build clientRawRequest for logging (if not provided)
   if (!clientRawRequest) {

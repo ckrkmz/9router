@@ -26,6 +26,7 @@ const request = (path, { method = "GET", body, ip = "127.0.0.1", token, proxied 
   new NextRequest(origin + path, {
     method, body: body === undefined ? undefined : JSON.stringify(body),
     headers: {
+      host: "localhost",
       origin,
       "x-9r-real-ip": ip, "x-9r-peer-token": proof, "x-forwarded-for": "127.0.0.1",
       ...(proxied && { "x-9r-via-proxy": "1" }),

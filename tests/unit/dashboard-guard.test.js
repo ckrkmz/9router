@@ -52,7 +52,7 @@ function request(pathname, headers = {}) {
 // A request that actually came through custom-server.js: peer IP stamped from the TCP
 // socket and proven by the per-process secret.
 function localRequest(pathname, headers = {}) {
-  return request(pathname, { "x-9r-peer-token": PEER_TOKEN, "x-9r-real-ip": "127.0.0.1", ...headers });
+  return request(pathname, { host: "localhost", "x-9r-peer-token": PEER_TOKEN, "x-9r-real-ip": "127.0.0.1", ...headers });
 }
 
 describe("dashboard guard public LLM API access", () => {
@@ -82,10 +82,11 @@ describe("dashboard guard public LLM API access", () => {
     expect(response.body.error).toBe("API key required for remote API access");
   });
 
-  it("allows loopback peer IP regardless of Host", async () => {
+  it("allows a direct loopback request to the Host configured in settings", async () => {
+    const baseUrl = "http://router.example.test:20128";
+    mocks.getSettings.mockResolvedValue({ requireLogin: true, baseUrl });
     const response = await proxy(localRequest("/v1/chat/completions", {
-      host: "localhost:20128",
-      "x-9r-real-ip": "127.0.0.1",
+      host: new URL(baseUrl).host,
     }));
 
     expect(response).toBe(mocks.nextResponse);
@@ -241,7 +242,7 @@ describe("dashboard write origins", () => {
   const sibling = "https://other.example.test";
   function write(pathname, headers = {}, withSession = true) {
     return {
-      ...request(pathname, headers),
+      ...request(pathname, { host: new URL(origin).host, ...headers }),
       method: "POST",
       url: `${origin}${pathname}`,
       ...(withSession && { cookies: { get: (name) => name === "auth_token" ? { value: "session-cookie" } : undefined } }),
@@ -276,14 +277,14 @@ describe("dashboard write origins", () => {
     [{ origin }, 200],
     [{ referer: `${origin}/dashboard` }, 200],
   ])("checks browser POSTs and allows scripts when login is disabled (%j)", async (headers, status) => {
-    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    mocks.getSettings.mockResolvedValue({ requireLogin: false, baseUrl: origin });
     const result = await proxy(write("/api/keys", headers, false));
     if (status === 200) expect(result).toBe(mocks.nextResponse);
     else expect(result).toMatchObject({ status, body: { error: "Invalid dashboard request origin" } });
   });
 
   it("still requires a credential for version updates when login is disabled", async () => {
-    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    mocks.getSettings.mockResolvedValue({ requireLogin: false, baseUrl: origin });
     expect(await proxy(write("/api/version/update", { origin }, false))).toMatchObject({ status: 401 });
   });
 
@@ -331,7 +332,9 @@ describe("dashboard tunnel ingress", () => {
     ["POST", "/api/settings"], ["POST", "/api/keys"], ["POST", "/api/auth/login"],
     ["GET", "/api/settings/require-login"], ["GET", "/api/auth/oidc/callback"],
   ])("blocks tunneled %s %s even when login is off", async (method, pathname) => {
-    expect((await proxy({ ...proxied(pathname), method })).status).toBe(403);
+    expect(await proxy({ ...proxied(pathname), method })).toMatchObject({
+      status: 403, body: { error: "Dashboard access through a tunnel or proxy is disabled" },
+    });
     expect(await proxy({ ...localRequest(pathname), method })).toBe(mocks.nextResponse);
   });
 
@@ -347,8 +350,9 @@ describe("dashboard tunnel ingress", () => {
   it("preserves health and keyed inference through the tunnel", async () => {
     expect(await proxy(proxied("/api/health"))).toBe(mocks.nextResponse);
     expect((await proxy(proxied("/v1/models"))).status).toBe(401);
-    mocks.validateApiKey.mockResolvedValueOnce(true);
-    expect(await proxy(proxied("/v1/models", { authorization: "Bearer fixture" }))).toBe(mocks.nextResponse);
+    mocks.admitApiKey.mockResolvedValueOnce({ status: 200 });
+    expect(await proxy({ ...proxied("/v1/models", { authorization: "Bearer fixture" }), method: "GET" })).toBe(mocks.nextResponse);
+    expect(mocks.admitApiKey).toHaveBeenCalledWith("fixture", "/api/v1/models", true);
   });
 
   it("allows dashboard requests over the tunnel when enabled", async () => {

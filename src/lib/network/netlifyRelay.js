@@ -8,12 +8,12 @@
 //      PUT  /api/v1/deploys/{id}/functions/{name}?runtime=js  (only SHAs in `required_functions`)
 //   4. Poll GET /api/v1/deploys/{id} until state === "ready".
 //
-// The relay speaks the same header spec as the Vercel/Cloudflare/Deno relays
-// (x-relay-target + x-relay-path), so proxyAwareFetch needs no changes.
+// The relay speaks the same signed header protocol as the other deploy targets.
 // Manual digest deploys run no build step, so the function is served from its
 // default endpoint: <site>/.netlify/functions/relay.
 
 import { createHash } from "node:crypto";
+import { buildRelayAuthSource } from "./relayAuth.js";
 
 export const NETLIFY_API = "https://api.netlify.com/api/v1";
 export const NETLIFY_FUNCTION_NAME = "relay";
@@ -26,36 +26,17 @@ export const NETLIFY_FUNCTION_PATH = "/.netlify/functions/relay";
 // cannot-unmarshal-object-into-Go-struct-field (502).
 // Response shape mirrors the Vercel/Cloudflare/Deno relays: relay headers
 // stripped, status/body passed through.
-export const NETLIFY_RELAY_FUNCTION_CODE = `exports.handler = async (event) => {
-  const headers = {};
-  for (const [k, v] of Object.entries(event.headers || {})) {
-    headers[k.toLowerCase()] = v;
-  }
-
-  const target = headers["x-relay-target"];
-  const relayPath = headers["x-relay-path"] || "/";
-
-  if (!target) {
-    return {
-      statusCode: 400,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ error: "Missing x-relay-target header" }),
-    };
-  }
-
-  const targetUrl = target.replace(/\\/$/, "") + relayPath;
-  const forwardHeaders = { ...event.headers };
-  for (const k of Object.keys(forwardHeaders)) {
-    const lower = k.toLowerCase();
-    if (lower === "x-relay-target" || lower === "x-relay-path" || lower === "host") {
-      delete forwardHeaders[k];
-    }
-  }
+const NETLIFY_HANDLER_CODE = `exports.handler = async (event) => {
+  const headers = new Headers(event.headers);
+  const { url, status } = await resolveRelayTarget(event.httpMethod, headers);
+  if (!url) return { statusCode: status, body: "" };
+  for (const name of relayControlHeaders) headers.delete(name);
 
   try {
-    const upstream = await fetch(targetUrl, {
+    const upstream = await fetch(url, {
       method: event.httpMethod,
-      headers: forwardHeaders,
+      headers,
+      redirect: "manual",
       body: event.httpMethod !== "GET" && event.httpMethod !== "HEAD" && event.body
         ? event.isBase64Encoded
           ? Buffer.from(event.body, "base64")
@@ -91,6 +72,10 @@ export const NETLIFY_RELAY_FUNCTION_CODE = `exports.handler = async (event) => {
   }
 };
 `;
+export function buildNetlifyRelayFunctionCode(secret) {
+  return 'const crypto = globalThis.crypto ?? require("node:crypto").webcrypto;\n' + buildRelayAuthSource(secret) + NETLIFY_HANDLER_CODE;
+}
+export const NETLIFY_RELAY_FUNCTION_CODE = buildNetlifyRelayFunctionCode();
 export const NETLIFY_INDEX_HTML = `<!doctype html>
 <html><head><meta charset="utf-8"><title>9Router Relay</title></head>
 <body><p>9Router relay function lives at <code>/.netlify/functions/relay</code>.</p></body></html>
@@ -173,8 +158,8 @@ export function buildStoredZip(files) {
 }
 
 // Zipped single-file bundle Netlify expects for `runtime=js` function uploads.
-export function buildRelayFunctionZip() {
-  const content = new TextEncoder().encode(NETLIFY_RELAY_FUNCTION_CODE);
+export function buildRelayFunctionZip(secret) {
+  const content = new TextEncoder().encode(buildNetlifyRelayFunctionCode(secret));
   const zip = buildStoredZip([{ name: `${NETLIFY_FUNCTION_NAME}.js`, data: content }]);
   return { zip, sha256: sha256Hex(zip) };
 }

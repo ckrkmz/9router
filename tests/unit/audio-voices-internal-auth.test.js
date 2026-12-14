@@ -14,7 +14,7 @@ vi.mock("@/lib/localDb", () => ({
   validateApiKey: async (key) => key === "valid-router-key",
   admitApiKey: async (key, pathname, consume) => {
     expect(pathname).toBe("/api/v1/audio/voices");
-    expect(consume).toBe(false);
+    expect(consume).toBe(true);
     return { status: key === "valid-router-key" ? 200 : 401 };
   },
 }));

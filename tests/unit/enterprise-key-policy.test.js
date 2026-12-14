@@ -54,11 +54,12 @@ it("rejects invalid policies before writing the key", async () => {
   expect(await repo.getApiKeys()).toHaveLength(0);
   expect(validateKeyPolicy({ expiresAt: "2030-02-01T00:00:00Z" }).value.expiresAt).toBe("2030-02-01T00:00:00.000Z");
 });
-it("enforces API-created policy before forwarding on different public routes, with no POST charge for discovery", async () => {
-  const res = await create(body({ name: "fixture", rpmLimit: 2 }));
+it("shares the API-created request limit across model discovery and inference", async () => {
+  const res = await create(body({ name: "fixture", rpmLimit: 3 }));
   expect(res.status).toBe(201);
   const { key, id } = await res.json();
   expect((await guard(request(key, "GET", "/v1/models"))).status).toBe(200);
+  expect(db.get("SELECT rpmUsed FROM apiKeys WHERE id=?", [id]).rpmUsed).toBe(1);
   expect((await guard(request(key))).status).toBe(200);
   expect((await guard(request(key, "POST", "/responses"))).status).toBe(200);
   const denied = await guard(request(key, "POST", "/api/v1beta/models/test:streamGenerateContent"));
@@ -77,7 +78,7 @@ it("enforces API-created policy before forwarding on different public routes, wi
   const dump = await repo.exportDb();
   await repo.importDb(dump);
   expect(await repo.validateApiKey(key)).toBe(false);
-  expect((await repo.getApiKeyById(id)).rpmLimit).toBe(2);
+  expect((await repo.getApiKeyById(id)).rpmLimit).toBe(3);
   expect((await update(body({ expiresAt: null, rpmLimit: null }), { params: { id } })).status).toBe(200);
   expect((await guard(request(key))).status).toBe(200);
 });

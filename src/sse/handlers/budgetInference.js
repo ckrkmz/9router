@@ -1,3 +1,6 @@
+import { readBoundedJson, oversizedBodyResponse } from "open-sse/utils/boundedBody.js";
+import { jsonBodyLimit } from "@/sse/config/jsonBodyLimits.js";
+import { providerUrlPolicyError } from "@/lib/network/providerUrlPolicy.js";
 import { BUDGET_ENDPOINT } from "@/shared/utils/keyBudget.js";
 import { budgetRequest, budgetJson, budgetStreamRenderer } from "../services/budgetFormats.js";
 import { handleChat } from "./chat.js";
@@ -46,7 +49,8 @@ async function dispatchBudget(request, endpoint) {
   const policy = record.budget;
   if (!policy) return null;
   let body;
-  try { body = await request.json(); } catch { return fail(400, "Invalid JSON"); }
+  try { body = await readBoundedJson(request, jsonBodyLimit("chat")); }
+  catch (error) { return oversizedBodyResponse(error) || fail(400, "Invalid JSON"); }
   if (body) delete body.access_programs;
   const outbound = budgetRequest(endpoint, body);
   if (!outbound) {
@@ -114,7 +118,7 @@ async function dispatchBudget(request, endpoint) {
         noteAttempt(provider, model, creds.connectionId);
         upstream = await proxyAwareFetch(url, { method: "POST", body: JSON.stringify(outbound),
           headers, signal, singleAttempt: true, redirect: "error", cache: "no-store" },
-          { ...opts, proxyPoolId: opts.connectionProxyPoolId });
+          { ...opts, relaySecret: creds.relaySecret, proxyPoolId: opts.connectionProxyPoolId });
         if (upstream.ok) break;
 
         const message = await errorPreview(upstream.body);
@@ -160,7 +164,7 @@ async function dispatchBudget(request, endpoint) {
       trace.failure = classifyInferenceError({ status: 502, error });
       await observeConnection(creds.connectionId, trace.failure);
       finish(null);
-      return fail(502, "Provider request did not complete", { "x-request-id": requestId });
+      return fail(502, providerUrlPolicyError(error) || "Provider request did not complete", { "x-request-id": requestId });
     }
   } finally {
     if (!streaming) creds.releaseSelection?.();
