@@ -43,6 +43,11 @@ function shellCalls() {
     const source = file === sidebar ? read(file).split("function AdminSidebar(")[0] : read(file);
     for (const [,spec] of source.matchAll(/(?:from\s+|import\s+)["']([^"']+)["']/g)) {
       if (!spec.startsWith("@/") && !spec.startsWith(".")) continue;
+      if (file === shell && spec === "../DiskSpaceBanner") {
+        // Admin-only banner: the layout must keep it behind the role check.
+        expect(source).toContain('{role === "admin" && <DiskSpaceBanner />}');
+        continue;
+      }
       if (file === sidebar && ["@/store/settingsStore", "./Modal", "@/shared/hooks/useCopyToClipboard"].includes(spec)) {
         // These imports belong only to AdminSidebar. Fail if the viewer frame starts using one.
         const body = source.slice(source.indexOf("export default function Sidebar("));

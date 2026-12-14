@@ -84,32 +84,6 @@ function SectionLabel({ children }) {
   );
 }
 
-// Polls the admin-only attention summary: connections whose credentials were lost
-// or rejected ("auth") and connections whose last test failed ("error").
-function useProviderAttention(pathname) {
-  const [data, setData] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    const load = () => {
-      if (document.hidden) return;
-      fetch("/api/providers/attention", { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((next) => { if (alive && next) setData(next); })
-        .catch(() => {});
-    };
-    load();
-    const timer = setInterval(load, 60_000);
-    const onVisible = () => { if (!document.hidden) load(); };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [pathname]);
-  return data;
-}
-
 function AttentionBadge({ data }) {
   const tf = useTf();
   if (!data?.total) return null;
@@ -353,51 +327,6 @@ function SidebarFrame({ onClose, allowedHrefs, updateNotice, children, footer })
       </div>
     </aside>
   );
-}
-
-// Enterprise: queue the host updater, then follow it until the new version answers.
-async function runReleaseUpdate(target, setState) {
-  setState({ phase: "queued", target, message: "Update queued…" });
-  try {
-    const res = await fetch("/api/version/update", { method: "POST" });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setState({ phase: "failed", target, message: body.message || "Could not start the update." });
-      return;
-    }
-  } catch {
-    setState({ phase: "failed", target, message: "Could not reach the server." });
-    return;
-  }
-  const startedAt = Date.now();
-  const poll = () => {
-    if (Date.now() - startedAt > UPDATER_CONFIG.releaseUpdateTimeoutMs) {
-      setState({ phase: "failed", target, message: "Timed out. Check the host with: journalctl -u 9router-update" });
-      return;
-    }
-    const next = () => setTimeout(poll, UPDATER_CONFIG.releaseUpdatePollMs);
-    fetch("/api/version/update/status", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .then(({ currentVersion, status }) => {
-        if (currentVersion === target) {
-          setState({ phase: "done", target, message: `Updated to v${target}. Reloading…` });
-          setTimeout(() => globalThis.location.reload(), 1500);
-          return;
-        }
-        const recent = status?.at && Date.parse(status.at) >= startedAt - 5000;
-        if (recent && (status.state === "failed" || status.state === "rolled_back" || status.state === "up_to_date")) {
-          setState({ phase: "failed", target, message: status.message });
-          return;
-        }
-        setState({ phase: "running", target, message: (recent && status.message) || "Waiting for the updater…" });
-        next();
-      })
-      .catch(() => {
-        setState({ phase: "running", target, message: "Service is restarting…" });
-        next();
-      });
-  };
-  poll();
 }
 
 function AdminSidebar({ onClose }) {
@@ -818,3 +747,75 @@ ManualUpdatePanel.propTypes = {
   countdown: PropTypes.number,
   isDisconnected: PropTypes.bool,
 };
+
+// Admin-only helpers below: the viewer frame above never mounts them.
+// Polls the admin-only attention summary: connections whose credentials were lost
+// or rejected ("auth") and connections whose last test failed ("error").
+function useProviderAttention(pathname) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      if (document.hidden) return;
+      fetch("/api/providers/attention", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((next) => { if (alive && next) setData(next); })
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    const onVisible = () => { if (!document.hidden) load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [pathname]);
+  return data;
+}
+
+// Enterprise: queue the host updater, then follow it until the new version answers.
+async function runReleaseUpdate(target, setState) {
+  setState({ phase: "queued", target, message: "Update queued…" });
+  try {
+    const res = await fetch("/api/version/update", { method: "POST" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setState({ phase: "failed", target, message: body.message || "Could not start the update." });
+      return;
+    }
+  } catch {
+    setState({ phase: "failed", target, message: "Could not reach the server." });
+    return;
+  }
+  const startedAt = Date.now();
+  const poll = () => {
+    if (Date.now() - startedAt > UPDATER_CONFIG.releaseUpdateTimeoutMs) {
+      setState({ phase: "failed", target, message: "Timed out. Check the host with: journalctl -u 9router-update" });
+      return;
+    }
+    const next = () => setTimeout(poll, UPDATER_CONFIG.releaseUpdatePollMs);
+    fetch("/api/version/update/status", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then(({ currentVersion, status }) => {
+        if (currentVersion === target) {
+          setState({ phase: "done", target, message: `Updated to v${target}. Reloading…` });
+          setTimeout(() => globalThis.location.reload(), 1500);
+          return;
+        }
+        const recent = status?.at && Date.parse(status.at) >= startedAt - 5000;
+        if (recent && (status.state === "failed" || status.state === "rolled_back" || status.state === "up_to_date")) {
+          setState({ phase: "failed", target, message: status.message });
+          return;
+        }
+        setState({ phase: "running", target, message: (recent && status.message) || "Waiting for the updater…" });
+        next();
+      })
+      .catch(() => {
+        setState({ phase: "running", target, message: "Service is restarting…" });
+        next();
+      });
+  };
+  poll();
+}
