@@ -1,3 +1,26 @@
+# v0.5.123-enterprise.45 (2026-12-14)
+
+## Security
+- **OAuth refresh after an upstream rejection is serialized** per connection. When several requests are rejected with the same expired token, only one refreshes it; the others reuse the token already saved in the database instead of spending a rotated refresh token. Chat, image, embedding and model-listing paths share the same lock. A definite refresh rejection (`invalid_grant` and similar) is now reported as such instead of being retried as a transient error.
+- **Updater backups stay in their own directory** (`/var/backups/9router-update`). Pruning no longer deletes backups that an administrator took by hand under `/var/backups/9router-*`.
+
+## Fixed
+- **GitLab OAuth refresh**: GitLab connections had no refresh handler and dropped once the access token expired. Tokens are now refreshed against the instance stored at sign-in (self-managed and sub-path installs included; only `http(s)` URLs without embedded credentials), both proactively and after an upstream rejection.
+- **Enterprise CLI requires Node 22.5 or newer**. Enterprise bundles ship without `better-sqlite3` and refuse sql.js unless `ALLOW_SQLJS=1`, so the launcher now stops early with a clear message on older Node.js.
+
+## Documentation
+- `docs/INSTALL.md`: first sign-in on a remote host (SSH tunnel) and in Docker (unique `INITIAL_PASSWORD`), and the paste-token / API key paths for providers whose browser OAuth callback only reaches the 9Router host (Trae, Windsurf, Xiaomi MiMo).
+- `.env.example` leaves `BASE_URL` unset. OIDC/SAML redirect URIs and allowed origins derive from it, and the old localhost value broke SSO on remote installs; set it to the dashboard's public URL when using SSO.
+
+## Build
+- Docker publish smoke tests pass `JWT_SECRET` to the test containers.
+- Unit tests mock the undici transport used by `proxyAwareFetch`, so they no longer reach real upstreams; unmocked network calls fail fast.
+
+## Upgrade notes
+- Updater backups made by earlier versions under `/var/backups/9router-*` are no longer pruned automatically. Remove the ones you no longer need by hand.
+- GitLab connections to a confidential application created before this version may fail to refresh (`invalid_client`), because the client secret is not stored. Reconnect them.
+- Node versions older than 22.5 are refused by the enterprise CLI; upgrade Node before updating.
+
 # v0.5.123-enterprise.44 (2026-12-14)
 
 ## Fixed
